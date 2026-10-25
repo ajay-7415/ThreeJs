@@ -110,11 +110,16 @@ class GameEngine {
       console.error('[UnhandledPromiseRejection]', e.reason);
     };
 
-    // Auto-Pause on Window Blur or Tab Hidden (§4.1)
+    // Auto-Pause on Window Blur or Tab Hidden & Prevent Delta Spikes (§4.1)
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && gameState.is(GameState.PLAYING)) {
-        this.isTabPaused = true;
-        gameState.transitionTo(GameState.PAUSED);
+      if (document.hidden) {
+        if (gameState.is(GameState.PLAYING)) {
+          this.isTabPaused = true;
+          gameState.transitionTo(GameState.PAUSED);
+        }
+      } else {
+        // Tab restored: reset frame timer to prevent delta-time physics accumulator spikes (§4.1)
+        this.lastFrameTime = performance.now();
       }
     });
 
@@ -123,6 +128,11 @@ class GameEngine {
         this.isTabPaused = true;
         gameState.transitionTo(GameState.PAUSED);
       }
+    });
+
+    window.addEventListener('focus', () => {
+      // Window regained focus: reset frame timer to prevent delta-time spikes (§4.1)
+      this.lastFrameTime = performance.now();
     });
   }
 
@@ -244,9 +254,49 @@ class GameEngine {
       const debriefResult = progressionEngine.finalizeRun();
       menuManager.showDebrief(debriefResult);
     });
+
+    // WebGL Context Lost & Restored Lifecycle Defense (§1.1)
+    eventBus.on(Events.CONTEXT_LOST, () => {
+      if (gameState.is(GameState.PLAYING)) {
+        gameState.transitionTo(GameState.PAUSED);
+      }
+      if (proceduralAudio?.ctx && proceduralAudio.ctx.state === 'running') {
+        proceduralAudio.ctx.suspend().catch(() => {});
+      }
+    });
+
+    eventBus.on(Events.CONTEXT_RESTORED, () => {
+      console.info('[GameEngine] Rebuilding post-processing and resetting frame timer on context restore.');
+      try {
+        postProcessing.init(
+          renderEngine.renderer,
+          renderEngine.scene,
+          cameraSystem.camera,
+          renderEngine.width,
+          renderEngine.height
+        );
+        this._applyQualityTier(saveSystem.data.quality);
+      } catch (err) {
+        console.error('[GameEngine] Error re-initializing post-processing:', err);
+      }
+      this.lastFrameTime = performance.now();
+    });
+
+    // Wire Retry Reinitialization button on error screen
+    const btnRecover = document.getElementById('btn-recover');
+    if (btnRecover) {
+      btnRecover.addEventListener('click', () => {
+        renderEngine.recoverContext();
+      });
+    }
   }
 
   _tick(currentTime) {
+    // WebGL Context Loss Guard: skip simulation & rendering if GPU context is lost (§1.1)
+    if (renderEngine.isContextLost) {
+      return;
+    }
+
     // 1. High-Resolution Delta Calculation (§4.1)
     const rawDt = Math.min((currentTime - this.lastFrameTime) / 1000, 0.1);
     this.lastFrameTime = currentTime;

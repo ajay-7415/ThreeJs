@@ -87,6 +87,30 @@ class RenderEngine {
     }
   }
 
+  _hideWebGLError() {
+    const errScreen = document.getElementById('error-screen');
+    if (errScreen) {
+      errScreen.classList.add('hidden');
+    }
+  }
+
+  recoverContext() {
+    if (this.renderer) {
+      const gl = this.renderer.getContext();
+      const ext = gl ? gl.getExtension('WEBGL_lose_context') : null;
+      if (ext) {
+        try {
+          ext.restoreContext();
+          return;
+        } catch (e) {
+          console.warn('[RenderEngine] restoreContext() call failed:', e);
+        }
+      }
+    }
+    // Fallback: reload page if context cannot be restored
+    window.location.reload();
+  }
+
   _setupContextRecovery() {
     const { signal } = this.abortController;
 
@@ -96,6 +120,7 @@ class RenderEngine {
         e.preventDefault();
         this.isContextLost = true;
         console.warn('[RenderEngine] WebGL context lost! Pausing engine.');
+        this._showWebGLError('WebGL context lost. Attempting automated recovery...');
         eventBus.emit(Events.CONTEXT_LOST);
       },
       { signal }
@@ -106,6 +131,7 @@ class RenderEngine {
       () => {
         this.isContextLost = false;
         console.info('[RenderEngine] WebGL context restored! Rebuilding GPU resources.');
+        this._hideWebGLError();
         eventBus.emit(Events.CONTEXT_RESTORED);
       },
       { signal }
