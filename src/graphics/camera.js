@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
+import { trackManager } from '../entities/track.js';
 
 // Pre-allocated scratch objects (§1.2)
 const _vTargetPos = new THREE.Vector3();
@@ -81,8 +82,10 @@ class CameraSystem {
 
     // 1. Calculate Target Chase Position
     _vTargetPos.copy(playerPosition);
+    const trackInfo = trackManager.getTrackTransform(playerPosition.z);
+
     _vDesiredCamPos.set(
-      _vTargetPos.x * 0.75, // Soft lateral tracking for speed perception
+      _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
       _vTargetPos.y + CONFIG.CAMERA.CHASE_OFFSET_Y + (isBoosting ? 0.35 : 0),
       _vTargetPos.z + CONFIG.CAMERA.CHASE_OFFSET_Z
     );
@@ -102,17 +105,18 @@ class CameraSystem {
     this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-8.0 * dt));
     this.camera.updateProjectionMatrix();
 
-    // 4. Look-Ahead Point
+    // 4. Look-Ahead Point following 3D track curve ahead
+    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + CONFIG.CAMERA.LOOK_AHEAD_Z);
     _vLookAt.set(
-      _vTargetPos.x * 0.4,
-      _vTargetPos.y + 0.6,
+      aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
+      aheadTrackInfo.y + 0.8,
       _vTargetPos.z + CONFIG.CAMERA.LOOK_AHEAD_Z
     );
     this.camera.lookAt(_vLookAt);
 
-    // 5. Dynamic Banking / Roll on Steering (§3.3)
+    // 5. Dynamic Banking / Roll on Steering & Highway banking curves (§3.3)
     if (!this.reducedMotion) {
-      const targetRoll = -playerLateralVelocity * 0.012;
+      const targetRoll = -playerLateralVelocity * 0.012 + trackInfo.roll * 0.55;
       this.camera.rotation.z += (targetRoll - this.camera.rotation.z) * factor;
     }
 

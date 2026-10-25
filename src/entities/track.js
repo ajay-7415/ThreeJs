@@ -38,6 +38,36 @@ class TrackManager {
     this._buildStarfield();
   }
 
+  getTrackTransform(z) {
+    if (z > -60) {
+      return { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+    }
+    const blend = Math.min(1.0, (-60 - z) / 80);
+    const curveX = Math.sin(z * 0.005) * 15.0 * blend;
+    const elevY = (Math.sin(z * 0.007) * 3.8 + Math.cos(z * 0.015) * 2.0) * blend;
+
+    const deltaZ = 2.0;
+    const nextZ = z - deltaZ;
+    const nextBlend = Math.min(1.0, (-60 - nextZ) / 80);
+    const nextX = Math.sin(nextZ * 0.005) * 15.0 * nextBlend;
+    const nextY = (Math.sin(nextZ * 0.007) * 3.8 + Math.cos(nextZ * 0.015) * 2.0) * nextBlend;
+
+    const dX = nextX - curveX;
+    const dY = nextY - elevY;
+
+    const yaw = Math.atan2(dX, deltaZ);
+    const pitch = -Math.atan2(dY, deltaZ);
+    const roll = -yaw * 0.65;
+
+    return { x: curveX, y: elevY, pitch, yaw, roll };
+  }
+
+  _applySegmentTransform(segment, z) {
+    const t = this.getTrackTransform(z);
+    segment.position.set(t.x, t.y, z);
+    segment.rotation.set(t.pitch, t.yaw, t.roll);
+  }
+
   _initMaterials() {
     this.roadMaterial = new THREE.MeshStandardMaterial({
       color: 0x070b14,
@@ -123,20 +153,20 @@ class TrackManager {
 
       // Initial Z positioning: stretches ahead from z = 0 into negative Z
       const zPos = -i * this.segmentLength;
-      segment.position.set(0, 0, zPos);
+      this._applySegmentTransform(segment, zPos);
       this.root.add(segment);
       this.segments.push(segment);
     }
   }
 
   _buildCitySkyline() {
-    // Generate towering background skyscrapers on both sides of the highway
+    // Generate towering background skyscrapers on both sides of the curved highway
     const numBuildings = 36;
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 
     for (let i = 0; i < numBuildings; i++) {
       const side = (i % 2 === 0 ? 1 : -1);
-      const x = side * (45 + Math.random() * 65);
+      const dist = 45 + Math.random() * 65;
       const z = -(i * 28 + Math.random() * 20);
       const width = 12 + Math.random() * 16;
       const depth = 12 + Math.random() * 16;
@@ -144,10 +174,12 @@ class TrackManager {
 
       const building = new THREE.Mesh(boxGeo, this.windowMaterial);
       building.scale.set(width, height, depth);
-      building.position.set(x, height / 2 - 10, z);
+
+      const t = this.getTrackTransform(z);
+      building.position.set(t.x + side * dist, t.y + height / 2 - 10, z);
 
       this.root.add(building);
-      this.skyscrapers.push(building);
+      this.skyscrapers.push({ mesh: building, side, dist, height });
     }
   }
 
@@ -194,19 +226,22 @@ class TrackManager {
         for (let j = 0; j < this.segments.length; j++) {
           if (this.segments[j].position.z < minZ) minZ = this.segments[j].position.z;
         }
-        seg.position.z = minZ - this.segmentLength;
+        const newZ = minZ - this.segmentLength;
+        this._applySegmentTransform(seg, newZ);
       }
     }
 
-    // 2. Recycle background skyscrapers
+    // 2. Recycle background skyscrapers along 3D track curve
     for (let i = 0; i < this.skyscrapers.length; i++) {
       const b = this.skyscrapers[i];
-      if (b.position.z > playerZ + 40) {
+      if (b.mesh.position.z > playerZ + 40) {
         let minZ = playerZ;
         for (let j = 0; j < this.skyscrapers.length; j++) {
-          if (this.skyscrapers[j].position.z < minZ) minZ = this.skyscrapers[j].position.z;
+          if (this.skyscrapers[j].mesh.position.z < minZ) minZ = this.skyscrapers[j].mesh.position.z;
         }
-        b.position.z = minZ - (25 + Math.random() * 20);
+        const newZ = minZ - (25 + Math.random() * 20);
+        const t = this.getTrackTransform(newZ);
+        b.mesh.position.set(t.x + b.side * b.dist, t.y + b.height / 2 - 10, newZ);
       }
     }
 

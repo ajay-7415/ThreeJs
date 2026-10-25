@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
+import { trackManager } from './track.js';
 
 // Pre-allocated scratch vectors (§1.2)
 const _vPos = new THREE.Vector3();
@@ -310,28 +311,35 @@ class PlayerVessel {
       eventBus.emit(Events.BOOST_UPDATE, false);
     }
 
-    // 3. Lateral Steering & Banking Roll (§3.3)
+    // 3. Lateral Steering & 3D Rollercoaster Highway Physics (§3.3 & §4.1)
+    const trackInfo = trackManager.getTrackTransform(this.position.z);
+    this.position.y = trackInfo.y + 0.9;
+
     const steerFactor = (this.config.agility / 85) * CONFIG.PHYSICS.STEER_SPEED;
     const targetLatVel = inputSteer * steerFactor;
     this.lateralVelocity += (targetLatVel - this.lateralVelocity) * (1 - Math.exp(-12 * dt));
 
     this.position.x += this.lateralVelocity * dt;
-    this.position.x = Math.max(-CONFIG.PHYSICS.MAX_LANE_X, Math.min(CONFIG.PHYSICS.MAX_LANE_X, this.position.x));
+    // Bound player within track boundaries relative to highway curve center
+    const minX = trackInfo.x - CONFIG.PHYSICS.MAX_LANE_X;
+    const maxX = trackInfo.x + CONFIG.PHYSICS.MAX_LANE_X;
+    this.position.x = Math.max(minX, Math.min(maxX, this.position.x));
 
     // Forward progression
     this.position.z -= this.forwardVelocity * dt;
 
-    // Banking physics
-    const targetRoll = -this.lateralVelocity * 0.045;
+    // Banking physics combines lateral steer roll with track banking angle!
+    const targetRoll = -this.lateralVelocity * 0.045 + trackInfo.roll;
     this.roll += (targetRoll - this.roll) * (1 - Math.exp(-10 * dt));
 
-    const targetPitch = this.isBoosting ? 0.08 : (this.isBraking ? -0.06 : 0);
+    const targetPitch = (this.isBoosting ? 0.08 : (this.isBraking ? -0.06 : 0)) + trackInfo.pitch;
     this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-8 * dt));
 
     // Update Transform without allocation
     this.root.position.copy(this.position);
     this.meshGroup.rotation.z = this.roll;
     this.meshGroup.rotation.x = this.pitch;
+    this.meshGroup.rotation.y = trackInfo.yaw;
 
     // Subtle engine hover bobbing
     this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;

@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
+import { trackManager } from './track.js';
 
 export const EntityType = {
   LASER_BARRIER: 'LASER_BARRIER',
@@ -277,8 +278,13 @@ class ObstacleManager {
   }
 
   _spawnPattern(z, difficulty) {
+    const trackInfo = trackManager.getTrackTransform(z);
     const laneWidth = CONFIG.PHYSICS.MAX_LANE_X;
-    const lanes = [-laneWidth * 0.65, 0, laneWidth * 0.65];
+    const lanes = [
+      trackInfo.x - laneWidth * 0.65,
+      trackInfo.x,
+      trackInfo.x + laneWidth * 0.65
+    ];
 
     // Guarantee Solvable Patterns (§4.3)
     // Always leave at least one clear lane!
@@ -291,11 +297,14 @@ class ObstacleManager {
       if (!obs.active) {
         obs.active = true;
         obs.x = lanes[blockedLane];
+        obs.y = trackInfo.y + 1.2;
         obs.z = z;
         obs.hasGrazed = false;
         obs.health = obs.type === EntityType.CYBER_DRONE ? 1 : 2;
         obs.patrolDir = Math.random() > 0.5 ? 1 : -1;
         obs.mesh.position.set(obs.x, obs.y, obs.z);
+        obs.mesh.rotation.z = trackInfo.roll;
+        obs.mesh.rotation.x = trackInfo.pitch;
         obs.mesh.visible = true;
         break;
       }
@@ -308,8 +317,11 @@ class ObstacleManager {
         if (!col.active) {
           col.active = true;
           col.x = lanes[freeLane];
+          col.y = trackInfo.y + (col.type === EntityType.BOOST_PAD ? 0.08 : 1.2);
           col.z = z;
           col.mesh.position.set(col.x, col.y, col.z);
+          col.mesh.rotation.z = trackInfo.roll;
+          col.mesh.rotation.x = trackInfo.pitch;
           col.mesh.visible = true;
           break;
         }
