@@ -1,0 +1,367 @@
+/**
+ * CYBERDRIVE 2099 - Main Engine Entry Point & Master Animation Loop
+ * GEMINI.md Top 1% Standard Architecture
+ * - Fixed-timestep simulation with render interpolation
+ * - Hot-path zero per-frame garbage collection
+ * - Shader pre-warming (renderer.compileAsync) for 0-hitch gameplay
+ * - Adaptive performance monitor (auto-downgrade on frame drop)
+ * - Complete state machine transitions (Boot -> Loading -> Menu -> Playing -> Paused -> GameOver)
+ */
+
+import * as THREE from 'three';
+import { gameState, GameState } from './core/state.js';
+import { eventBus, Events } from './core/eventBus.js';
+import { saveSystem } from './core/save.js';
+import { renderEngine } from './graphics/renderer.js';
+import { postProcessing } from './graphics/postprocessing.js';
+import { cameraSystem } from './graphics/camera.js';
+import { proceduralAudio } from './audio/synthAudio.js';
+import { playerVessel } from './entities/player.js';
+import { trackManager } from './entities/track.js';
+import { obstacleManager } from './entities/obstacles.js';
+import { particleSystem } from './entities/particles.js';
+import { inputSystem } from './systems/input.js';
+import { physicsSystem } from './systems/physics.js';
+import { progressionEngine } from './systems/progression.js';
+import { cockpitHUD } from './ui/hud.js';
+import { menuManager } from './ui/menus.js';
+
+class GameEngine {
+  constructor() {
+    this.canvas = document.getElementById('webgl-canvas');
+    this.loadingBar = document.getElementById('loading-bar');
+    this.loadingStatus = document.getElementById('loading-status');
+
+    // High-Resolution Clock (§4.1)
+    this.lastFrameTime = performance.now();
+
+    // Adaptive Performance Monitor (§1.4)
+    this.frameTimeEma = 16.6;
+    this.overBudgetTimer = 0;
+    this.underBudgetTimer = 0;
+    this.currentTierIndex = 2; // 0: low, 1: med, 2: high, 3: ultra
+    this.tiers = ['low', 'med', 'high', 'ultra'];
+
+    // Dev Stats Overlay Elements (§9)
+    this.statFps = document.getElementById('stat-fps');
+    this.statFrameTime = document.getElementById('stat-frametime');
+    this.statDrawCalls = document.getElementById('stat-drawcalls');
+    this.statTriangles = document.getElementById('stat-triangles');
+    this.statTier = document.getElementById('stat-tier');
+    this.statDpr = document.getElementById('stat-dpr');
+    this.frameCount = 0;
+    this.lastFpsSampleTime = performance.now();
+
+    this.isTabPaused = false;
+  }
+
+  async start() {
+    this._setupGlobalErrorHandling();
+
+    // 1. Initialize Graphics Engine & Camera
+    const success = renderEngine.init(this.canvas);
+    if (!success) return;
+
+    cameraSystem.init(renderEngine.width / renderEngine.height);
+    postProcessing.init(
+      renderEngine.renderer,
+      renderEngine.scene,
+      cameraSystem.camera,
+      renderEngine.width,
+      renderEngine.height
+    );
+
+    // 2. Add Entities to Scene Graph
+    renderEngine.scene.add(trackManager.root);
+    renderEngine.scene.add(playerVessel.root);
+    renderEngine.scene.add(obstacleManager.root);
+    renderEngine.scene.add(particleSystem.root);
+
+    // 3. Add Ambient & Directional Lights
+    const ambientLight = new THREE.AmbientLight(0x1a264a, 1.2);
+    const keyLight = new THREE.DirectionalLight(0x00ffff, 2.4);
+    keyLight.position.set(10, 25, 20);
+    renderEngine.scene.add(ambientLight, keyLight);
+
+    // 4. Bind State Transitions & Events
+    this._bindEvents();
+
+    // 5. Shader Pre-Warm & Loading Screen (§7)
+    await this._runStartupLoading();
+
+    // 6. Start Master Animation Loop
+    renderEngine.renderer.setAnimationLoop((time) => this._tick(time));
+  }
+
+  _setupGlobalErrorHandling() {
+    window.onerror = (msg, url, line) => {
+      console.error('[GlobalError]', msg, 'at', url, line);
+    };
+    window.onunhandledrejection = (e) => {
+      console.error('[UnhandledPromiseRejection]', e.reason);
+    };
+
+    // Auto-Pause on Window Blur or Tab Hidden (§4.1)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && gameState.is(GameState.PLAYING)) {
+        this.isTabPaused = true;
+        gameState.transitionTo(GameState.PAUSED);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      if (gameState.is(GameState.PLAYING)) {
+        this.isTabPaused = true;
+        gameState.transitionTo(GameState.PAUSED);
+      }
+    });
+  }
+
+  async _runStartupLoading() {
+    gameState.transitionTo(GameState.LOADING);
+
+    const updateProgress = (pct, label) => {
+      if (this.loadingBar) this.loadingBar.style.width = `${pct}%`;
+      if (this.loadingStatus) this.loadingStatus.textContent = label;
+    };
+
+    updateProgress(30, 'GENERATING PROCEDURAL NEON GEOMETRIES...');
+    await new Promise((r) => setTimeout(r, 120));
+
+    updateProgress(65, 'INITIALIZING WEB AUDIO SYNTHESIZERS...');
+    await new Promise((r) => setTimeout(r, 120));
+
+    updateProgress(90, 'PRE-COMPILING GRAPHICS SHADERS (0-HITCH STANDARD)...');
+    // Pre-warm all scene materials to prevent runtime shader compilation hitches (§7)
+    if (renderEngine.renderer.compileAsync) {
+      await renderEngine.renderer.compileAsync(renderEngine.scene, cameraSystem.camera);
+    } else {
+      renderEngine.renderer.compile(renderEngine.scene, cameraSystem.camera);
+    }
+
+    updateProgress(100, 'FLIGHT SYSTEMS ALL GREEN.');
+    await new Promise((r) => setTimeout(r, 200));
+
+    // Transition to 3D Hangar Bay
+    gameState.transitionTo(GameState.MENU);
+  }
+
+  _bindEvents() {
+    // Window Resize Event
+    eventBus.on('RENDERER_RESIZE', (w, h) => {
+      cameraSystem.setAspect(w, h);
+      postProcessing.setSize(w, h);
+    });
+
+    // Player Death Event (§6)
+    eventBus.on(Events.PLAYER_DEATH, () => {
+      gameState.transitionTo(GameState.GAMEOVER);
+    });
+
+    // Player Blaster Fire Event
+    eventBus.on(Events.PLAYER_FIRE, () => {
+      if (gameState.is(GameState.PLAYING)) {
+        obstacleManager.spawnLaser(
+          playerVessel.position.x,
+          playerVessel.position.y,
+          playerVessel.position.z
+        );
+      }
+    });
+
+    // Pause Toggle
+    eventBus.on('TOGGLE_PAUSE', () => {
+      if (gameState.is(GameState.PLAYING)) {
+        gameState.transitionTo(GameState.PAUSED);
+      } else if (gameState.is(GameState.PAUSED)) {
+        gameState.transitionTo(GameState.PLAYING);
+      }
+    });
+
+    // Quality Preset Changes
+    eventBus.on(Events.QUALITY_CHANGE, (tier) => {
+      this._applyQualityTier(tier);
+    });
+
+    // State Transitions
+    gameState.on(GameState.MENU, () => {
+      menuManager.setScreen(GameState.MENU);
+      cockpitHUD.setVisible(false);
+      cameraSystem.setHangarMode(true);
+      proceduralAudio.stopMusic();
+    });
+
+    gameState.on(GameState.PLAYING, (payload) => {
+      menuManager.setScreen(GameState.PLAYING);
+      cockpitHUD.setVisible(true);
+      cameraSystem.setHangarMode(false);
+
+      if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
+        playerVessel.reset();
+        obstacleManager.reset();
+        physicsSystem.reset();
+        progressionEngine.reset();
+        trackManager.setSector(0);
+      }
+
+      this.lastFrameTime = performance.now();
+      proceduralAudio.startMusic();
+    });
+
+    gameState.on(GameState.PAUSED, () => {
+      menuManager.setScreen(GameState.PAUSED);
+      cockpitHUD.setVisible(false);
+    });
+
+    gameState.on(GameState.GAMEOVER, () => {
+      menuManager.setScreen(GameState.GAMEOVER);
+      cockpitHUD.setVisible(false);
+      proceduralAudio.stopMusic();
+      const debriefResult = progressionEngine.finalizeRun();
+      menuManager.showDebrief(debriefResult);
+    });
+  }
+
+  _tick(currentTime) {
+    // 1. High-Resolution Delta Calculation (§4.1)
+    const rawDt = Math.min((currentTime - this.lastFrameTime) / 1000, 0.1);
+    this.lastFrameTime = currentTime;
+
+    // 2. Adaptive Performance Monitoring (§1.4)
+    this._monitorPerformance(rawDt);
+
+    // 3. State-Specific Simulation
+    if (gameState.is(GameState.PLAYING)) {
+      // Multi-Modal Input Polling
+      const actions = inputSystem.poll(rawDt);
+
+      // Fixed-Timestep Physics Simulation (60Hz) with render interpolation
+      physicsSystem.step(rawDt, actions, progressionEngine.difficultyFactor);
+
+      // Progression & Scoring Update
+      progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
+
+      // Track Streaming Ahead of Player
+      trackManager.update(playerVessel.position.z, rawDt);
+
+      // Particle Systems (Thrusters & Warp Lines)
+      particleSystem.emitThruster(
+        playerVessel.position.x,
+        playerVessel.position.y,
+        playerVessel.position.z,
+        playerVessel.engineColor,
+        playerVessel.isBoosting
+      );
+      particleSystem.update(rawDt, playerVessel.position.z, playerVessel.isBoosting);
+
+      // Chase Camera Update with frame-rate-independent damping
+      cameraSystem.update(
+        rawDt,
+        playerVessel.position,
+        playerVessel.lateralVelocity,
+        playerVessel.isBoosting,
+        playerVessel.isBraking
+      );
+
+      // Procedural Audio Engine (Pitch & Tempo matching velocity)
+      const speedNorm = (playerVessel.forwardVelocity - CONFIG.PHYSICS.BASE_SPEED) / (CONFIG.PHYSICS.MAX_SPEED - CONFIG.PHYSICS.BASE_SPEED);
+      proceduralAudio.setEngineSpeed(Math.max(0, Math.min(1, speedNorm)));
+
+      // Cockpit HUD Updates
+      cockpitHUD.updateBoost(playerVessel.boostEnergy);
+      cockpitHUD.updateRadar(playerVessel.position.x, playerVessel.position.z);
+
+    } else if (gameState.is(GameState.MENU)) {
+      // Rotating 3D Hangar bay orbit
+      cameraSystem.update(rawDt);
+      trackManager.update(0, rawDt);
+      particleSystem.update(rawDt, 0, false);
+    }
+
+    // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
+    postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
+
+    // 5. Dev Stats Overlay Instrumentation (§9)
+    this._updateDevStats(rawDt, currentTime);
+  }
+
+  _monitorPerformance(rawDt) {
+    const frameMs = rawDt * 1000;
+    // Exponential Moving Average over ~60 frames
+    this.frameTimeEma = this.frameTimeEma * 0.96 + frameMs * 0.04;
+
+    // Over budget (> 16.6 ms for 2 continuous seconds): Step Down (§1.4)
+    if (this.frameTimeEma > 17.5) {
+      this.overBudgetTimer += rawDt;
+      this.underBudgetTimer = 0;
+      if (this.overBudgetTimer > 2.0 && this.currentTierIndex > 0) {
+        this.currentTierIndex--;
+        this._applyQualityTier(this.tiers[this.currentTierIndex]);
+        this.overBudgetTimer = 0;
+        console.info(`[AdaptiveQuality] Auto-downgraded to tier: ${this.tiers[this.currentTierIndex]}`);
+      }
+    } else if (this.frameTimeEma < 14.0) {
+      // Sustained headroom (> 5 continuous seconds): Step Up with hysteresis
+      this.underBudgetTimer += rawDt;
+      this.overBudgetTimer = 0;
+      if (this.underBudgetTimer > 5.0 && this.currentTierIndex < this.tiers.length - 1) {
+        this.currentTierIndex++;
+        this._applyQualityTier(this.tiers[this.currentTierIndex]);
+        this.underBudgetTimer = 0;
+        console.info(`[AdaptiveQuality] Auto-upgraded to tier: ${this.tiers[this.currentTierIndex]}`);
+      }
+    } else {
+      this.overBudgetTimer = 0;
+      this.underBudgetTimer = 0;
+    }
+  }
+
+  _applyQualityTier(tier) {
+    if (tier === 'low') {
+      renderEngine.setDPR(1.0);
+      postProcessing.setBloomEnabled(false);
+      particleSystem.setQuality(0.3);
+    } else if (tier === 'med') {
+      renderEngine.setDPR(1.25);
+      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomScale(0.5); // Half resolution bloom (§1.4)
+      particleSystem.setQuality(0.65);
+    } else if (tier === 'high') {
+      renderEngine.setDPR(Math.min(window.devicePixelRatio, 1.75));
+      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomScale(0.75);
+      particleSystem.setQuality(1.0);
+    } else {
+      // Ultra
+      renderEngine.setDPR(Math.min(window.devicePixelRatio, 2.0));
+      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomScale(1.0);
+      particleSystem.setQuality(1.0);
+    }
+
+    if (this.statTier) this.statTier.textContent = tier.toUpperCase();
+  }
+
+  _updateDevStats(rawDt, currentTime) {
+    this.frameCount++;
+    if (currentTime - this.lastFpsSampleTime >= 500) {
+      const fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastFpsSampleTime));
+      this.frameCount = 0;
+      this.lastFpsSampleTime = currentTime;
+
+      if (this.statFps) this.statFps.textContent = fps;
+      if (this.statFrameTime) this.statFrameTime.textContent = `${this.frameTimeEma.toFixed(1)}ms`;
+      if (renderEngine.renderer && renderEngine.renderer.info) {
+        if (this.statDrawCalls) this.statDrawCalls.textContent = renderEngine.renderer.info.render.calls;
+        if (this.statTriangles) this.statTriangles.textContent = renderEngine.renderer.info.render.triangles;
+      }
+      if (this.statDpr) this.statDpr.textContent = renderEngine.dpr.toFixed(2);
+    }
+  }
+}
+
+// Bootstrap Engine on DOM Load
+window.addEventListener('DOMContentLoaded', () => {
+  const engine = new GameEngine();
+  engine.start();
+});

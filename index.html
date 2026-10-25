@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="description" content="CYBERDRIVE 2099 - Elite High-Speed 3D Cyberpunk Flight Runner built with Three.js. 60+ FPS, AAA neon aesthetics, procedural audio synth, and deep 30-minute progression arc." />
+  <title>CYBERDRIVE 2099: ULTRA VELOCITY</title>
+  
+  <!-- Modern Geometric Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- WebGL Canvas Container -->
+  <div id="game-container">
+    <canvas id="webgl-canvas"></canvas>
+  </div>
+
+  <!-- Accessible Screen Flash Overlay -->
+  <div id="flash-overlay" class="vfx-overlay"></div>
+  <!-- Speed Lines Overlay -->
+  <div id="speed-warp-overlay" class="vfx-overlay"></div>
+
+  <!-- Context Lost / Fatal Error Screen -->
+  <div id="error-screen" class="screen-overlay hidden">
+    <div class="glass-card error-card">
+      <div class="glitch-title" data-text="SYSTEM HALTED">SYSTEM HALTED</div>
+      <p id="error-message">WebGL context lost. Attempting automated recovery...</p>
+      <button id="btn-recover" class="cyber-btn primary">RETRY REINITIALIZATION</button>
+    </div>
+  </div>
+
+  <!-- Loading Screen & Shader Pre-warm -->
+  <div id="loading-screen" class="screen-overlay">
+    <div class="loader-content">
+      <div class="cyber-logo">CYBERDRIVE<span>2099</span></div>
+      <div class="sub-logo">ULTRA VELOCITY FLIGHT SIMULATOR</div>
+      
+      <div class="progress-bar-container">
+        <div id="loading-bar" class="progress-bar-fill"></div>
+      </div>
+      <div id="loading-status" class="loading-label">INITIALIZING NEON GRAPHICS PIPELINE...</div>
+    </div>
+  </div>
+
+  <!-- Main Menu / 3D Hangar UI -->
+  <div id="menu-screen" class="screen-overlay hidden">
+    <div class="menu-layout">
+      <!-- Header -->
+      <header class="menu-header">
+        <div class="cyber-logo small">CYBERDRIVE<span>2099</span></div>
+        <div class="badge pulse-badge">TOP 1% ENGINE STANDARD</div>
+        <div class="credits-display">CREDITS: <span id="player-credits">0</span> CR</div>
+      </header>
+
+      <!-- Central Hangar Controls -->
+      <div class="hangar-panel glass-card">
+        <div class="panel-header">
+          <span class="sector-tag">HANGAR BAY 04</span>
+          <h2 id="ship-name">APEX PHOENIX</h2>
+          <span id="ship-class" class="ship-badge">INTERCEPTOR CLASS</span>
+        </div>
+
+        <div class="ship-stats">
+          <div class="stat-row">
+            <span class="stat-label">MAX VELOCITY</span>
+            <div class="stat-bar"><div id="stat-speed" class="stat-fill" style="width: 85%;"></div></div>
+            <span id="stat-speed-val" class="stat-val">340 KM/H</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">ACCELERATION</span>
+            <div class="stat-bar"><div id="stat-accel" class="stat-fill" style="width: 90%;"></div></div>
+            <span id="stat-accel-val" class="stat-val">MACH 3.2</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">SHIELD MATRIX</span>
+            <div class="stat-bar"><div id="stat-shield" class="stat-fill" style="width: 70%;"></div></div>
+            <span id="stat-shield-val" class="stat-val">700 GW</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">AGILITY / ROLL</span>
+            <div class="stat-bar"><div id="stat-agility" class="stat-fill" style="width: 88%;"></div></div>
+            <span id="stat-agility-val" class="stat-val">9.2 G</span>
+          </div>
+        </div>
+
+        <!-- Ship Selection Carousel -->
+        <div class="ship-nav-row">
+          <button id="btn-prev-ship" class="cyber-btn icon-btn" title="Previous Ship">◄ PREV</button>
+          <div class="ship-selector-pills">
+            <button class="ship-pill active" data-ship="0">APEX</button>
+            <button class="ship-pill" data-ship="1">VIPER</button>
+            <button class="ship-pill" data-ship="2">TITAN</button>
+          </div>
+          <button id="btn-next-ship" class="cyber-btn icon-btn" title="Next Ship">NEXT ►</button>
+        </div>
+
+        <!-- Color Customizer -->
+        <div class="paint-customizer">
+          <span class="custom-label">NEON ENGINE MATRIX:</span>
+          <div class="color-options">
+            <button class="color-dot active" data-color="#00ffff" style="--c: #00ffff;" title="Cyan Neon"></button>
+            <button class="color-dot" data-color="#ff007f" style="--c: #ff007f;" title="Magenta Pulse"></button>
+            <button class="color-dot" data-color="#ff9900" style="--c: #ff9900;" title="Solar Amber"></button>
+            <button class="color-dot" data-color="#00ff66" style="--c: #00ff66;" title="Quantum Emerald"></button>
+            <button class="color-dot" data-color="#9933ff" style="--c: #9933ff;" title="Void Violet"></button>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="hangar-actions">
+          <button id="btn-launch" class="cyber-btn primary huge glow-pulse">
+            <span class="btn-text">LAUNCH MISSION</span>
+            <span class="btn-sub">[SPACE / CLICK]</span>
+          </button>
+          <div class="secondary-btn-row">
+            <button id="btn-how-to-play" class="cyber-btn secondary">HOW TO PLAY</button>
+            <button id="btn-settings" class="cyber-btn secondary">SETTINGS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Info -->
+      <footer class="menu-footer">
+        <div class="footer-stat">PERSONAL RECORD: <span id="menu-high-score">0</span> PTS</div>
+        <div class="footer-stat">SECTORS DISCOVERED: <span id="menu-max-sector">SECTOR 1</span></div>
+        <div class="footer-stat">TOTAL FLIGHT TIME: <span id="menu-flight-time">00:00</span></div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- In-Game HUD Overlay -->
+  <div id="hud-overlay" class="hud-container hidden">
+    <!-- Top Bar: Scores & Multipliers -->
+    <header class="hud-top-bar">
+      <div class="hud-card glass-hud">
+        <div class="hud-meta">SECTOR</div>
+        <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
+      </div>
+
+      <div class="hud-card glass-hud score-card">
+        <div class="hud-meta">SCORE</div>
+        <div id="hud-score" class="hud-val big">000000</div>
+      </div>
+
+      <div class="hud-card glass-hud combo-card">
+        <div class="hud-meta">CHAIN MULTIPLIER</div>
+        <div id="hud-combo" class="hud-val combo-val">x1.0</div>
+        <div class="combo-timer-bar"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
+      </div>
+    </header>
+
+    <!-- Center Crosshair & Graze Indicator -->
+    <div id="hud-crosshair" class="hud-reticle">
+      <div class="reticle-center"></div>
+      <div class="reticle-bracket left"></div>
+      <div class="reticle-bracket right"></div>
+      <div id="graze-notice" class="graze-popup hidden">NEAR MISS +250</div>
+    </div>
+
+    <!-- Threat Radar / Minimap -->
+    <div class="hud-radar-container glass-hud">
+      <div class="radar-header">THREAT SCANNER</div>
+      <div class="radar-display">
+        <div class="radar-sweep"></div>
+        <div class="radar-player-marker"></div>
+        <div id="radar-blips" class="radar-blips-layer"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Dashboard Cockpit Gauges -->
+    <footer class="hud-bottom-bar">
+      <!-- Shield Matrix -->
+      <div class="hud-gauge-group glass-hud">
+        <div class="gauge-header">
+          <span>SHIELD INTEGRITY</span>
+          <span id="hud-shield-val">100%</span>
+        </div>
+        <div class="hud-gauge-bar">
+          <div id="hud-shield-bar" class="gauge-fill shield-fill"></div>
+        </div>
+      </div>
+
+      <!-- Speedometer & Mach Meter -->
+      <div class="hud-center-speed glass-hud">
+        <div class="speed-number">
+          <span id="hud-speed-digits">000</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+        <div class="mach-badge" id="hud-mach-text">SUBSONIC</div>
+        <div class="distance-ticker">DIST: <span id="hud-distance">0.00</span> KM</div>
+      </div>
+
+      <!-- Overdrive / Boost Capacitor -->
+      <div class="hud-gauge-group glass-hud">
+        <div class="gauge-header">
+          <span>HYPERDRIVE BOOST [SPACE]</span>
+          <span id="hud-boost-val">100%</span>
+        </div>
+        <div class="hud-gauge-bar">
+          <div id="hud-boost-bar" class="gauge-fill boost-fill"></div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Mobile Virtual Controls -->
+    <div id="mobile-controls" class="mobile-controls-layer">
+      <div class="touch-zone touch-left" id="touch-left-btn">◄</div>
+      <div class="touch-zone touch-right" id="touch-right-btn">►</div>
+      <div class="touch-zone touch-boost" id="touch-boost-btn">BOOST</div>
+      <div class="touch-zone touch-fire" id="touch-fire-btn">FIRE</div>
+    </div>
+
+    <!-- Notification Toast Message -->
+    <div id="hud-toast" class="hud-toast hidden">
+      <span id="hud-toast-title">WARNING</span>
+      <span id="hud-toast-body">DENSE HAZARD FIELD DETECTED</span>
+    </div>
+  </div>
+
+  <!-- Pause Menu Screen -->
+  <div id="pause-screen" class="screen-overlay hidden">
+    <div class="glass-card modal-card">
+      <div class="glitch-title">SIMULATION PAUSED</div>
+      <div class="pause-options">
+        <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME FLIGHT</button>
+        <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
+        <button id="btn-restart" class="cyber-btn secondary">RESTART MISSION</button>
+        <button id="btn-quit-hangar" class="cyber-btn outline">RETURN TO HANGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Mission Debrief Screen -->
+  <div id="gameover-screen" class="screen-overlay hidden">
+    <div class="glass-card debrief-card">
+      <div class="debrief-header">
+        <div class="glitch-title alert">VESSEL DESTROYED</div>
+        <div class="debrief-subtitle">MISSION DEBRIEFING // FLIGHT RECORDER TERMINATED</div>
+      </div>
+
+      <div class="rank-display">
+        <span class="rank-label">PILOT RATING</span>
+        <div id="debrief-rank" class="rank-letter">A+</div>
+      </div>
+
+      <div class="debrief-stats-grid">
+        <div class="stat-box">
+          <span class="stat-name">FINAL SCORE</span>
+          <span id="debrief-score" class="stat-value neon-accent">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">DISTANCE REACHED</span>
+          <span id="debrief-distance" class="stat-value">0.00 KM</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">MAX VELOCITY</span>
+          <span id="debrief-topspeed" class="stat-value">0 KM/H</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">ORBS HARVESTED</span>
+          <span id="debrief-orbs" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">DRONES DESTROYED</span>
+          <span id="debrief-drones" class="stat-value">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">MAX COMBO STREAK</span>
+          <span id="debrief-maxcombo" class="stat-value">x1.0</span>
+        </div>
+      </div>
+
+      <div class="debrief-actions">
+        <button id="btn-quick-restart" class="cyber-btn primary huge glow-pulse">REDEPLOY VESSEL [SPACE]</button>
+        <button id="btn-debrief-hangar" class="cyber-btn secondary">RETURN TO HANGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal Screen -->
+  <div id="settings-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card settings-card">
+      <div class="panel-header">
+        <h2>FLIGHT SYSTEM CONFIGURATION</h2>
+        <button id="btn-close-settings" class="close-x-btn">✕</button>
+      </div>
+
+      <div class="settings-content">
+        <!-- Audio Category -->
+        <div class="setting-group">
+          <h3>AUDIO MIXER (WEB AUDIO API)</h3>
+          <div class="slider-row">
+            <span>MASTER VOLUME</span>
+            <input type="range" id="vol-master" min="0" max="100" value="85" />
+            <span id="vol-master-txt">85%</span>
+          </div>
+          <div class="slider-row">
+            <span>SYNTHWAVE MUSIC</span>
+            <input type="range" id="vol-music" min="0" max="100" value="80" />
+            <span id="vol-music-txt">80%</span>
+          </div>
+          <div class="slider-row">
+            <span>SOUND EFFECTS (SFX)</span>
+            <input type="range" id="vol-sfx" min="0" max="100" value="90" />
+            <span id="vol-sfx-txt">90%</span>
+          </div>
+        </div>
+
+        <!-- Graphics & Performance Category -->
+        <div class="setting-group">
+          <h3>GRAPHICS PIPELINE (§1.4 ADAPTIVE ENGINE)</h3>
+          <div class="choice-row">
+            <span>QUALITY PRESET</span>
+            <div class="btn-toggle-group" id="quality-selector">
+              <button class="toggle-btn" data-quality="low">LOW</button>
+              <button class="toggle-btn" data-quality="med">MED</button>
+              <button class="toggle-btn active" data-quality="high">HIGH</button>
+              <button class="toggle-btn" data-quality="ultra">ULTRA</button>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <span>UNREAL BLOOM (NEON GLOW)</span>
+            <input type="checkbox" id="toggle-bloom" checked />
+          </div>
+          <div class="toggle-row">
+            <span>WARP SPEED LINES & DEBRIS</span>
+            <input type="checkbox" id="toggle-particles" checked />
+          </div>
+        </div>
+
+        <!-- Accessibility Category -->
+        <div class="setting-group">
+          <h3>ACCESSIBILITY & COMFORT (§8)</h3>
+          <div class="slider-row">
+            <span>SCREEN SHAKE INTENSITY</span>
+            <input type="range" id="slider-shake" min="0" max="100" value="80" />
+            <span id="slider-shake-txt">80%</span>
+          </div>
+          <div class="toggle-row">
+            <span>REDUCED MOTION (DISABLE ROLL & FOV KICKS)</span>
+            <input type="checkbox" id="toggle-reduced-motion" />
+          </div>
+          <div class="choice-row">
+            <span>COLORBLIND PALETTE FILTER</span>
+            <select id="select-colorblind" class="cyber-select">
+              <option value="none">Standard Cyberpunk Neon</option>
+              <option value="deuteranopia">Deuteranopia Safe</option>
+              <option value="protanopia">Protanopia Safe</option>
+              <option value="tritanopia">Tritanopia Safe</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Play Modal Screen -->
+  <div id="howtoplay-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card help-card">
+      <div class="panel-header">
+        <h2>FLIGHT MANUAL & TACTICS</h2>
+        <button id="btn-close-howtoplay" class="close-x-btn">✕</button>
+      </div>
+
+      <div class="help-grid">
+        <div class="help-box">
+          <div class="key-icon">A / D or ← / →</div>
+          <h4>LATERAL THRUST</h4>
+          <p>Strafe cleanly between lanes. Mouse cursor or touch swipe also steers smoothly.</p>
+        </div>
+        <div class="help-box">
+          <div class="key-icon">SPACEBAR / W</div>
+          <h4>HYPERDRIVE BOOST</h4>
+          <p>Warps your speed to Mach 3. Consumes Overdrive bar. Grants invulnerability during peak warp!</p>
+        </div>
+        <div class="help-box">
+          <div class="key-icon">LEFT CLICK / F</div>
+          <h4>PLASMA CANNONS</h4>
+          <p>Blasts rogue cyber drones and destructible barrier nodes before you collide.</p>
+        </div>
+        <div class="help-box">
+          <div class="key-icon">S / SHIFT</div>
+          <h4>AIR BRAKES</h4>
+          <p>Shed speed quickly to navigate dense laser gates and tight rotating passages.</p>
+        </div>
+        <div class="help-box full-width">
+          <div class="key-icon">TACTICAL COMBOS & SCORING</div>
+          <p>
+            <strong>Graze Bonus:</strong> Skim close to obstacles for near-miss points and boost energy.<br />
+            <strong>Energy Orbs:</strong> Collect glowing orbs to keep your combo chain alive (x1 → x10 multiplier!).<br />
+            <strong>30-Minute Odyssey:</strong> Travel through all 4 sectors as velocity and hazard patterns escalate!
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Performance Stats Overlay (§9 QA Dev Instrumentation) -->
+  <div id="stats-overlay" class="hud-stats">
+    <div>FPS: <span id="stat-fps">60</span> | FT: <span id="stat-frametime">16.6ms</span></div>
+    <div>DRAWS: <span id="stat-drawcalls">0</span> | TRIS: <span id="stat-triangles">0</span></div>
+    <div>TIER: <span id="stat-tier">HIGH</span> | DPR: <span id="stat-dpr">2.0</span></div>
+  </div>
+
+  <!-- Main Game Script Entry Point -->
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

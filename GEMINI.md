@@ -1,5 +1,7 @@
 # 🎮 GEMINI.md — The Top 1% Three.js Game Engineering & Design Standard
 
+Before you start make sure feature by feature commit and also commit after every fix
+
 This specification governs architecture, visuals, performance budgets, and gameplay engineering for elite, production-grade Three.js web games. A game built under this standard must rank in the **top 1% of web 3D experiences**: stable 60 FPS (120 where the display allows), AAA polish, graceful failure handling, and an engaging 30+ minute loop.
 
 Sections 1, 2, 4.1–4.2, and 7–9 are **universal** (any genre). Sections 3, 4.3–4.4, 5, and 6 contain **genre-specific defaults** (neon racer/runner); keep the principles, swap the content for other genres.
