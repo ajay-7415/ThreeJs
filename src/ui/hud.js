@@ -33,6 +33,18 @@ class CockpitHUD {
     this.elToastTitle = document.getElementById('hud-toast-title');
     this.elToastBody = document.getElementById('hud-toast-body');
 
+    // Boss HUD Elements (§6)
+    this.elBossHud = document.getElementById('boss-hud');
+    this.elBossName = document.getElementById('boss-name-text');
+    this.elBossPhase = document.getElementById('boss-phase-text');
+    this.elBossLeftGen = document.getElementById('boss-left-gen-fill');
+    this.elBossRightGen = document.getElementById('boss-right-gen-fill');
+    this.elBossCoreFill = document.getElementById('boss-core-fill');
+    this.elBossCoreVal = document.getElementById('boss-core-val');
+    this.elBossWarning = document.getElementById('boss-warning-banner');
+    this.elBossWarningSub = document.getElementById('boss-warning-subtitle');
+    this._warningTimeout = null;
+
     // Dirty checking caches to prevent layout thrashing (§6)
     this._lastScore = -1;
     this._lastSpeed = -1;
@@ -143,6 +155,66 @@ class CockpitHUD {
       }
       this.showToast(`SECTOR 0${sectorNum} ENTERED`, sectorName);
     });
+
+    // Boss Encounter UI Events (§6)
+    eventBus.on(Events.BOSS_SPAWN, (data) => {
+      if (this.elBossHud) {
+        this.elBossHud.classList.remove('hidden');
+      }
+      if (this.elBossName && data.name) {
+        this.elBossName.textContent = data.name;
+      }
+      if (this.elBossPhase) {
+        this.elBossPhase.textContent = 'PHASE 1 // DUAL SHIELDS';
+        this.elBossPhase.style.color = '#00ffff';
+      }
+      this.showBossWarning('RED ALERT // DREADNOUGHT WARPING IN');
+    });
+
+    eventBus.on(Events.BOSS_UPDATE, (data) => {
+      if (this.elBossLeftGen) {
+        this.elBossLeftGen.style.width = `${data.leftGenPct}%`;
+      }
+      if (this.elBossRightGen) {
+        this.elBossRightGen.style.width = `${data.rightGenPct}%`;
+      }
+      if (this.elBossCoreFill) {
+        this.elBossCoreFill.style.width = `${data.corePct}%`;
+      }
+      if (this.elBossCoreVal) {
+        this.elBossCoreVal.textContent = `${data.corePct}%`;
+      }
+      if (this.elBossPhase) {
+        if (data.phase === 2) {
+          this.elBossPhase.textContent = 'PHASE 2 // CORE EXPOSED (OVERDRIVE)';
+          this.elBossPhase.style.color = '#ff0055';
+        }
+      }
+    });
+
+    eventBus.on(Events.BOSS_WARNING, (text) => {
+      this.showBossWarning(text);
+    });
+
+    eventBus.on(Events.BOSS_DEFEATED, (data) => {
+      if (this.elBossHud) {
+        this.elBossHud.classList.add('hidden');
+      }
+      this.showToast('SECTOR BOSS ELIMINATED!', `+${data.scoreBonus} PTS // +${data.creditsBonus} CREDITS`);
+    });
+  }
+
+  showBossWarning(subtitle) {
+    if (!this.elBossWarning) return;
+    if (this.elBossWarningSub && subtitle) {
+      this.elBossWarningSub.textContent = subtitle;
+    }
+    this.elBossWarning.classList.remove('hidden');
+
+    if (this._warningTimeout) clearTimeout(this._warningTimeout);
+    this._warningTimeout = setTimeout(() => {
+      this.elBossWarning.classList.add('hidden');
+    }, 3200);
   }
 
   updateBoost(boost) {
@@ -200,7 +272,11 @@ class CockpitHUD {
   setVisible(visible) {
     if (this.container) {
       if (visible) this.container.classList.remove('hidden');
-      else this.container.classList.add('hidden');
+      else {
+        this.container.classList.add('hidden');
+        if (this.elBossHud) this.elBossHud.classList.add('hidden');
+        if (this.elBossWarning) this.elBossWarning.classList.add('hidden');
+      }
     }
   }
 }

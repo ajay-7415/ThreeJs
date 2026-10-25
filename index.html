@@ -155,6 +155,45 @@
       </div>
     </header>
 
+    <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
+    <div id="boss-hud" class="boss-hud-container hidden">
+      <div class="boss-title-row">
+        <span class="boss-badge">FLAGSHIP TARGET</span>
+        <span class="boss-name" id="boss-name-text">OMEGA-7 CYBER DREADNOUGHT</span>
+        <span class="boss-phase-tag" id="boss-phase-text">PHASE 1 // DUAL SHIELDS</span>
+      </div>
+      <div class="boss-bars-container">
+        <div class="boss-sub-bars">
+          <div class="boss-gen-bar">
+            <span class="gen-label">LEFT GENERATOR</span>
+            <div class="boss-bar-track"><div id="boss-left-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+          </div>
+          <div class="boss-gen-bar">
+            <span class="gen-label">RIGHT GENERATOR</span>
+            <div class="boss-bar-track"><div id="boss-right-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+          </div>
+        </div>
+        <div class="boss-main-bar">
+          <div class="core-header">
+            <span class="core-label">REACTOR CORE INTEGRITY</span>
+            <span id="boss-core-val" class="core-val">100%</span>
+          </div>
+          <div class="boss-bar-track core-track"><div id="boss-core-fill" class="boss-bar-fill core-fill" style="width: 100%;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Red Alert Warning Banner (§6) -->
+    <div id="boss-warning-banner" class="boss-warning-banner hidden">
+      <div class="warning-stripe top"></div>
+      <div class="warning-text-box">
+        <div class="warning-icon">⚠</div>
+        <div class="warning-main">RED ALERT // CAPITAL CLASS THREAT</div>
+        <div id="boss-warning-subtitle" class="warning-sub">CYBER DREADNOUGHT WARPING INTO SECTOR VECTOR</div>
+      </div>
+      <div class="warning-stripe bottom"></div>
+    </div>
+
     <!-- Center Crosshair & Graze Indicator -->
     <div id="hud-crosshair" class="hud-reticle">
       <div class="reticle-center"></div>

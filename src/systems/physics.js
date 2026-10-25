@@ -12,6 +12,7 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { playerVessel } from '../entities/player.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { particleSystem } from '../entities/particles.js';
+import { bossManager, BossState } from '../entities/boss.js';
 import { inputSystem } from './input.js';
 
 class PhysicsSystem {
@@ -178,11 +179,39 @@ class PhysicsSystem {
       }
     }
 
-    // --- C. Player Projectiles vs Obstacles ---
+    // --- C. Player Projectiles vs Obstacles & Boss ---
     for (let i = 0; i < obstacleManager.playerLasers.length; i++) {
       const b = obstacleManager.playerLasers[i];
       if (!b.active) continue;
 
+      // 1. Hit-Test vs Boss Colliders (§4.2)
+      if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
+        const bossColliders = bossManager.getColliders();
+        let hitBoss = false;
+
+        for (let k = 0; k < bossColliders.length; k++) {
+          const col = bossColliders[k];
+          const bdz = Math.abs(col.z - b.z);
+          if (bdz > 6) continue;
+
+          const bdx = col.x - b.x;
+          const bdy = col.y - b.y;
+          const bDistSq = bdx * bdx + bdy * bdy + bdz * bdz;
+
+          if (bDistSq < (b.radius + col.radius) * (b.radius + col.radius)) {
+            b.active = false;
+            b.mesh.visible = false;
+            bossManager.takeDamage(col.part, 1);
+            this.triggerHitStop(0.025);
+            hitBoss = true;
+            break;
+          }
+        }
+
+        if (hitBoss) continue;
+      }
+
+      // 2. Hit-Test vs Standard Obstacles
       for (let j = 0; j < obstacleManager.obstacles.length; j++) {
         const obs = obstacleManager.obstacles[j];
         if (!obs.active) continue;
@@ -209,6 +238,50 @@ class PhysicsSystem {
             particleSystem.spawnExplosion(b.x, b.y, b.z, 8);
           }
           break;
+        }
+      }
+    }
+
+    // --- D. Boss Attacks vs Player Vessel ---
+    if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
+      // 1. Boss Plasma Bolts
+      for (let i = 0; i < bossManager.bolts.length; i++) {
+        const bolt = bossManager.bolts[i];
+        if (!bolt.active) continue;
+
+        const bdz = Math.abs(bolt.z - pZ);
+        if (bdz > 4) continue;
+
+        const bdx = bolt.x - pX;
+        const bdy = bolt.y - pY;
+        const distSq = bdx * bdx + bdy * bdy + bdz * bdz;
+
+        if (distSq < (pRadius + bolt.radius) * (pRadius + bolt.radius)) {
+          bolt.active = false;
+          bolt.mesh.visible = false;
+          particleSystem.spawnExplosion(bolt.x, bolt.y, bolt.z, 40);
+          this.triggerHitStop(0.045);
+          playerVessel.takeDamage(22);
+          eventBus.emit(Events.SHAKE_CAMERA, 0.55);
+          inputSystem.triggerHapticRumble(180, 0.7, 0.8);
+        }
+      }
+
+      // 2. Phase 2 Sweeping Annihilation Laser
+      if (bossManager.isSweeping) {
+        const dz = Math.abs(pZ - bossManager.position.z);
+        if (dz < 95) {
+          const currentSweepAngle = (bossManager.sweepProgress * 2 - 1) * bossManager.sweepDir * 0.28;
+          const beamXAtPlayer = bossManager.position.x + Math.sin(currentSweepAngle) * (pZ - bossManager.position.z);
+          
+          if (Math.abs(pX - beamXAtPlayer) < 2.4) {
+            // If player is boosting with hyper-speed, allow safe dodge through
+            if (!(playerVessel.isBoosting && playerVessel.forwardVelocity > 95)) {
+              particleSystem.spawnExplosion(pX, pY, pZ, 25);
+              playerVessel.takeDamage(1.2); // Rapid DOT while touching beam
+              eventBus.emit(Events.SHAKE_CAMERA, 0.2);
+            }
+          }
         }
       }
     }

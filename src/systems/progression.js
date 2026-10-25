@@ -11,6 +11,7 @@ import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
+import { bossManager, BossState } from '../entities/boss.js';
 
 class ProgressionEngine {
   constructor() {
@@ -27,6 +28,10 @@ class ProgressionEngine {
     this.comboTimer = 0;
     this.currentSector = 1;
     this.difficultyFactor = 1.0;
+
+    // Sector Boss Encounter Flags
+    this.bossFoughtSector1 = false;
+    this.bossFoughtSector3 = false;
 
     this._bindEvents();
   }
@@ -48,6 +53,12 @@ class ProgressionEngine {
       this._addScore(pts);
       this._incrementCombo(0.75);
     });
+
+    eventBus.on(Events.BOSS_DEFEATED, (data) => {
+      this._addScore(data.scoreBonus || 10000);
+      saveSystem.addCredits(data.creditsBonus || 150);
+      this._incrementCombo(3.0);
+    });
   }
 
   reset() {
@@ -62,6 +73,8 @@ class ProgressionEngine {
     this.currentSector = 1;
     this.difficultyFactor = 1.0;
     this.maxComboReached = 1.0;
+    this.bossFoughtSector1 = false;
+    this.bossFoughtSector3 = false;
   }
 
   _addScore(basePoints) {
@@ -135,6 +148,15 @@ class ProgressionEngine {
       this.currentSector = targetSector;
       trackManager.setSector(targetSector - 1);
       eventBus.emit(Events.SECTOR_CHANGE, this.currentSector, CONFIG.PROGRESSION.SECTOR_NAMES[targetSector - 1]);
+    }
+
+    // 3. Sector Climax Dreadnought Boss Triggers (§4.3)
+    if (this.distance >= 3.2 && !this.bossFoughtSector1 && bossManager.state === BossState.INACTIVE) {
+      this.bossFoughtSector1 = true;
+      bossManager.spawn(playerZ);
+    } else if (this.distance >= 8.5 && !this.bossFoughtSector3 && bossManager.state === BossState.INACTIVE) {
+      this.bossFoughtSector3 = true;
+      bossManager.spawn(playerZ);
     }
   }
 

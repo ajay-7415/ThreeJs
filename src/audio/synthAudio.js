@@ -499,6 +499,151 @@ class ProceduralAudioEngine {
       gain.disconnect();
     };
   }
+
+  // --- Boss Encounter SFX (§5.2) ---
+  playAlarmSiren() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.linearRampToValueAtTime(880, now + 0.35);
+    osc.frequency.linearRampToValueAtTime(440, now + 0.7);
+    osc.frequency.linearRampToValueAtTime(880, now + 1.05);
+    osc.frequency.linearRampToValueAtTime(440, now + 1.4);
+
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 1.48);
+
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  playBossHit() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
+
+    gain.gain.setValueAtTime(0.4, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.16);
+
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  playBossLaserSweep() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.linearRampToValueAtTime(85, now + 1.5);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.linearRampToValueAtTime(400, now + 1.5);
+    filter.Q.setValueAtTime(4.0, now);
+
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 1.58);
+
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  playBossExplosion(nuclear = false) {
+    if (!this.ctx || !this.isUnlocked || !this.noiseBuffer) return;
+    if (this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount += 2;
+
+    const now = this.ctx.currentTime;
+    const noiseSource = this.ctx.createBufferSource();
+    noiseSource.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(nuclear ? 350 : 500, now);
+    filter.frequency.exponentialRampToValueAtTime(30, now + (nuclear ? 2.4 : 1.2));
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(nuclear ? 1.0 : 0.65, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (nuclear ? 2.5 : 1.3));
+
+    // Sub-bass thump oscillator
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(80, now);
+    subOsc.frequency.exponentialRampToValueAtTime(25, now + 0.8);
+    subGain.gain.setValueAtTime(0.8, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
+    noiseSource.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    subOsc.connect(subGain);
+    subGain.connect(this.sfxGain);
+
+    noiseSource.start(now);
+    subOsc.start(now);
+    noiseSource.stop(now + (nuclear ? 2.6 : 1.4));
+    subOsc.stop(now + 0.9);
+
+    noiseSource.onended = () => {
+      this.activeVoiceCount -= 2;
+      noiseSource.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+      subOsc.disconnect();
+      subGain.disconnect();
+    };
+  }
 }
 
 export const proceduralAudio = new ProceduralAudioEngine();

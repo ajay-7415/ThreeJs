@@ -21,6 +21,7 @@ import { playerVessel } from './entities/player.js';
 import { trackManager } from './entities/track.js';
 import { obstacleManager } from './entities/obstacles.js';
 import { particleSystem } from './entities/particles.js';
+import { bossManager } from './entities/boss.js';
 import { inputSystem } from './systems/input.js';
 import { physicsSystem } from './systems/physics.js';
 import { progressionEngine } from './systems/progression.js';
@@ -78,6 +79,7 @@ class GameEngine {
       renderEngine.scene.add(playerVessel.root);
       renderEngine.scene.add(obstacleManager.root);
       renderEngine.scene.add(particleSystem.root);
+      renderEngine.scene.add(bossManager.root);
 
       // 3. Add Ambient & Directional Lights
       const ambientLight = new THREE.AmbientLight(0x1a264a, 1.2);
@@ -202,6 +204,7 @@ class GameEngine {
     gameState.on(GameState.MENU, () => {
       playerVessel.reset();
       obstacleManager.reset();
+      bossManager.reset();
       trackManager.setSector(0);
       menuManager.setScreen(GameState.MENU);
       cockpitHUD.setVisible(false);
@@ -218,6 +221,7 @@ class GameEngine {
       if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
         playerVessel.reset();
         obstacleManager.reset();
+        bossManager.reset();
         physicsSystem.reset();
         progressionEngine.reset();
         trackManager.setSector(0);
@@ -233,6 +237,7 @@ class GameEngine {
     });
 
     gameState.on(GameState.GAMEOVER, () => {
+      bossManager.reset();
       menuManager.setScreen(GameState.GAMEOVER);
       cockpitHUD.setVisible(false);
       proceduralAudio.stopMusic();
@@ -262,6 +267,9 @@ class GameEngine {
 
       // Track Streaming Ahead of Player
       trackManager.update(playerVessel.position.z, rawDt);
+
+      // Mega Cyber Dreadnought Boss Update (§4.3)
+      bossManager.update(rawDt, playerVessel.position.x, playerVessel.position.y, playerVessel.position.z);
 
       // Particle Systems (Thrusters & Warp Lines)
       particleSystem.emitThruster(

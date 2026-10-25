@@ -121,6 +121,12 @@ class SaveSystem {
     return false;
   }
 
+  addCredits(amount) {
+    this.data.credits = (this.data.credits || 0) + Math.floor(amount);
+    this.save();
+    return this.data.credits;
+  }
+
   recordRunResult(score, distance, sectorReached, timeSeconds) {
     let newRecord = false;
     if (score > this.data.highScore) {
