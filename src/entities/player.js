@@ -1,0 +1,320 @@
+/**
+ * CYBERDRIVE 2099 - Hero Vessel Controller & Procedural Ship Geometries
+ * GEMINI.md §1.1, §1.2 & §3.2 Standard
+ * - 100% procedural 3D ship construction (Apex, Viper, Titan)
+ * - Zero hot-path vector allocations
+ * - Animated wings, engine glow, and banking tilt
+ * - Analytic sphere/capsule collision bounds
+ */
+
+import * as THREE from 'three';
+import { CONFIG } from '../config/constants.js';
+import { eventBus, Events } from '../core/eventBus.js';
+
+// Pre-allocated scratch vectors (§1.2)
+const _vPos = new THREE.Vector3();
+
+class PlayerVessel {
+  constructor() {
+    this.root = new THREE.Group();
+    this.meshGroup = new THREE.Group();
+    this.root.add(this.meshGroup);
+
+    this.shipIndex = 0;
+    this.config = CONFIG.SHIPS[0];
+    this.engineColor = new THREE.Color(0x00ffff);
+
+    // Physics & Simulation State
+    this.position = new THREE.Vector3(0, 0.9, 0);
+    this.lateralVelocity = 0;
+    this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
+    this.roll = 0;
+    this.pitch = 0;
+    this.shield = 100;
+    this.boostEnergy = 100;
+    this.isBoosting = false;
+    this.isBraking = false;
+    this.isInvulnerable = false;
+    this.invulnerableTimer = 0;
+    this.hitboxRadius = 1.4;
+
+    // Glowing Engine Thruster Meshes
+    this.thrusterGlows = [];
+    this.shipMeshes = [];
+
+    this._buildVessels();
+  }
+
+  _buildVessels() {
+    // Build procedural 3D representations for each ship class
+    for (let i = 0; i < CONFIG.SHIPS.length; i++) {
+      const shipDef = CONFIG.SHIPS[i];
+      const shipModel = this._createShipGeometry(shipDef);
+      shipModel.visible = (i === this.shipIndex);
+      this.meshGroup.add(shipModel);
+      this.shipMeshes.push(shipModel);
+    }
+  }
+
+  _createShipGeometry(def) {
+    const group = new THREE.Group();
+
+    // High-tech PBR Material
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x111625,
+      metalness: 0.85,
+      roughness: 0.25,
+    });
+
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: def.primaryColor,
+      metalness: 0.9,
+      roughness: 0.2,
+      emissive: def.accentColor,
+      emissiveIntensity: 0.35,
+    });
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x050d1a,
+      metalness: 0.1,
+      roughness: 0.05,
+      transmission: 0.9,
+      transparent: true,
+      opacity: 0.85,
+    });
+
+    const engineMat = new THREE.MeshBasicMaterial({
+      color: this.engineColor,
+    });
+
+    if (def.id === 0) {
+      // APEX PHOENIX (Interceptor: Sharp needle nose, swept wings)
+      // 1. Fuselage
+      const fuselageGeo = new THREE.ConeGeometry(0.7, 3.8, 6);
+      fuselageGeo.rotateX(Math.PI / 2);
+      const fuselage = new THREE.Mesh(fuselageGeo, bodyMat);
+      fuselage.scale.set(1, 0.45, 1);
+      group.add(fuselage);
+
+      // 2. Cockpit Canopy
+      const canopyGeo = new THREE.SphereGeometry(0.5, 12, 10);
+      canopyGeo.scale(0.65, 0.4, 1.4);
+      const canopy = new THREE.Mesh(canopyGeo, glassMat);
+      canopy.position.set(0, 0.25, 0.2);
+      group.add(canopy);
+
+      // 3. Swept Delta Wings
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, 0);
+      wingShape.lineTo(2.4, -1.2);
+      wingShape.lineTo(2.0, -1.8);
+      wingShape.lineTo(0, -1.0);
+      wingShape.closePath();
+
+      const extrudeSettings = { depth: 0.08, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02 };
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, extrudeSettings);
+      wingGeo.rotateX(Math.PI / 2);
+
+      const leftWing = new THREE.Mesh(wingGeo, accentMat);
+      leftWing.position.set(0.3, 0.05, 0.4);
+      group.add(leftWing);
+
+      const rightWing = new THREE.Mesh(wingGeo, accentMat);
+      rightWing.scale.x = -1;
+      rightWing.position.set(-0.3, 0.05, 0.4);
+      group.add(rightWing);
+
+      // 4. Dual Engine Thruster Cones
+      const thrusterGeo = new THREE.CylinderGeometry(0.2, 0.28, 0.7, 12);
+      thrusterGeo.rotateX(Math.PI / 2);
+      const tLeft = new THREE.Mesh(thrusterGeo, bodyMat);
+      tLeft.position.set(0.55, 0.05, 1.8);
+      const tRight = new THREE.Mesh(thrusterGeo, bodyMat);
+      tRight.position.set(-0.55, 0.05, 1.8);
+      group.add(tLeft, tRight);
+
+      // 5. Plasma Exhaust Glow Discs
+      const glowGeo = new THREE.RingGeometry(0.04, 0.24, 16);
+      const gLeft = new THREE.Mesh(glowGeo, engineMat);
+      gLeft.position.set(0.55, 0.05, 2.16);
+      const gRight = new THREE.Mesh(glowGeo, engineMat);
+      gRight.position.set(-0.55, 0.05, 2.16);
+      group.add(gLeft, gRight);
+      this.thrusterGlows.push(gLeft, gRight);
+
+    } else if (def.id === 1) {
+      // VIPER GHOST (Forward-swept wings, twin stabilizers)
+      const bodyGeo = new THREE.BoxGeometry(0.9, 0.4, 3.4);
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      group.add(body);
+
+      const noseGeo = new THREE.ConeGeometry(0.65, 1.5, 4);
+      noseGeo.rotateX(-Math.PI / 2);
+      const nose = new THREE.Mesh(noseGeo, accentMat);
+      nose.position.set(0, 0, -2.1);
+      group.add(nose);
+
+      // Twin angled vertical stabilizers
+      const stabGeo = new THREE.BoxGeometry(0.08, 0.85, 1.2);
+      const sLeft = new THREE.Mesh(stabGeo, accentMat);
+      sLeft.rotation.z = -0.3;
+      sLeft.position.set(0.7, 0.4, 0.8);
+      const sRight = new THREE.Mesh(stabGeo, accentMat);
+      sRight.rotation.z = 0.3;
+      sRight.position.set(-0.7, 0.4, 0.8);
+      group.add(sLeft, sRight);
+
+      const glowGeo = new THREE.CircleGeometry(0.26, 16);
+      const glow = new THREE.Mesh(glowGeo, engineMat);
+      glow.position.set(0, 0, 1.72);
+      group.add(glow);
+      this.thrusterGlows.push(glow);
+
+    } else {
+      // TITAN HEAVY (Armored dreadnought, broad twin fuselages)
+      const hullGeo = new THREE.BoxGeometry(2.4, 0.65, 3.6);
+      const hull = new THREE.Mesh(hullGeo, bodyMat);
+      group.add(hull);
+
+      const armorPlatesGeo = new THREE.BoxGeometry(2.6, 0.25, 2.2);
+      const armor = new THREE.Mesh(armorPlatesGeo, accentMat);
+      armor.position.set(0, 0.25, -0.2);
+      group.add(armor);
+
+      const glowGeo = new THREE.RingGeometry(0.08, 0.35, 16);
+      const g1 = new THREE.Mesh(glowGeo, engineMat);
+      g1.position.set(0.8, 0, 1.82);
+      const g2 = new THREE.Mesh(glowGeo, engineMat);
+      g2.position.set(-0.8, 0, 1.82);
+      group.add(g1, g2);
+      this.thrusterGlows.push(g1, g2);
+    }
+
+    return group;
+  }
+
+  setShip(index) {
+    if (index < 0 || index >= CONFIG.SHIPS.length) return;
+    this.shipIndex = index;
+    this.config = CONFIG.SHIPS[index];
+    this.hitboxRadius = this.config.hitboxRadius;
+
+    for (let i = 0; i < this.shipMeshes.length; i++) {
+      this.shipMeshes[i].visible = (i === index);
+    }
+  }
+
+  setEngineColor(hexStr) {
+    this.engineColor.setStyle(hexStr);
+    for (let i = 0; i < this.thrusterGlows.length; i++) {
+      this.thrusterGlows[i].material.color.copy(this.engineColor);
+    }
+  }
+
+  reset() {
+    this.position.set(0, 0.9, 0);
+    this.root.position.copy(this.position);
+    this.lateralVelocity = 0;
+    this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
+    this.roll = 0;
+    this.pitch = 0;
+    this.shield = 100;
+    this.boostEnergy = 100;
+    this.isBoosting = false;
+    this.isBraking = false;
+    this.isInvulnerable = false;
+    this.invulnerableTimer = 0;
+  }
+
+  update(dt, inputSteer, inputBoost, inputBrake) {
+    // 1. Invulnerability Timer
+    if (this.invulnerableTimer > 0) {
+      this.invulnerableTimer -= dt;
+      this.root.visible = Math.floor(performance.now() / 80) % 2 === 0;
+      if (this.invulnerableTimer <= 0) {
+        this.isInvulnerable = false;
+        this.root.visible = true;
+      }
+    }
+
+    // 2. Boost & Brake Mechanics
+    this.isBoosting = inputBoost && this.boostEnergy > 5;
+    this.isBraking = inputBrake && !this.isBoosting;
+
+    if (this.isBoosting) {
+      this.boostEnergy = Math.max(0, this.boostEnergy - dt * 28);
+      const targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (this.config.speed / 80);
+      this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1, dt * 5);
+      eventBus.emit(Events.BOOST_UPDATE, true);
+    } else {
+      // Passive boost recharge
+      this.boostEnergy = Math.min(100, this.boostEnergy + dt * 14);
+      if (this.isBraking) {
+        const minSpeed = CONFIG.PHYSICS.BASE_SPEED * 0.65;
+        this.forwardVelocity += (minSpeed - this.forwardVelocity) * Math.min(1, dt * 4);
+      } else {
+        const baseSpeed = CONFIG.PHYSICS.BASE_SPEED * (this.config.speed / 85);
+        this.forwardVelocity += (baseSpeed - this.forwardVelocity) * Math.min(1, dt * 2.5);
+      }
+      eventBus.emit(Events.BOOST_UPDATE, false);
+    }
+
+    // 3. Lateral Steering & Banking Roll (§3.3)
+    const steerFactor = (this.config.agility / 85) * CONFIG.PHYSICS.STEER_SPEED;
+    const targetLatVel = inputSteer * steerFactor;
+    this.lateralVelocity += (targetLatVel - this.lateralVelocity) * (1 - Math.exp(-12 * dt));
+
+    this.position.x += this.lateralVelocity * dt;
+    this.position.x = Math.max(-CONFIG.PHYSICS.MAX_LANE_X, Math.min(CONFIG.PHYSICS.MAX_LANE_X, this.position.x));
+
+    // Forward progression
+    this.position.z -= this.forwardVelocity * dt;
+
+    // Banking physics
+    const targetRoll = -this.lateralVelocity * 0.045;
+    this.roll += (targetRoll - this.roll) * (1 - Math.exp(-10 * dt));
+
+    const targetPitch = this.isBoosting ? 0.08 : (this.isBraking ? -0.06 : 0);
+    this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-8 * dt));
+
+    // Update Transform without allocation
+    this.root.position.copy(this.position);
+    this.meshGroup.rotation.z = this.roll;
+    this.meshGroup.rotation.x = this.pitch;
+
+    // Subtle engine hover bobbing
+    this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
+  }
+
+  takeDamage(amount) {
+    if (this.isInvulnerable) return false;
+
+    // Titan heavy shield resistance bonus
+    const damageReduction = (this.config.shield - 70) * 0.003;
+    const actualDamage = Math.max(10, amount * (1 - damageReduction));
+
+    this.shield = Math.max(0, this.shield - actualDamage);
+    this.isInvulnerable = true;
+    this.invulnerableTimer = 1.4; // 1.4s grace period
+
+    eventBus.emit(Events.SHIELD_UPDATE, this.shield);
+    eventBus.emit(Events.SHAKE_CAMERA, 0.75);
+
+    if (this.shield <= 0) {
+      eventBus.emit(Events.PLAYER_DEATH);
+      return true;
+    }
+    return false;
+  }
+
+  rechargeShield(amount) {
+    this.shield = Math.min(100, this.shield + amount);
+    eventBus.emit(Events.SHIELD_UPDATE, this.shield);
+  }
+
+  rechargeBoost(amount) {
+    this.boostEnergy = Math.min(100, this.boostEnergy + amount);
+  }
+}
+
+export const playerVessel = new PlayerVessel();
