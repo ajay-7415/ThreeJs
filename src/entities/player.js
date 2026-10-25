@@ -16,6 +16,74 @@ import { trackManager } from './track.js';
 // Pre-allocated scratch vectors (§1.2)
 const _vPos = new THREE.Vector3();
 
+// Custom Hexagonal Energy Shield GLSL Shader (§3.2)
+const HexShieldShader = {
+  uniforms: {
+    uTime: { value: 0 },
+    uColor: { value: new THREE.Color(0x00f0ff) },
+    uImpact: { value: 0.0 },
+    uShieldIntegrity: { value: 1.0 }
+  },
+  vertexShader: `
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    varying vec2 vUv;
+    void main() {
+      vNormal = normalize(normalMatrix * normal);
+      vPosition = position;
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform vec3 uColor;
+    uniform float uImpact;
+    uniform float uShieldIntegrity;
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    varying vec2 vUv;
+
+    float hexDist(vec2 p) {
+      p = abs(p);
+      float c = dot(p, normalize(vec2(1.0, 1.73205)));
+      c = max(c, p.x);
+      return c;
+    }
+
+    vec4 hexCoords(vec2 uv) {
+      vec2 r = vec2(1.0, 1.73205);
+      vec2 h = r * 0.5;
+      vec2 a = mod(uv, r) - h;
+      vec2 b = mod(uv - h, r) - h;
+      vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+      float x = atan(gv.x, gv.y);
+      float y = 0.5 - hexDist(gv);
+      return vec4(x, y, 0.0, 0.0);
+    }
+
+    void main() {
+      vec3 viewDir = vec3(0.0, 0.0, 1.0);
+      float fresnel = pow(1.0 - abs(dot(vNormal, viewDir)), 2.8);
+
+      vec4 hc = hexCoords(vUv * 14.0);
+      float hexEdge = smoothstep(0.04, 0.12, hc.y);
+      float grid = 1.0 - hexEdge;
+
+      float distFromCenter = length(vPosition.xy);
+      float ripple = sin((distFromCenter - uTime * 6.5) * 12.0) * 0.5 + 0.5;
+      ripple *= uImpact;
+
+      float glow = (fresnel * 0.45 + grid * 0.4 + ripple * 0.95);
+      float alpha = glow * uShieldIntegrity * (0.25 + uImpact * 0.75);
+
+      vec3 col = mix(uColor, vec3(1.0, 1.0, 1.0), uImpact * 0.6);
+
+      gl_FragColor = vec4(col, alpha);
+    }
+  `
+};
+
 class PlayerVessel {
   constructor() {
     this.root = new THREE.Group();
@@ -52,6 +120,20 @@ class PlayerVessel {
     // Glowing Engine Thruster Meshes
     this.thrusterGlows = [];
     this.shipMeshes = [];
+
+    // Hexagonal Energy Shield Dome (§3.2)
+    this.shieldMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(HexShieldShader.uniforms),
+      vertexShader: HexShieldShader.vertexShader,
+      fragmentShader: HexShieldShader.fragmentShader,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const shieldGeo = new THREE.SphereGeometry(2.35, 24, 18);
+    this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
+    this.meshGroup.add(this.shieldDome);
 
     this._buildVessels();
   }
@@ -341,8 +423,20 @@ class PlayerVessel {
     this.meshGroup.rotation.x = this.pitch;
     this.meshGroup.rotation.y = trackInfo.yaw;
 
+    // Update Hexagonal Shield Shader Uniforms (§3.2)
+    this.shieldMat.uniforms.uTime.value += dt;
+    this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);
+    this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
+    this.shieldDome.visible = this.shield > 0;
+
     // Subtle engine hover bobbing
     this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
+  }
+
+  triggerShieldImpact(intensity = 1.0) {
+    if (this.shieldMat) {
+      this.shieldMat.uniforms.uImpact.value = Math.max(this.shieldMat.uniforms.uImpact.value, intensity);
+    }
   }
 
   takeDamage(amount) {
@@ -355,6 +449,7 @@ class PlayerVessel {
     this.shield = Math.max(0, this.shield - actualDamage);
     this.isInvulnerable = true;
     this.invulnerableTimer = 1.4; // 1.4s grace period
+    this.triggerShieldImpact(1.0);
 
     eventBus.emit(Events.SHIELD_UPDATE, (this.shield / this.maxShield) * 100);
     eventBus.emit(Events.SHAKE_CAMERA, 0.75);

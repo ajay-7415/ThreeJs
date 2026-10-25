@@ -174,6 +174,7 @@ class PhysicsSystem {
       if (!obs.hasGrazed && dist < hitDist + CONFIG.SCORING.GRAZE_DISTANCE) {
         obs.hasGrazed = true;
         playerVessel.rechargeBoost(8);
+        playerVessel.triggerShieldImpact(0.4);
         eventBus.emit(Events.GRAZE_TRIGGER);
         inputSystem.triggerHapticRumble(60, 0.3, 0.2);
       }

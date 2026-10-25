@@ -294,11 +294,18 @@ class GameEngine {
       const speedNorm = (playerVessel.forwardVelocity - CONFIG.PHYSICS.BASE_SPEED) / (CONFIG.PHYSICS.MAX_SPEED - CONFIG.PHYSICS.BASE_SPEED);
       proceduralAudio.setEngineSpeed(Math.max(0, Math.min(1, speedNorm)));
 
+      // Custom GLSL Mach Distortion & Chromatic Aberration (§3.1 & §3.3)
+      postProcessing.setWarpEffects(
+        Math.max(0, Math.min(1, speedNorm)),
+        playerVessel.isBoosting ? 1.0 : 0.0
+      );
+
       // Cockpit HUD Updates
       cockpitHUD.updateBoost(playerVessel.boostEnergy);
       cockpitHUD.updateRadar(playerVessel.position.x, playerVessel.position.z);
 
     } else if (gameState.is(GameState.MENU)) {
+      postProcessing.setWarpEffects(0, 0);
       // Rotating 3D Hangar bay orbit
       cameraSystem.update(rawDt);
       trackManager.update(0, rawDt);
