@@ -9,6 +9,7 @@
  */
 
 import * as THREE from 'three';
+import { CONFIG } from './config/constants.js';
 import { gameState, GameState } from './core/state.js';
 import { eventBus, Events } from './core/eventBus.js';
 import { saveSystem } from './core/save.js';
@@ -198,6 +199,9 @@ class GameEngine {
 
     // State Transitions
     gameState.on(GameState.MENU, () => {
+      playerVessel.reset();
+      obstacleManager.reset();
+      trackManager.setSector(0);
       menuManager.setScreen(GameState.MENU);
       cockpitHUD.setVisible(false);
       cameraSystem.setHangarMode(true);
@@ -208,6 +212,7 @@ class GameEngine {
       menuManager.setScreen(GameState.PLAYING);
       cockpitHUD.setVisible(true);
       cameraSystem.setHangarMode(false);
+      inputSystem.reset();
 
       if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
         playerVessel.reset();
@@ -289,6 +294,7 @@ class GameEngine {
       cameraSystem.update(rawDt);
       trackManager.update(0, rawDt);
       particleSystem.update(rawDt, 0, false);
+      playerVessel.updateHangar(rawDt);
     }
 
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass

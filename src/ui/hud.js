@@ -43,6 +43,18 @@ class CockpitHUD {
     this._grazeTimeout = null;
     this._toastTimeout = null;
 
+    // Pre-allocated blip pool to prevent 60fps DOM allocations (§1.2 & §6)
+    this.blipPool = [];
+    if (this.elRadarBlips) {
+      for (let i = 0; i < 45; i++) {
+        const dot = document.createElement('div');
+        dot.className = 'radar-blip';
+        dot.style.display = 'none';
+        this.elRadarBlips.appendChild(dot);
+        this.blipPool.push(dot);
+      }
+    }
+
     this._bindEvents();
   }
 
@@ -147,26 +159,30 @@ class CockpitHUD {
   }
 
   updateRadar(playerX, playerZ) {
-    if (!this.elRadarBlips) return;
+    if (!this.elRadarBlips || this.blipPool.length === 0) return;
 
-    // Fast HTML blip pool rendering
-    let html = '';
     const scanRange = 160;
+    let blipIdx = 0;
 
     for (let i = 0; i < obstacleManager.obstacles.length; i++) {
       const obs = obstacleManager.obstacles[i];
       if (!obs.active) continue;
 
       const dz = obs.z - playerZ; // negative = ahead
-      if (dz < 0 && dz > -scanRange) {
-        // Radar display coordinate mapping
-        const radarY = (1 - Math.abs(dz) / scanRange) * 80 + 10;
-        const radarX = (obs.x / 14) * 40 + 50; // -14 to +14 mapped to 10% - 90%
-        html += `<div class="radar-blip" style="left: ${radarX}%; top: ${radarY}%;"></div>`;
+      if (dz < 0 && dz > -scanRange && blipIdx < this.blipPool.length) {
+        const blip = this.blipPool[blipIdx++];
+        const radarY = ((1 - Math.abs(dz) / scanRange) * 80 + 10).toFixed(1);
+        const radarX = ((obs.x / 14) * 40 + 50).toFixed(1);
+        blip.style.left = `${radarX}%`;
+        blip.style.top = `${radarY}%`;
+        blip.style.display = 'block';
       }
     }
 
-    this.elRadarBlips.innerHTML = html;
+    // Hide unused pooled blips
+    while (blipIdx < this.blipPool.length) {
+      this.blipPool[blipIdx++].style.display = 'none';
+    }
   }
 
   showToast(title, body) {

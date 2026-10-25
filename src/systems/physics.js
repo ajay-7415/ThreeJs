@@ -109,9 +109,10 @@ class PhysicsSystem {
         col.mesh.visible = false;
 
         if (col.type === EntityType.BOOST_PAD) {
-          playerVessel.rechargeBoost(40);
+          playerVessel.rechargeBoost(50);
+          playerVessel.forwardVelocity = Math.max(playerVessel.forwardVelocity, CONFIG.PHYSICS.BOOST_SPEED * 1.05);
           eventBus.emit(Events.BOOST_UPDATE, true);
-          eventBus.emit(Events.SHAKE_CAMERA, 0.4);
+          eventBus.emit(Events.SHAKE_CAMERA, 0.45);
         } else {
           playerVessel.rechargeBoost(12);
           eventBus.emit(Events.ORB_COLLECTED);

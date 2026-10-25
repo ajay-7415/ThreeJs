@@ -276,6 +276,8 @@ class ObstacleManager {
         obs.x = lanes[blockedLane];
         obs.z = z;
         obs.hasGrazed = false;
+        obs.health = obs.type === EntityType.CYBER_DRONE ? 1 : 2;
+        obs.patrolDir = Math.random() > 0.5 ? 1 : -1;
         obs.mesh.position.set(obs.x, obs.y, obs.z);
         obs.mesh.visible = true;
         break;

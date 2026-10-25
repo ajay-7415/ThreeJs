@@ -89,18 +89,19 @@ class PlayerVessel {
 
     if (def.id === 0) {
       // APEX PHOENIX (Interceptor: Sharp needle nose, swept wings)
-      // 1. Fuselage
+      // 1. Fuselage - pointed forward (-Z)
       const fuselageGeo = new THREE.ConeGeometry(0.7, 3.8, 6);
-      fuselageGeo.rotateX(Math.PI / 2);
+      fuselageGeo.rotateX(-Math.PI / 2);
       const fuselage = new THREE.Mesh(fuselageGeo, bodyMat);
       fuselage.scale.set(1, 0.45, 1);
+      fuselage.position.set(0, 0, 0);
       group.add(fuselage);
 
       // 2. Cockpit Canopy
       const canopyGeo = new THREE.SphereGeometry(0.5, 12, 10);
       canopyGeo.scale(0.65, 0.4, 1.4);
       const canopy = new THREE.Mesh(canopyGeo, glassMat);
-      canopy.position.set(0, 0.25, 0.2);
+      canopy.position.set(0, 0.22, -0.2);
       group.add(canopy);
 
       // 3. Swept Delta Wings
@@ -153,6 +154,22 @@ class PlayerVessel {
       const nose = new THREE.Mesh(noseGeo, accentMat);
       nose.position.set(0, 0, -2.1);
       group.add(nose);
+
+      // Forward-swept wings
+      const viperWingShape = new THREE.Shape();
+      viperWingShape.moveTo(0, 0);
+      viperWingShape.lineTo(2.2, 0.8);
+      viperWingShape.lineTo(2.0, 0.2);
+      viperWingShape.lineTo(0, -0.8);
+      viperWingShape.closePath();
+      const viperWingGeo = new THREE.ExtrudeGeometry(viperWingShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02 });
+      viperWingGeo.rotateX(Math.PI / 2);
+      const vLeft = new THREE.Mesh(viperWingGeo, accentMat);
+      vLeft.position.set(0.4, 0.05, 0.1);
+      const vRight = new THREE.Mesh(viperWingGeo, accentMat);
+      vRight.scale.x = -1;
+      vRight.position.set(-0.4, 0.05, 0.1);
+      group.add(vLeft, vRight);
 
       // Twin angled vertical stabilizers
       const stabGeo = new THREE.BoxGeometry(0.08, 0.85, 1.2);
@@ -214,6 +231,9 @@ class PlayerVessel {
   reset() {
     this.position.set(0, 0.9, 0);
     this.root.position.copy(this.position);
+    this.root.visible = true;
+    this.meshGroup.position.set(0, 0, 0);
+    this.meshGroup.rotation.set(0, 0, 0);
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
@@ -224,6 +244,13 @@ class PlayerVessel {
     this.isBraking = false;
     this.isInvulnerable = false;
     this.invulnerableTimer = 0;
+    eventBus.emit(Events.SHIELD_UPDATE, 100);
+    eventBus.emit(Events.BOOST_UPDATE, false);
+  }
+
+  updateHangar(dt) {
+    this.meshGroup.position.y = Math.sin(performance.now() * 0.003) * 0.08;
+    this.meshGroup.rotation.y = Math.sin(performance.now() * 0.001) * 0.05;
   }
 
   update(dt, inputSteer, inputBoost, inputBrake) {

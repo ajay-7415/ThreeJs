@@ -9,6 +9,7 @@
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
+import { gameState, GameState } from '../core/state.js';
 
 class InputSystem {
   constructor() {
@@ -24,9 +25,24 @@ class InputSystem {
     this.keys = new Set();
     this.mouseNormalizedX = 0;
     this.useMouseSteer = false;
+    this.touchSteer = 0;
+    this.touchBoost = false;
     this.abortController = new AbortController();
 
     this._bindListeners();
+  }
+
+  reset() {
+    this.keys.clear();
+    this.mouseNormalizedX = 0;
+    this.useMouseSteer = false;
+    this.touchSteer = 0;
+    this.touchBoost = false;
+    this.actions.steer = 0;
+    this.actions.boost = false;
+    this.actions.brake = false;
+    this.actions.fire = false;
+    this.actions.pause = false;
   }
 
   _bindListeners() {
@@ -61,10 +77,11 @@ class InputSystem {
       { signal }
     );
 
-    // Mouse Steering
+    // Mouse Steering - only active when playing to avoid menu clicks throwing ship
     window.addEventListener(
       'mousemove',
       (e) => {
+        if (!gameState.is(GameState.PLAYING)) return;
         // Calculate lateral offset from screen center (-1 to +1)
         this.mouseNormalizedX = (e.clientX / window.innerWidth) * 2 - 1;
         this.useMouseSteer = true;
@@ -75,8 +92,12 @@ class InputSystem {
     window.addEventListener(
       'pointerdown',
       (e) => {
-        // Left click to fire plasma blasters
-        if (e.button === 0 && e.target.id === 'webgl-canvas') {
+        // Left click to fire plasma blasters during playing
+        if (e.button === 0 && gameState.is(GameState.PLAYING)) {
+          const target = e.target;
+          if (target && (target.closest('button') || target.closest('.glass-card') || target.closest('input'))) {
+            return;
+          }
           eventBus.emit(Events.PLAYER_FIRE);
         }
       },
@@ -92,14 +113,20 @@ class InputSystem {
     if (btnLeft) {
       btnLeft.addEventListener('pointerdown', () => { this.touchSteer = -1; }, { signal });
       btnLeft.addEventListener('pointerup', () => { this.touchSteer = 0; }, { signal });
+      btnLeft.addEventListener('pointerleave', () => { this.touchSteer = 0; }, { signal });
+      btnLeft.addEventListener('pointercancel', () => { this.touchSteer = 0; }, { signal });
     }
     if (btnRight) {
       btnRight.addEventListener('pointerdown', () => { this.touchSteer = 1; }, { signal });
       btnRight.addEventListener('pointerup', () => { this.touchSteer = 0; }, { signal });
+      btnRight.addEventListener('pointerleave', () => { this.touchSteer = 0; }, { signal });
+      btnRight.addEventListener('pointercancel', () => { this.touchSteer = 0; }, { signal });
     }
     if (btnBoost) {
       btnBoost.addEventListener('pointerdown', () => { this.touchBoost = true; }, { signal });
       btnBoost.addEventListener('pointerup', () => { this.touchBoost = false; }, { signal });
+      btnBoost.addEventListener('pointerleave', () => { this.touchBoost = false; }, { signal });
+      btnBoost.addEventListener('pointercancel', () => { this.touchBoost = false; }, { signal });
     }
     if (btnFire) {
       btnFire.addEventListener('pointerdown', () => { eventBus.emit(Events.PLAYER_FIRE); }, { signal });
