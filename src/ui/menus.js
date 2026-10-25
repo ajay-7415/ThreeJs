@@ -58,10 +58,13 @@ class MenuManager {
   _bindUI() {
     // 1. Launch Mission
     const btnLaunch = document.getElementById('btn-launch');
+    const launchFlight = (e) => {
+      if (e) e.stopPropagation();
+      gameState.transitionTo(GameState.PLAYING);
+    };
     if (btnLaunch) {
-      btnLaunch.addEventListener('click', () => {
-        gameState.transitionTo(GameState.PLAYING);
-      });
+      btnLaunch.addEventListener('click', launchFlight);
+      btnLaunch.addEventListener('pointerdown', launchFlight);
     }
 
     // 2. Ship Navigation

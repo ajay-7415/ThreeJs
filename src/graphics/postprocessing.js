@@ -24,40 +24,45 @@ class PostProcessingEngine {
   }
 
   init(renderer, scene, camera, width, height) {
-    // Primary render target with float format for HDR bloom range
-    const renderTarget = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.HalfFloatType,
-      format: THREE.RGBAFormat,
-      samples: 4, // MSAA on composer target (§3.1)
-    });
+    try {
+      this.composer = new EffectComposer(renderer);
 
-    this.composer = new EffectComposer(renderer, renderTarget);
+      // 1. Scene Render Pass
+      this.renderPass = new RenderPass(scene, camera);
+      this.composer.addPass(this.renderPass);
 
-    // 1. Scene Render Pass
-    this.renderPass = new RenderPass(scene, camera);
-    this.composer.addPass(this.renderPass);
+      // 2. High-Tech Cyber Bloom Pass (§3.1)
+      const bloomRes = new THREE.Vector2(
+        Math.floor(width * this.bloomResolutionScale),
+        Math.floor(height * this.bloomResolutionScale)
+      );
+      this.bloomPass = new UnrealBloomPass(bloomRes, 1.15, 0.45, 0.78);
+      this.composer.addPass(this.bloomPass);
 
-    // 2. High-Tech Cyber Bloom Pass (§3.1)
-    const bloomRes = new THREE.Vector2(
-      Math.floor(width * this.bloomResolutionScale),
-      Math.floor(height * this.bloomResolutionScale)
-    );
-    this.bloomPass = new UnrealBloomPass(bloomRes, 1.15, 0.45, 0.78);
-    this.composer.addPass(this.bloomPass);
+      // 3. Final Output Pass with ACES Tone Mapping & sRGB Conversion
+      this.outputPass = new OutputPass();
+      this.composer.addPass(this.outputPass);
 
-    // 3. Final Output Pass with ACES Tone Mapping & sRGB Conversion
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.outputPass);
+      this.isEnabled = true;
+    } catch (err) {
+      console.warn('[PostProcessing] Post-processing unavailable, falling back to standard forward renderer:', err);
+      this.isEnabled = false;
+      this.composer = null;
+    }
   }
 
   setSize(width, height) {
     if (this.composer) {
-      this.composer.setSize(width, height);
-      if (this.bloomPass) {
-        this.bloomPass.resolution.set(
-          Math.floor(width * this.bloomResolutionScale),
-          Math.floor(height * this.bloomResolutionScale)
-        );
+      try {
+        this.composer.setSize(width, height);
+        if (this.bloomPass) {
+          this.bloomPass.resolution.set(
+            Math.floor(width * this.bloomResolutionScale),
+            Math.floor(height * this.bloomResolutionScale)
+          );
+        }
+      } catch (e) {
+        console.warn('[PostProcessing] Failed to resize composer:', e);
       }
     }
   }
@@ -79,11 +84,16 @@ class PostProcessingEngine {
 
   render(renderer, scene, camera) {
     if (this.isEnabled && this.composer) {
-      this.composer.render();
-    } else {
-      // Direct high-efficiency fallback render (§1.4)
-      renderer.render(scene, camera);
+      try {
+        this.composer.render();
+        return;
+      } catch (err) {
+        console.warn('[PostProcessing] Composer render failed, disabling:', err);
+        this.isEnabled = false;
+      }
     }
+    // Direct high-efficiency fallback render (§1.4)
+    renderer.render(scene, camera);
   }
 
   dispose() {

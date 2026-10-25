@@ -58,39 +58,45 @@ class GameEngine {
   async start() {
     this._setupGlobalErrorHandling();
 
-    // 1. Initialize Graphics Engine & Camera
-    const success = renderEngine.init(this.canvas);
-    if (!success) return;
+    try {
+      // 1. Initialize Graphics Engine & Camera
+      const success = renderEngine.init(this.canvas);
+      if (!success) return;
 
-    cameraSystem.init(renderEngine.width / renderEngine.height);
-    postProcessing.init(
-      renderEngine.renderer,
-      renderEngine.scene,
-      cameraSystem.camera,
-      renderEngine.width,
-      renderEngine.height
-    );
+      cameraSystem.init(renderEngine.width / renderEngine.height);
+      postProcessing.init(
+        renderEngine.renderer,
+        renderEngine.scene,
+        cameraSystem.camera,
+        renderEngine.width,
+        renderEngine.height
+      );
 
-    // 2. Add Entities to Scene Graph
-    renderEngine.scene.add(trackManager.root);
-    renderEngine.scene.add(playerVessel.root);
-    renderEngine.scene.add(obstacleManager.root);
-    renderEngine.scene.add(particleSystem.root);
+      // 2. Add Entities to Scene Graph
+      renderEngine.scene.add(trackManager.root);
+      renderEngine.scene.add(playerVessel.root);
+      renderEngine.scene.add(obstacleManager.root);
+      renderEngine.scene.add(particleSystem.root);
 
-    // 3. Add Ambient & Directional Lights
-    const ambientLight = new THREE.AmbientLight(0x1a264a, 1.2);
-    const keyLight = new THREE.DirectionalLight(0x00ffff, 2.4);
-    keyLight.position.set(10, 25, 20);
-    renderEngine.scene.add(ambientLight, keyLight);
+      // 3. Add Ambient & Directional Lights
+      const ambientLight = new THREE.AmbientLight(0x1a264a, 1.2);
+      const keyLight = new THREE.DirectionalLight(0x00ffff, 2.4);
+      keyLight.position.set(10, 25, 20);
+      renderEngine.scene.add(ambientLight, keyLight);
 
-    // 4. Bind State Transitions & Events
-    this._bindEvents();
+      // 4. Bind State Transitions & Events
+      this._bindEvents();
 
-    // 5. Shader Pre-Warm & Loading Screen (§7)
-    await this._runStartupLoading();
+      // 5. Start Master Animation Loop Immediately
+      this.lastFrameTime = performance.now();
+      renderEngine.renderer.setAnimationLoop((time) => this._tick(time));
 
-    // 6. Start Master Animation Loop
-    renderEngine.renderer.setAnimationLoop((time) => this._tick(time));
+      // 6. Shader Pre-Warm & Loading Screen (§7)
+      await this._runStartupLoading();
+    } catch (e) {
+      console.error('[GameEngine] Startup error, recovering to menu:', e);
+      gameState.transitionTo(GameState.MENU);
+    }
   }
 
   _setupGlobalErrorHandling() {
@@ -126,21 +132,28 @@ class GameEngine {
     };
 
     updateProgress(30, 'GENERATING PROCEDURAL NEON GEOMETRIES...');
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 80));
 
     updateProgress(65, 'INITIALIZING WEB AUDIO SYNTHESIZERS...');
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 80));
 
-    updateProgress(90, 'PRE-COMPILING GRAPHICS SHADERS (0-HITCH STANDARD)...');
-    // Pre-warm all scene materials to prevent runtime shader compilation hitches (§7)
-    if (renderEngine.renderer.compileAsync) {
-      await renderEngine.renderer.compileAsync(renderEngine.scene, cameraSystem.camera);
-    } else {
-      renderEngine.renderer.compile(renderEngine.scene, cameraSystem.camera);
+    updateProgress(90, 'PRE-WARMING GRAPHICS SHADERS (0-HITCH STANDARD)...');
+    try {
+      // Pre-warm materials with a 400ms safeguard timeout
+      const compilePromise = (renderEngine.renderer && renderEngine.renderer.compileAsync)
+        ? renderEngine.renderer.compileAsync(renderEngine.scene, cameraSystem.camera)
+        : Promise.resolve();
+
+      await Promise.race([
+        compilePromise,
+        new Promise((resolve) => setTimeout(resolve, 400))
+      ]);
+    } catch (e) {
+      console.warn('[ShaderPrewarm] Prewarm bypassed:', e);
     }
 
     updateProgress(100, 'FLIGHT SYSTEMS ALL GREEN.');
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 120));
 
     // Transition to 3D Hangar Bay
     gameState.transitionTo(GameState.MENU);

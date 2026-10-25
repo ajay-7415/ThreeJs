@@ -28,18 +28,24 @@ class RenderEngine {
 
     // WebGL capability detection (§1.1)
     if (!this._isWebGLAvailable()) {
-      this._showWebGLError('WebGL 2 is not supported on this device/browser.');
+      this._showWebGLError('WebGL is not supported or hardware acceleration is disabled in your browser.');
       return false;
     }
 
-    // Initialize Three.js WebGLRenderer with high-end configurations
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: this.canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-      stencil: false,
-      depth: true,
-    });
+    try {
+      // Initialize Three.js WebGLRenderer with high-end configurations
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: this.canvas,
+        antialias: true,
+        powerPreference: 'high-performance',
+        stencil: false,
+        depth: true,
+      });
+    } catch (e) {
+      console.error('[RenderEngine] Failed to create WebGLRenderer:', e);
+      this._showWebGLError('WebGL initialization failed: ' + (e.message || 'unknown error'));
+      return false;
+    }
 
     // Color Management & Tone Mapping (§3.1)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -65,8 +71,8 @@ class RenderEngine {
 
   _isWebGLAvailable() {
     try {
-      const gl = document.createElement('canvas').getContext('webgl2');
-      return !!gl;
+      const c = document.createElement('canvas');
+      return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl')));
     } catch {
       return false;
     }
