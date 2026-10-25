@@ -118,6 +118,7 @@
             <span class="btn-sub">[SPACE / CLICK]</span>
           </button>
           <div class="secondary-btn-row">
+            <button id="btn-tech-lab" class="cyber-btn secondary accent-glow">TECH LAB</button>
             <button id="btn-how-to-play" class="cyber-btn secondary">HOW TO PLAY</button>
             <button id="btn-settings" class="cyber-btn secondary">SETTINGS</button>
           </div>
@@ -278,6 +279,73 @@
       <div class="debrief-actions">
         <button id="btn-quick-restart" class="cyber-btn primary huge glow-pulse">REDEPLOY VESSEL [SPACE]</button>
         <button id="btn-debrief-hangar" class="cyber-btn secondary">RETURN TO HANGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tech Lab / Upgrades Modal Screen -->
+  <div id="techlab-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card techlab-card">
+      <div class="panel-header">
+        <div>
+          <h2>TECH LAB // VESSEL UPGRADES</h2>
+          <div class="modal-sub">AVAILABLE CREDITS: <span id="techlab-credits" class="neon-accent">0</span> CR</div>
+        </div>
+        <button id="btn-close-techlab" class="close-x-btn">✕</button>
+      </div>
+
+      <div class="techlab-grid">
+        <!-- Cannons Upgrade Card -->
+        <div class="upgrade-card glass-hud" data-upgrade="cannons">
+          <div class="upg-icon">⚡</div>
+          <div class="upg-info">
+            <div class="upg-title">PLASMA CANNONS</div>
+            <div class="upg-desc">Twin bolts at Lvl 2, Triple pulse spread at Lvl 3</div>
+            <div class="upg-pips" id="pips-cannons">
+              <span class="pip active"></span><span class="pip"></span><span class="pip"></span>
+            </div>
+          </div>
+          <button class="cyber-btn upg-btn" id="btn-upg-cannons">UPGRADE [400 CR]</button>
+        </div>
+
+        <!-- Shields Upgrade Card -->
+        <div class="upgrade-card glass-hud" data-upgrade="shields">
+          <div class="upg-icon">🛡️</div>
+          <div class="upg-info">
+            <div class="upg-title">SHIELD OVERCHARGE</div>
+            <div class="upg-desc">Expands hull shield capacity (+25 GW per tier)</div>
+            <div class="upg-pips" id="pips-shields">
+              <span class="pip active"></span><span class="pip"></span><span class="pip"></span>
+            </div>
+          </div>
+          <button class="cyber-btn upg-btn" id="btn-upg-shields">UPGRADE [350 CR]</button>
+        </div>
+
+        <!-- Magnet Upgrade Card -->
+        <div class="upgrade-card glass-hud" data-upgrade="magnet">
+          <div class="upg-icon">🧲</div>
+          <div class="upg-info">
+            <div class="upg-title">QUANTUM MAGNET</div>
+            <div class="upg-desc">Tractor beam pulls energy orbs into your flight path</div>
+            <div class="upg-pips" id="pips-magnet">
+              <span class="pip"></span><span class="pip"></span><span class="pip"></span>
+            </div>
+          </div>
+          <button class="cyber-btn upg-btn" id="btn-upg-magnet">UNLOCK [300 CR]</button>
+        </div>
+
+        <!-- Overdrive Cooler Upgrade Card -->
+        <div class="upgrade-card glass-hud" data-upgrade="overdrive">
+          <div class="upg-icon">❄️</div>
+          <div class="upg-info">
+            <div class="upg-title">OVERDRIVE COOLER</div>
+            <div class="upg-desc">Boost consumes 25% less energy and recharges 40% faster</div>
+            <div class="upg-pips" id="pips-overdrive">
+              <span class="pip active"></span><span class="pip"></span><span class="pip"></span>
+            </div>
+          </div>
+          <button class="cyber-btn upg-btn" id="btn-upg-overdrive">UPGRADE [450 CR]</button>
+        </div>
       </div>
     </div>
   </div>

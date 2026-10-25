@@ -16,6 +16,12 @@ const DEFAULT_SAVE = {
   unlockedShips: [0],
   selectedShip: 0,
   engineColor: '#00ffff',
+  upgrades: {
+    cannons: 1,
+    shields: 1,
+    magnet: 0,
+    overdrive: 1,
+  },
   settings: {
     volMaster: 85,
     volMusic: 80,
@@ -53,6 +59,10 @@ class SaveSystem {
       return {
         ...DEFAULT_SAVE,
         ...parsed,
+        upgrades: {
+          ...DEFAULT_SAVE.upgrades,
+          ...(parsed.upgrades || {})
+        },
         settings: {
           ...DEFAULT_SAVE.settings,
           ...(parsed.settings || {})
@@ -95,6 +105,20 @@ class SaveSystem {
   setSetting(key, value) {
     this.data.settings[key] = value;
     this.save();
+  }
+
+  getUpgradeLevel(id) {
+    return this.data.upgrades[id] ?? 1;
+  }
+
+  purchaseUpgrade(id, cost) {
+    if (this.data.credits >= cost) {
+      this.data.credits -= cost;
+      this.data.upgrades[id] = (this.data.upgrades[id] || 0) + 1;
+      this.save();
+      return true;
+    }
+    return false;
   }
 
   recordRunResult(score, distance, sectorReached, timeSeconds) {

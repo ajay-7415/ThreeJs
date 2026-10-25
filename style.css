@@ -1122,6 +1122,114 @@ input[type="checkbox"] {
   line-height: 1.4;
 }
 
+/* Tech Lab Upgrade Cards */
+.techlab-card {
+  width: 680px;
+  max-width: 95vw;
+}
+
+.modal-sub {
+  font-family: var(--font-tech);
+  font-size: 0.85rem;
+  letter-spacing: 0.15em;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.techlab-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.upgrade-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.2rem;
+  border-radius: 8px;
+  position: relative;
+  background: rgba(4, 9, 20, 0.7);
+  border: 1px solid rgba(0, 255, 255, 0.25);
+  box-shadow: 0 0 15px rgba(0, 255, 255, 0.08);
+}
+
+.upg-icon {
+  font-size: 1.8rem;
+  margin-bottom: 0.5rem;
+}
+
+.upg-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.08em;
+  margin-bottom: 0.35rem;
+}
+
+.upg-desc {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  line-height: 1.35;
+  min-height: 38px;
+}
+
+.upg-pips {
+  display: flex;
+  gap: 6px;
+  margin: 0.85rem 0 1rem 0;
+}
+
+.pip {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.pip.active {
+  background: var(--neon-cyan);
+  box-shadow: 0 0 8px var(--neon-cyan);
+  border-color: var(--neon-cyan);
+}
+
+.upg-btn {
+  width: 100%;
+  padding: 0.65rem 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.upg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #64748b;
+  box-shadow: none;
+}
+
+.upg-btn.maxed {
+  background: rgba(0, 255, 102, 0.15);
+  border-color: var(--neon-emerald);
+  color: var(--neon-emerald);
+  cursor: default;
+  box-shadow: 0 0 10px rgba(0, 255, 102, 0.2);
+}
+
+.accent-glow {
+  border-color: var(--neon-amber) !important;
+  color: var(--neon-amber) !important;
+}
+
+.accent-glow:hover {
+  background: rgba(255, 153, 0, 0.2) !important;
+  box-shadow: 0 0 20px rgba(255, 153, 0, 0.4) !important;
+}
+
 /* Performance Stats Overlay (§9 Dev Instrumentation) */
 .hud-stats {
   position: absolute;

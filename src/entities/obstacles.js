@@ -172,19 +172,34 @@ class ObstacleManager {
     }
   }
 
-  spawnLaser(playerX, playerY, playerZ) {
-    // Find inactive laser projectile in pool
-    for (let i = 0; i < this.playerLasers.length; i++) {
-      const laser = this.playerLasers[i];
-      if (!laser.active) {
-        laser.active = true;
-        laser.x = playerX;
-        laser.y = playerY;
-        laser.z = playerZ - 2;
-        laser.mesh.position.set(laser.x, laser.y, laser.z);
-        laser.mesh.visible = true;
-        break;
+  spawnLaser(playerX, playerY, playerZ, cannonsLevel = 1) {
+    const fireSingle = (offsetX, vx = 0) => {
+      for (let i = 0; i < this.playerLasers.length; i++) {
+        const laser = this.playerLasers[i];
+        if (!laser.active) {
+          laser.active = true;
+          laser.x = playerX + offsetX;
+          laser.y = playerY;
+          laser.z = playerZ - 2;
+          laser.vx = vx;
+          laser.mesh.position.set(laser.x, laser.y, laser.z);
+          laser.mesh.rotation.y = (vx !== 0) ? -Math.atan2(vx, laser.speed) : 0;
+          laser.mesh.visible = true;
+          break;
+        }
       }
+    };
+
+    if (cannonsLevel <= 1) {
+      fireSingle(0, 0);
+    } else if (cannonsLevel === 2) {
+      fireSingle(-0.75, 0);
+      fireSingle(0.75, 0);
+    } else {
+      // Level 3: Triple Pulse Spread
+      fireSingle(0, 0);
+      fireSingle(-0.65, -7.5);
+      fireSingle(0.65, 7.5);
     }
   }
 
@@ -249,7 +264,9 @@ class ObstacleManager {
       if (!b.active) continue;
 
       b.z -= b.speed * dt;
+      b.x += (b.vx || 0) * dt;
       b.mesh.position.z = b.z;
+      b.mesh.position.x = b.x;
 
       // Deactivate if reached max range
       if (b.z < playerZ - 300) {

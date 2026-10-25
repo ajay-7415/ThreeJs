@@ -178,7 +178,8 @@ class GameEngine {
         obstacleManager.spawnLaser(
           playerVessel.position.x,
           playerVessel.position.y,
-          playerVessel.position.z
+          playerVessel.position.z,
+          playerVessel.cannonsLevel
         );
       }
     });

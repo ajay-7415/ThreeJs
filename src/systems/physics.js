@@ -95,6 +95,18 @@ class PhysicsSystem {
       const col = obstacleManager.collectibles[i];
       if (!col.active) continue;
 
+      // Quantum Magnet tractor beam attraction (§4.3 Upgrade)
+      if (playerVessel.magnetRadius > 0 && col.type === EntityType.ENERGY_ORB) {
+        const mDz = col.z - pZ;
+        if (mDz < 0 && mDz > -playerVessel.magnetRadius * 2.5) {
+          const mDist = Math.hypot(col.x - pX, col.z - pZ);
+          if (mDist < playerVessel.magnetRadius) {
+            col.x += (pX - col.x) * 0.18;
+            col.mesh.position.x = col.x;
+          }
+        }
+      }
+
       // Broadphase: Z-distance check
       const dz = Math.abs(col.z - pZ);
       if (dz > 4) continue;

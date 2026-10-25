@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
+import { saveSystem } from '../core/save.js';
 
 // Pre-allocated scratch vectors (§1.2)
 const _vPos = new THREE.Vector3();
@@ -30,6 +31,7 @@ class PlayerVessel {
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
     this.pitch = 0;
+    this.maxShield = 100;
     this.shield = 100;
     this.boostEnergy = 100;
     this.isBoosting = false;
@@ -37,6 +39,14 @@ class PlayerVessel {
     this.isInvulnerable = false;
     this.invulnerableTimer = 0;
     this.hitboxRadius = 1.4;
+
+    // Tech Lab Upgrades
+    this.cannonsLevel = 1;
+    this.shieldsLevel = 1;
+    this.magnetLevel = 0;
+    this.magnetRadius = 0;
+    this.overdriveLevel = 1;
+    this.applyUpgrades();
 
     // Glowing Engine Thruster Meshes
     this.thrusterGlows = [];
@@ -228,7 +238,18 @@ class PlayerVessel {
     }
   }
 
+  applyUpgrades() {
+    this.cannonsLevel = saveSystem.getUpgradeLevel('cannons');
+    this.shieldsLevel = saveSystem.getUpgradeLevel('shields');
+    this.magnetLevel = saveSystem.getUpgradeLevel('magnet');
+    this.overdriveLevel = saveSystem.getUpgradeLevel('overdrive');
+
+    this.maxShield = CONFIG.UPGRADES.shields.shieldCaps[this.shieldsLevel - 1] || 100;
+    this.magnetRadius = CONFIG.UPGRADES.magnet.radii[this.magnetLevel] || 0;
+  }
+
   reset() {
+    this.applyUpgrades();
     this.position.set(0, 0.9, 0);
     this.root.position.copy(this.position);
     this.root.visible = true;
@@ -238,7 +259,7 @@ class PlayerVessel {
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
     this.pitch = 0;
-    this.shield = 100;
+    this.shield = this.maxShield;
     this.boostEnergy = 100;
     this.isBoosting = false;
     this.isBraking = false;
@@ -264,18 +285,21 @@ class PlayerVessel {
       }
     }
 
-    // 2. Boost & Brake Mechanics
+    // 2. Boost & Brake Mechanics with Overdrive Cooler Upgrades
     this.isBoosting = inputBoost && this.boostEnergy > 5;
     this.isBraking = inputBrake && !this.isBoosting;
 
     if (this.isBoosting) {
-      this.boostEnergy = Math.max(0, this.boostEnergy - dt * 28);
+      // Overdrive cooler reduces consumption by 15% per tier above 1
+      const drainMult = Math.max(0.65, 1 - (this.overdriveLevel - 1) * 0.15);
+      this.boostEnergy = Math.max(0, this.boostEnergy - dt * 28 * drainMult);
       const targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (this.config.speed / 80);
       this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1, dt * 5);
       eventBus.emit(Events.BOOST_UPDATE, true);
     } else {
-      // Passive boost recharge
-      this.boostEnergy = Math.min(100, this.boostEnergy + dt * 14);
+      // Overdrive cooler increases recharge by 25% per tier above 1
+      const rechargeMult = 1 + (this.overdriveLevel - 1) * 0.25;
+      this.boostEnergy = Math.min(100, this.boostEnergy + dt * 14 * rechargeMult);
       if (this.isBraking) {
         const minSpeed = CONFIG.PHYSICS.BASE_SPEED * 0.65;
         this.forwardVelocity += (minSpeed - this.forwardVelocity) * Math.min(1, dt * 4);
@@ -324,7 +348,7 @@ class PlayerVessel {
     this.isInvulnerable = true;
     this.invulnerableTimer = 1.4; // 1.4s grace period
 
-    eventBus.emit(Events.SHIELD_UPDATE, this.shield);
+    eventBus.emit(Events.SHIELD_UPDATE, (this.shield / this.maxShield) * 100);
     eventBus.emit(Events.SHAKE_CAMERA, 0.75);
 
     if (this.shield <= 0) {
@@ -335,8 +359,8 @@ class PlayerVessel {
   }
 
   rechargeShield(amount) {
-    this.shield = Math.min(100, this.shield + amount);
-    eventBus.emit(Events.SHIELD_UPDATE, this.shield);
+    this.shield = Math.min(this.maxShield, this.shield + amount);
+    eventBus.emit(Events.SHIELD_UPDATE, (this.shield / this.maxShield) * 100);
   }
 
   rechargeBoost(amount) {

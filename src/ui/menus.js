@@ -12,6 +12,7 @@ import { gameState, GameState } from '../core/state.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { playerVessel } from '../entities/player.js';
+import { proceduralAudio } from '../audio/synthAudio.js';
 
 class MenuManager {
   constructor() {
@@ -21,7 +22,9 @@ class MenuManager {
     this.gameoverScreen = document.getElementById('gameover-screen');
     this.settingsModal = document.getElementById('settings-modal');
     this.howtoplayModal = document.getElementById('howtoplay-modal');
+    this.techlabModal = document.getElementById('techlab-modal');
     this.loadingScreen = document.getElementById('loading-screen');
+    this.techlabCredits = document.getElementById('techlab-credits');
 
     // Hangar Elements
     this.shipName = document.getElementById('ship-name');
@@ -128,6 +131,32 @@ class MenuManager {
     const btnCloseSettings = document.getElementById('btn-close-settings');
     if (btnSettings) btnSettings.addEventListener('click', () => this.openSettings());
     if (btnCloseSettings) btnCloseSettings.addEventListener('click', () => this.closeSettings());
+
+    // Tech Lab Modal Controls
+    const btnTechLab = document.getElementById('btn-tech-lab');
+    const btnCloseTechLab = document.getElementById('btn-close-techlab');
+    if (btnTechLab) btnTechLab.addEventListener('click', () => this.openTechLab());
+    if (btnCloseTechLab) btnCloseTechLab.addEventListener('click', () => this.closeTechLab());
+
+    // Upgrade Purchase Buttons
+    ['cannons', 'shields', 'magnet', 'overdrive'].forEach((key) => {
+      const btn = document.getElementById(`btn-upg-${key}`);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const lvl = saveSystem.getUpgradeLevel(key);
+          const cfg = CONFIG.UPGRADES[key];
+          if (lvl < cfg.maxLevel) {
+            const cost = cfg.costs[lvl];
+            if (saveSystem.purchaseUpgrade(key, cost)) {
+              playerVessel.applyUpgrades();
+              proceduralAudio.playOrbChime();
+              this.renderTechLab();
+              this.refreshHangarStats();
+            }
+          }
+        });
+      }
+    });
 
     // How to Play Modal Controls
     const btnHowToPlay = document.getElementById('btn-how-to-play');
@@ -280,11 +309,60 @@ class MenuManager {
     this.settingsModal.classList.add('hidden');
   }
 
+  openTechLab() {
+    this.renderTechLab();
+    this.techlabModal.classList.remove('hidden');
+  }
+
+  closeTechLab() {
+    this.techlabModal.classList.add('hidden');
+  }
+
+  renderTechLab() {
+    const credits = saveSystem.get('credits') || 0;
+    if (this.techlabCredits) {
+      this.techlabCredits.textContent = credits.toLocaleString();
+    }
+
+    const upgrades = ['cannons', 'shields', 'magnet', 'overdrive'];
+    upgrades.forEach((key) => {
+      const lvl = saveSystem.getUpgradeLevel(key);
+      const cfg = CONFIG.UPGRADES[key];
+      const pipsContainer = document.getElementById(`pips-${key}`);
+      const btn = document.getElementById(`btn-upg-${key}`);
+
+      // Update Pips
+      if (pipsContainer) {
+        const pips = pipsContainer.querySelectorAll('.pip');
+        pips.forEach((p, idx) => {
+          if (idx < lvl) p.classList.add('active');
+          else p.classList.remove('active');
+        });
+      }
+
+      // Update Button State
+      if (btn) {
+        if (lvl >= cfg.maxLevel) {
+          btn.textContent = 'MAXED OUT';
+          btn.disabled = true;
+          btn.classList.add('maxed');
+        } else {
+          const cost = cfg.costs[lvl];
+          const isUnlock = (lvl === 0);
+          btn.textContent = `${isUnlock ? 'UNLOCK' : 'UPGRADE'} [${cost} CR]`;
+          btn.disabled = credits < cost;
+          btn.classList.remove('maxed');
+        }
+      }
+    });
+  }
+
   setScreen(state) {
     this.menuScreen.classList.add('hidden');
     this.pauseScreen.classList.add('hidden');
     this.gameoverScreen.classList.add('hidden');
     this.loadingScreen.classList.add('hidden');
+    if (this.techlabModal) this.techlabModal.classList.add('hidden');
 
     if (state === GameState.MENU) {
       this.refreshHangarStats();

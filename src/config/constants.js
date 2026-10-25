@@ -126,7 +126,7 @@ export const CONFIG = {
   POOLS: {
     OBSTACLES: 40,
     COLLECTIBLES: 50,
-    LASER_BULLETS: 30,
+    LASER_BULLETS: 60,
     PARTICLES_THRUST: 120,
     PARTICLES_WARP: 250,
     PARTICLES_EXPLOSION: 180,
@@ -150,5 +150,35 @@ export const CONFIG = {
     SFX_GAIN: 0.90,
     BASE_BPM: 128,
     MAX_BPM: 164,
+  },
+
+  // Tech Lab Upgrades (§4.3 Progression Economy)
+  UPGRADES: {
+    cannons: {
+      name: 'PLASMA CANNONS',
+      desc: 'Lvl 1: Standard / Lvl 2: Twin Bolts / Lvl 3: Triple Pulse Spread',
+      maxLevel: 3,
+      costs: [0, 400, 1000],
+    },
+    shields: {
+      name: 'SHIELD OVERCHARGE',
+      desc: 'Increases hull energy buffer (+25 GW per tier)',
+      maxLevel: 3,
+      costs: [0, 350, 850],
+      shieldCaps: [100, 125, 150],
+    },
+    magnet: {
+      name: 'QUANTUM MAGNET',
+      desc: 'Tractor beam pulls energy orbs directly into your path',
+      maxLevel: 3,
+      costs: [0, 300, 750],
+      radii: [0, 7, 14],
+    },
+    overdrive: {
+      name: 'OVERDRIVE COOLER',
+      desc: 'Boost consumes 25% less energy and recharges 40% faster',
+      maxLevel: 3,
+      costs: [0, 450, 950],
+    }
   }
 };
