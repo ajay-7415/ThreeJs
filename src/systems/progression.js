@@ -1,0 +1,170 @@
+/**
+ * CYBERDRIVE 2099 - Progression Engine & 30-Minute Escalation Curve
+ * GEMINI.md §4.3 Standard
+ * - 4-Phase 30-minute difficulty progression curve
+ * - Dynamic combo multipliers (x1 -> x2 -> x4 -> x8 -> x10)
+ * - Near-miss graze tracking, orb harvesting, drone destruction
+ * - Persistent high-score recording and statistics
+ */
+
+import { CONFIG } from '../config/constants.js';
+import { eventBus, Events } from '../core/eventBus.js';
+import { saveSystem } from '../core/save.js';
+import { trackManager } from '../entities/track.js';
+
+class ProgressionEngine {
+  constructor() {
+    this.score = 0;
+    this.distance = 0;
+    this.elapsedFlightTime = 0;
+    this.topSpeed = 0;
+    this.orbsCollected = 0;
+    this.dronesDestroyed = 0;
+    this.maxComboReached = 1.0;
+
+    // Combo Chain System
+    this.combo = 1.0;
+    this.comboTimer = 0;
+    this.currentSector = 1;
+    this.difficultyFactor = 1.0;
+
+    this._bindEvents();
+  }
+
+  _bindEvents() {
+    eventBus.on(Events.ORB_COLLECTED, () => {
+      this.orbsCollected++;
+      this._addScore(CONFIG.SCORING.ORB_POINTS);
+      this._incrementCombo(0.25);
+    });
+
+    eventBus.on(Events.GRAZE_TRIGGER, () => {
+      this._addScore(CONFIG.SCORING.GRAZE_POINTS);
+      this._incrementCombo(0.5);
+    });
+
+    eventBus.on(Events.DRONE_DESTROYED, (pts = CONFIG.SCORING.DRONE_POINTS) => {
+      this.dronesDestroyed++;
+      this._addScore(pts);
+      this._incrementCombo(0.75);
+    });
+  }
+
+  reset() {
+    this.score = 0;
+    this.distance = 0;
+    this.elapsedFlightTime = 0;
+    this.topSpeed = 0;
+    this.orbsCollected = 0;
+    this.dronesDestroyed = 0;
+    this.combo = 1.0;
+    this.comboTimer = 0;
+    this.currentSector = 1;
+    this.difficultyFactor = 1.0;
+    this.maxComboReached = 1.0;
+  }
+
+  _addScore(basePoints) {
+    const earned = Math.floor(basePoints * this.combo);
+    this.score += earned;
+    eventBus.emit(Events.SCORE_UPDATE, this.score);
+  }
+
+  _incrementCombo(amount) {
+    this.combo = Math.min(CONFIG.SCORING.MAX_COMBO, Number((this.combo + amount).toFixed(1)));
+    if (this.combo > this.maxComboReached) {
+      this.maxComboReached = this.combo;
+    }
+    this.comboTimer = CONFIG.SCORING.COMBO_TIMEOUT;
+    eventBus.emit(Events.COMBO_UPDATE, this.combo, 1.0);
+  }
+
+  update(dt, currentSpeed, playerZ) {
+    this.elapsedFlightTime += dt;
+
+    // Track distance in Kilometers
+    this.distance = Math.abs(playerZ) / 1000;
+
+    // Record peak velocity in km/h
+    const speedKmh = Math.floor(currentSpeed * 3.6);
+    if (speedKmh > this.topSpeed) {
+      this.topSpeed = speedKmh;
+    }
+
+    // Passive flight score based on speed
+    this.score += Math.floor(currentSpeed * dt * 2 * this.combo);
+    eventBus.emit(Events.SCORE_UPDATE, this.score);
+    eventBus.emit(Events.SPEED_UPDATE, speedKmh, this.distance);
+
+    // 1. Combo Decay Timer
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      const progress = Math.max(0, this.comboTimer / CONFIG.SCORING.COMBO_TIMEOUT);
+      eventBus.emit(Events.COMBO_UPDATE, this.combo, progress);
+
+      if (this.comboTimer <= 0) {
+        this.combo = 1.0;
+        eventBus.emit(Events.COMBO_UPDATE, 1.0, 0);
+      }
+    }
+
+    // 2. 30-Minute 4-Phase Escalation (§4.3)
+    // Phase 1 (0-3m): Calibration (Difficulty 1.0 - 1.25)
+    // Phase 2 (3-8m): Velocity Rush (Difficulty 1.25 - 1.6)
+    // Phase 3 (8-15m): Hyper Speed (Difficulty 1.6 - 2.1)
+    // Phase 4 (15-30m): Overdrive (Difficulty 2.1 - 2.8)
+    const minutes = this.elapsedFlightTime / 60;
+    let targetSector = 1;
+
+    if (minutes < 3) {
+      targetSector = 1;
+      this.difficultyFactor = 1.0 + (minutes / 3) * 0.25;
+    } else if (minutes < 8) {
+      targetSector = 2;
+      this.difficultyFactor = 1.25 + ((minutes - 3) / 5) * 0.35;
+    } else if (minutes < 15) {
+      targetSector = 3;
+      this.difficultyFactor = 1.6 + ((minutes - 8) / 7) * 0.5;
+    } else {
+      targetSector = 4;
+      this.difficultyFactor = 2.1 + Math.min(0.7, ((minutes - 15) / 15) * 0.7);
+    }
+
+    // Sector Transition Event
+    if (targetSector !== this.currentSector) {
+      this.currentSector = targetSector;
+      trackManager.setSector(targetSector - 1);
+      eventBus.emit(Events.SECTOR_CHANGE, this.currentSector, CONFIG.PROGRESSION.SECTOR_NAMES[targetSector - 1]);
+    }
+  }
+
+  finalizeRun() {
+    // Record into persistent save storage (§2)
+    const isNewHighScore = saveSystem.recordRunResult(
+      this.score,
+      this.distance,
+      this.currentSector,
+      this.elapsedFlightTime
+    );
+
+    // Calculate Pilot Performance Rating (S+, S, A, B, C)
+    let rank = 'C';
+    if (this.score > 120000) rank = 'S+';
+    else if (this.score > 70000) rank = 'S';
+    else if (this.score > 35000) rank = 'A';
+    else if (this.score > 15000) rank = 'B';
+
+    return {
+      score: this.score,
+      distance: this.distance.toFixed(2),
+      topSpeed: this.topSpeed,
+      orbs: this.orbsCollected,
+      drones: this.dronesDestroyed,
+      maxCombo: `x${this.maxComboReached.toFixed(1)}`,
+      rank,
+      isNewRecord: isNewHighScore,
+    };
+  }
+}
+
+export const progressionEngine = new ProgressionEngine();

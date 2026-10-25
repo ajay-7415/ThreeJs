@@ -1,0 +1,205 @@
+/**
+ * CYBERDRIVE 2099 - Fixed Timestep Physics Simulation & Collision Broadphase
+ * GEMINI.md §4.1 & §4.2 Standard
+ * - 60 Hz fixed timestep accumulator loop with spiral-of-death clamp
+ * - Analytic sphere & AABB collision tests (Zero triangle mesh tests)
+ * - Near-miss graze detection with risk-reward rewards
+ * - Projectile hit-testing & hit-stop kinetic micro-pauses
+ */
+
+import { CONFIG } from '../config/constants.js';
+import { eventBus, Events } from '../core/eventBus.js';
+import { playerVessel } from '../entities/player.js';
+import { obstacleManager, EntityType } from '../entities/obstacles.js';
+import { particleSystem } from '../entities/particles.js';
+import { inputSystem } from './input.js';
+
+class PhysicsSystem {
+  constructor() {
+    this.accumulator = 0;
+    this.timeScale = 1.0;
+    this.hitStopTimer = 0; // Micro-pause on heavy impacts (§3.3)
+  }
+
+  reset() {
+    this.accumulator = 0;
+    this.timeScale = 1.0;
+    this.hitStopTimer = 0;
+  }
+
+  triggerHitStop(durationSeconds = 0.045) {
+    this.hitStopTimer = durationSeconds;
+    this.timeScale = 0.05; // Drop game physics scale to crawl, not rendering
+  }
+
+  step(rawDt, inputActions, difficultyFactor) {
+    // 1. Clamped Delta Time (§4.1)
+    const clampedDt = Math.min(rawDt, 0.1);
+
+    // 2. Hit-Stop Recovery
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer -= clampedDt;
+      if (this.hitStopTimer <= 0) {
+        this.timeScale = 1.0;
+      }
+    }
+
+    // 3. Accumulate with time scale
+    this.accumulator += clampedDt * this.timeScale;
+
+    // 4. Fixed Timestep Sub-stepping (§12)
+    let steps = 0;
+    const STEP = CONFIG.PHYSICS.STEP;
+    const MAX_STEPS = CONFIG.PHYSICS.MAX_SUB_STEPS;
+
+    while (this.accumulator >= STEP && steps++ < MAX_STEPS) {
+      this._fixedUpdate(STEP, inputActions, difficultyFactor);
+      this.accumulator -= STEP;
+    }
+
+    // Spiral of death safeguard
+    if (steps >= MAX_STEPS) {
+      this.accumulator = 0;
+    }
+
+    // Alpha for render interpolation
+    return this.accumulator / STEP;
+  }
+
+  _fixedUpdate(dt, inputActions, difficulty) {
+    // 1. Update Player Vessel Physics
+    playerVessel.update(
+      dt,
+      inputActions.steer,
+      inputActions.boost,
+      inputActions.brake
+    );
+
+    // 2. Update Obstacle & Collectible Simulation
+    obstacleManager.update(dt, playerVessel.position.z, difficulty);
+
+    // 3. Collision Broadphase & Narrowphase Checks (§4.2)
+    this._checkCollisions();
+  }
+
+  _checkCollisions() {
+    const pX = playerVessel.position.x;
+    const pY = playerVessel.position.y;
+    const pZ = playerVessel.position.z;
+
+    // Forgiving hitbox shrink (0.85) for fair deaths (§4.2)
+    const pRadius = playerVessel.hitboxRadius * 0.85;
+
+    // --- A. Player vs Collectibles ---
+    for (let i = 0; i < obstacleManager.collectibles.length; i++) {
+      const col = obstacleManager.collectibles[i];
+      if (!col.active) continue;
+
+      // Broadphase: Z-distance check
+      const dz = Math.abs(col.z - pZ);
+      if (dz > 4) continue;
+
+      const dx = col.x - pX;
+      const dy = col.y - pY;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      const hitDist = pRadius + col.radius;
+
+      if (distSq < hitDist * hitDist) {
+        col.active = false;
+        col.mesh.visible = false;
+
+        if (col.type === EntityType.BOOST_PAD) {
+          playerVessel.rechargeBoost(40);
+          eventBus.emit(Events.BOOST_UPDATE, true);
+          eventBus.emit(Events.SHAKE_CAMERA, 0.4);
+        } else {
+          playerVessel.rechargeBoost(12);
+          eventBus.emit(Events.ORB_COLLECTED);
+        }
+      }
+    }
+
+    // --- B. Player vs Obstacles (Hazards) ---
+    for (let i = 0; i < obstacleManager.obstacles.length; i++) {
+      const obs = obstacleManager.obstacles[i];
+      if (!obs.active) continue;
+
+      const dz = Math.abs(obs.z - pZ);
+      // Broadphase Z-window
+      if (dz > 8) continue;
+
+      const dx = obs.x - pX;
+      const dy = obs.y - pY;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const hitDist = pRadius + obs.radius;
+
+      // 1. Direct Collision
+      if (dist < hitDist) {
+        // If player is at Mach 3 peak boost or invulnerable, smash through obstacle!
+        if (playerVessel.isBoosting && playerVessel.forwardVelocity > 95) {
+          obs.active = false;
+          obs.mesh.visible = false;
+          particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 35);
+          this.triggerHitStop(0.04);
+          eventBus.emit(Events.DRONE_DESTROYED, 500);
+          eventBus.emit(Events.SHAKE_CAMERA, 0.6);
+          inputSystem.triggerHapticRumble(150, 0.6, 0.9);
+        } else {
+          // Player takes damage
+          obs.active = false;
+          obs.mesh.visible = false;
+          particleSystem.spawnExplosion(pX, pY, pZ, 50);
+          this.triggerHitStop(0.06);
+          playerVessel.takeDamage(35);
+          inputSystem.triggerHapticRumble(250, 0.9, 1.0);
+        }
+        continue;
+      }
+
+      // 2. Near-Miss Graze Detection (§4.3 Risk-Reward)
+      if (!obs.hasGrazed && dist < hitDist + CONFIG.SCORING.GRAZE_DISTANCE) {
+        obs.hasGrazed = true;
+        playerVessel.rechargeBoost(8);
+        eventBus.emit(Events.GRAZE_TRIGGER);
+        inputSystem.triggerHapticRumble(60, 0.3, 0.2);
+      }
+    }
+
+    // --- C. Player Projectiles vs Obstacles ---
+    for (let i = 0; i < obstacleManager.playerLasers.length; i++) {
+      const b = obstacleManager.playerLasers[i];
+      if (!b.active) continue;
+
+      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+        const obs = obstacleManager.obstacles[j];
+        if (!obs.active) continue;
+
+        const dz = Math.abs(obs.z - b.z);
+        if (dz > 5) continue;
+
+        const dx = obs.x - b.x;
+        const dy = obs.y - b.y;
+        const distSq = dx * dx + dy * dy + dz * dz;
+
+        if (distSq < (b.radius + obs.radius) * (b.radius + obs.radius)) {
+          b.active = false;
+          b.mesh.visible = false;
+          obs.health--;
+
+          if (obs.health <= 0) {
+            obs.active = false;
+            obs.mesh.visible = false;
+            particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
+            this.triggerHitStop(0.035);
+            eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
+          } else {
+            particleSystem.spawnExplosion(b.x, b.y, b.z, 8);
+          }
+          break;
+        }
+      }
+    }
+  }
+}
+
+export const physicsSystem = new PhysicsSystem();
