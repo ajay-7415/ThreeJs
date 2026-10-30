@@ -95,9 +95,9 @@ class PlayerVessel {
     this.engineColor = new THREE.Color(0x00ffff);
 
     // Physics & Simulation State
-    this.position = new THREE.Vector3(0, 0.9, 0);
-    this.prevPosition = new THREE.Vector3(0, 0.9, 0);
-    this.renderPosition = new THREE.Vector3(0, 0.9, 0);
+    this.position = new THREE.Vector3(0, 0.45, 0);
+    this.prevPosition = new THREE.Vector3(0, 0.45, 0);
+    this.renderPosition = new THREE.Vector3(0, 0.45, 0);
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
@@ -106,6 +106,8 @@ class PlayerVessel {
     this.prevPitch = 0;
     this.yaw = 0;
     this.prevYaw = 0;
+    this.steerAngle = 0;
+    this.wheelSpin = 0;
     this.maxShield = 100;
     this.shield = 100;
     this.boostEnergy = 100;
@@ -115,7 +117,7 @@ class PlayerVessel {
     this.isBraking = false;
     this.isInvulnerable = false;
     this.invulnerableTimer = 0;
-    this.hitboxRadius = 1.4;
+    this.hitboxRadius = 1.35;
 
     // Tech Lab Upgrades
     this.cannonsLevel = 1;
@@ -125,11 +127,14 @@ class PlayerVessel {
     this.overdriveLevel = 1;
     this.applyUpgrades();
 
-    // Glowing Engine Thruster Meshes
+    // Glowing Engine Thruster Meshes, Wheels & Brake Lights
     this.thrusterGlows = [];
+    this.allWheels = [];
+    this.frontWheelPivots = [];
+    this.brakeLights = [];
     this.shipMeshes = [];
 
-    // Hexagonal Energy Shield Dome (§3.2)
+    // Sleek Ellipsoid Hexagonal Energy Shield Contour (§3.2)
     this.shieldMat = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.clone(HexShieldShader.uniforms),
       vertexShader: HexShieldShader.vertexShader,
@@ -139,8 +144,10 @@ class PlayerVessel {
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
-    const shieldGeo = new THREE.SphereGeometry(2.35, 24, 18);
+    const shieldGeo = new THREE.SphereGeometry(2.15, 24, 18);
+    shieldGeo.scale(0.76, 0.44, 1.25);
     this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
+    this.shieldDome.position.set(0, 0.35, 0);
     this.meshGroup.add(this.shieldDome);
 
     // EMP Nova Shockwave Ring (§3.2 & §3.3)
@@ -172,155 +179,313 @@ class PlayerVessel {
     }
   }
 
+  _createCyberWheel(radius, width, rimMat, tireMat) {
+    const wheelGroup = new THREE.Group();
+
+    // Rubber Slick Tire
+    const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 18);
+    tireGeo.rotateZ(Math.PI / 2);
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    wheelGroup.add(tire);
+
+    // Glowing Outer & Inner Neon Rim Rings
+    const rimGeo = new THREE.RingGeometry(radius * 0.56, radius * 0.84, 18);
+    rimGeo.rotateY(Math.PI / 2);
+    const rimOut = new THREE.Mesh(rimGeo, rimMat);
+    rimOut.position.x = width * 0.51;
+    const rimIn = new THREE.Mesh(rimGeo, rimMat);
+    rimIn.position.x = -width * 0.51;
+    wheelGroup.add(rimOut, rimIn);
+
+    // Spokes Crossbar so wheel rotation is visibly crisp at 60-120 FPS
+    const spokeGeo = new THREE.BoxGeometry(width * 1.04, radius * 1.35, radius * 0.16);
+    const spoke1 = new THREE.Mesh(spokeGeo, rimMat);
+    const spoke2 = new THREE.Mesh(spokeGeo, rimMat);
+    spoke2.rotation.x = Math.PI / 2;
+    wheelGroup.add(spoke1, spoke2);
+
+    this.allWheels.push(wheelGroup);
+    return wheelGroup;
+  }
+
+  _addFourWheels(group, wheelRadius, wheelWidth, trackHalfWidth, frontZ, rearZ, rimMat, tireMat) {
+    const positions = [
+      { x: -trackHalfWidth, z: frontZ, isFront: true },
+      { x: trackHalfWidth, z: frontZ, isFront: true },
+      { x: -trackHalfWidth, z: rearZ, isFront: false },
+      { x: trackHalfWidth, z: rearZ, isFront: false }
+    ];
+
+    for (let i = 0; i < positions.length; i++) {
+      const p = positions[i];
+      const w = this._createCyberWheel(wheelRadius, wheelWidth, rimMat, tireMat);
+      if (p.isFront) {
+        const pivot = new THREE.Group();
+        pivot.position.set(p.x, wheelRadius - 0.36, p.z);
+        pivot.add(w);
+        group.add(pivot);
+        this.frontWheelPivots.push(pivot);
+      } else {
+        w.position.set(p.x, wheelRadius - 0.36, p.z);
+        group.add(w);
+      }
+    }
+  }
+
   _createShipGeometry(def) {
     const group = new THREE.Group();
 
-    // High-tech PBR Material
+    // High-tech PBR Car Bodywork & Carbon Materials
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: 0x111625,
-      metalness: 0.85,
-      roughness: 0.25,
+      color: 0x0c1222,
+      metalness: 0.88,
+      roughness: 0.2,
     });
 
-    const accentMat = new THREE.MeshStandardMaterial({
+    const paintMat = new THREE.MeshPhysicalMaterial({
       color: def.primaryColor,
-      metalness: 0.9,
-      roughness: 0.2,
+      metalness: 0.78,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
       emissive: def.accentColor,
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.24,
+    });
+
+    const tireMat = new THREE.MeshStandardMaterial({
+      color: 0x090b10,
+      metalness: 0.2,
+      roughness: 0.8,
     });
 
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x050d1a,
-      metalness: 0.1,
+      color: 0x040914,
+      metalness: 0.15,
       roughness: 0.05,
-      transmission: 0.9,
+      transmission: 0.88,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
     });
 
     const engineMat = new THREE.MeshBasicMaterial({
       color: this.engineColor,
     });
+    this.thrusterGlows.push({ material: engineMat });
+
+    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f8ff });
+    const brakeLightMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
+    this.brakeLights.push(brakeLightMat);
+
+    // Neon Underglow Ground Reflection Strip
+    const underglowGeo = new THREE.PlaneGeometry(2.05, 3.8);
+    underglowGeo.rotateX(-Math.PI / 2);
+    const underglowMat = new THREE.MeshBasicMaterial({
+      color: this.engineColor,
+      transparent: true,
+      opacity: 0.32,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const underglow = new THREE.Mesh(underglowGeo, underglowMat);
+    underglow.position.set(0, -0.32, 0);
+    group.add(underglow);
+    this.thrusterGlows.push(underglow);
 
     if (def.id === 0) {
-      // APEX PHOENIX (Interceptor: Sharp needle nose, swept wings)
-      // 1. Fuselage - pointed forward (-Z)
-      const fuselageGeo = new THREE.ConeGeometry(0.7, 3.8, 6);
-      fuselageGeo.rotateX(-Math.PI / 2);
-      const fuselage = new THREE.Mesh(fuselageGeo, bodyMat);
-      fuselage.scale.set(1, 0.45, 1);
-      fuselage.position.set(0, 0, 0);
-      group.add(fuselage);
+      // ====================================================================
+      // 1. APEX V12 GT (Sleek Mid-Engine Cyberpunk Hypercar)
+      // ====================================================================
+      // Lower Carbon Chassis Floor & Diffuser
+      const chassisGeo = new THREE.BoxGeometry(2.0, 0.24, 4.3);
+      const chassis = new THREE.Mesh(chassisGeo, bodyMat);
+      chassis.position.set(0, -0.1, 0);
+      group.add(chassis);
 
-      // 2. Cockpit Canopy
-      const canopyGeo = new THREE.SphereGeometry(0.5, 12, 10);
-      canopyGeo.scale(0.65, 0.4, 1.4);
-      const canopy = new THREE.Mesh(canopyGeo, glassMat);
-      canopy.position.set(0, 0.22, -0.2);
-      group.add(canopy);
+      // Sculpted Upper Supercar Body
+      const upperBodyGeo = new THREE.BoxGeometry(1.88, 0.36, 3.85);
+      const upperBody = new THREE.Mesh(upperBodyGeo, paintMat);
+      upperBody.position.set(0, 0.14, 0.05);
+      group.add(upperBody);
 
-      // 3. Swept Delta Wings
-      const wingShape = new THREE.Shape();
-      wingShape.moveTo(0, 0);
-      wingShape.lineTo(2.4, -1.2);
-      wingShape.lineTo(2.0, -1.8);
-      wingShape.lineTo(0, -1.0);
-      wingShape.closePath();
+      // Sloping Aero Hood (-Z front)
+      const hoodGeo = new THREE.BoxGeometry(1.76, 0.24, 1.35);
+      const hood = new THREE.Mesh(hoodGeo, paintMat);
+      hood.rotation.x = 0.14;
+      hood.position.set(0, 0.12, -1.55);
+      group.add(hood);
 
-      const extrudeSettings = { depth: 0.08, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.02 };
-      const wingGeo = new THREE.ExtrudeGeometry(wingShape, extrudeSettings);
-      wingGeo.rotateX(Math.PI / 2);
+      // Front Carbon Splitter with Neon Lip
+      const splitterGeo = new THREE.BoxGeometry(2.06, 0.07, 0.55);
+      const splitter = new THREE.Mesh(splitterGeo, engineMat);
+      splitter.position.set(0, -0.22, -2.02);
+      group.add(splitter);
 
-      const leftWing = new THREE.Mesh(wingGeo, accentMat);
-      leftWing.position.set(0.3, 0.05, 0.4);
-      group.add(leftWing);
+      // Wrap-around Tinted Supercar Cabin
+      const cabinGeo = new THREE.BoxGeometry(1.42, 0.42, 1.95);
+      const cabin = new THREE.Mesh(cabinGeo, glassMat);
+      cabin.position.set(0, 0.44, -0.1);
+      group.add(cabin);
 
-      const rightWing = new THREE.Mesh(wingGeo, accentMat);
-      rightWing.scale.x = -1;
-      rightWing.position.set(-0.3, 0.05, 0.4);
-      group.add(rightWing);
+      // Roof Fastback Louver Spine
+      const spineGeo = new THREE.BoxGeometry(0.28, 0.44, 1.65);
+      const spine = new THREE.Mesh(spineGeo, bodyMat);
+      spine.rotation.x = -0.18;
+      spine.position.set(0, 0.42, 0.65);
+      group.add(spine);
 
-      // 4. Dual Engine Thruster Cones
-      const thrusterGeo = new THREE.CylinderGeometry(0.2, 0.28, 0.7, 12);
-      thrusterGeo.rotateX(Math.PI / 2);
-      const tLeft = new THREE.Mesh(thrusterGeo, bodyMat);
-      tLeft.position.set(0.55, 0.05, 1.8);
-      const tRight = new THREE.Mesh(thrusterGeo, bodyMat);
-      tRight.position.set(-0.55, 0.05, 1.8);
-      group.add(tLeft, tRight);
+      // GT Rear Carbon Spoiler Wing & Struts
+      const strutGeo = new THREE.BoxGeometry(0.08, 0.42, 0.36);
+      const sLeft = new THREE.Mesh(strutGeo, bodyMat);
+      sLeft.position.set(-0.68, 0.48, 1.78);
+      const sRight = new THREE.Mesh(strutGeo, bodyMat);
+      sRight.position.set(0.68, 0.48, 1.78);
+      const wingGeo = new THREE.BoxGeometry(2.14, 0.07, 0.46);
+      const wing = new THREE.Mesh(wingGeo, paintMat);
+      wing.position.set(0, 0.68, 1.84);
+      group.add(sLeft, sRight, wing);
 
-      // 5. Plasma Exhaust Glow Discs
-      const glowGeo = new THREE.RingGeometry(0.04, 0.24, 16);
-      const gLeft = new THREE.Mesh(glowGeo, engineMat);
-      gLeft.position.set(0.55, 0.05, 2.16);
-      const gRight = new THREE.Mesh(glowGeo, engineMat);
-      gRight.position.set(-0.55, 0.05, 2.16);
-      group.add(gLeft, gRight);
-      this.thrusterGlows.push(gLeft, gRight);
+      // Cyber LED Headlights (-Z) & Full-Width Rear Brake Light Bar (+Z)
+      const hlGeo = new THREE.BoxGeometry(0.52, 0.08, 0.1);
+      const hlLeft = new THREE.Mesh(hlGeo, headlightMat);
+      hlLeft.position.set(-0.62, 0.12, -2.14);
+      const hlRight = new THREE.Mesh(hlGeo, headlightMat);
+      hlRight.position.set(0.62, 0.12, -2.14);
+      const tailGeo = new THREE.BoxGeometry(1.82, 0.12, 0.08);
+      const tailBar = new THREE.Mesh(tailGeo, brakeLightMat);
+      tailBar.position.set(0, 0.22, 2.15);
+      group.add(hlLeft, hlRight, tailBar);
+
+      // Twin Afterburner Nitro Exhausts
+      const exhaustGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.38, 12);
+      exhaustGeo.rotateX(Math.PI / 2);
+      const ex1 = new THREE.Mesh(exhaustGeo, bodyMat);
+      ex1.position.set(-0.42, -0.04, 2.18);
+      const ex2 = new THREE.Mesh(exhaustGeo, bodyMat);
+      ex2.position.set(0.42, -0.04, 2.18);
+      const glowGeo = new THREE.CircleGeometry(0.14, 14);
+      const g1 = new THREE.Mesh(glowGeo, engineMat);
+      g1.position.set(-0.42, -0.04, 2.38);
+      const g2 = new THREE.Mesh(glowGeo, engineMat);
+      g2.position.set(0.42, -0.04, 2.38);
+      group.add(ex1, ex2, g1, g2);
+
+      // 4 Rotating Neon-Rimmed Hypercar Wheels
+      this._addFourWheels(group, 0.38, 0.28, 1.02, -1.32, 1.32, engineMat, tireMat);
 
     } else if (def.id === 1) {
-      // VIPER GHOST (Forward-swept wings, twin stabilizers)
-      const bodyGeo = new THREE.BoxGeometry(0.9, 0.4, 3.4);
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      group.add(body);
+      // ====================================================================
+      // 2. VIPER STRADA (Formula Cyber Open-Wheel Prototype Racer)
+      // ====================================================================
+      // Central Monocoque Tub & Needle Nose
+      const tubGeo = new THREE.BoxGeometry(0.88, 0.34, 3.8);
+      const tub = new THREE.Mesh(tubGeo, paintMat);
+      tub.position.set(0, 0.04, 0.1);
+      group.add(tub);
 
-      const noseGeo = new THREE.ConeGeometry(0.65, 1.5, 4);
+      const noseGeo = new THREE.ConeGeometry(0.46, 1.65, 4);
       noseGeo.rotateX(-Math.PI / 2);
-      const nose = new THREE.Mesh(noseGeo, accentMat);
-      nose.position.set(0, 0, -2.1);
+      noseGeo.rotateZ(Math.PI / 4);
+      const nose = new THREE.Mesh(noseGeo, paintMat);
+      nose.scale.set(1.1, 0.55, 1.0);
+      nose.position.set(0, -0.02, -2.0);
       group.add(nose);
 
-      // Forward-swept wings
-      const viperWingShape = new THREE.Shape();
-      viperWingShape.moveTo(0, 0);
-      viperWingShape.lineTo(2.2, 0.8);
-      viperWingShape.lineTo(2.0, 0.2);
-      viperWingShape.lineTo(0, -0.8);
-      viperWingShape.closePath();
-      const viperWingGeo = new THREE.ExtrudeGeometry(viperWingShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02 });
-      viperWingGeo.rotateX(Math.PI / 2);
-      const vLeft = new THREE.Mesh(viperWingGeo, accentMat);
-      vLeft.position.set(0.4, 0.05, 0.1);
-      const vRight = new THREE.Mesh(viperWingGeo, accentMat);
-      vRight.scale.x = -1;
-      vRight.position.set(-0.4, 0.05, 0.1);
-      group.add(vLeft, vRight);
+      // Wide F1 Multi-Element Front Downforce Wing
+      const frontWingGeo = new THREE.BoxGeometry(2.18, 0.07, 0.52);
+      const frontWing = new THREE.Mesh(frontWingGeo, bodyMat);
+      frontWing.position.set(0, -0.2, -2.35);
+      const frontStripGeo = new THREE.BoxGeometry(2.2, 0.04, 0.12);
+      const frontStrip = new THREE.Mesh(frontStripGeo, engineMat);
+      frontStrip.position.set(0, -0.16, -2.55);
+      group.add(frontWing, frontStrip);
 
-      // Twin angled vertical stabilizers
-      const stabGeo = new THREE.BoxGeometry(0.08, 0.85, 1.2);
-      const sLeft = new THREE.Mesh(stabGeo, accentMat);
-      sLeft.rotation.z = -0.3;
-      sLeft.position.set(0.7, 0.4, 0.8);
-      const sRight = new THREE.Mesh(stabGeo, accentMat);
-      sRight.rotation.z = 0.3;
-      sRight.position.set(-0.7, 0.4, 0.8);
-      group.add(sLeft, sRight);
+      // Sculpted Aerodynamic Sidepods
+      const podGeo = new THREE.BoxGeometry(0.55, 0.32, 2.15);
+      const leftPod = new THREE.Mesh(podGeo, bodyMat);
+      leftPod.position.set(-0.66, 0.02, 0.25);
+      const rightPod = new THREE.Mesh(podGeo, bodyMat);
+      rightPod.position.set(0.66, 0.02, 0.25);
+      group.add(leftPod, rightPod);
 
-      const glowGeo = new THREE.CircleGeometry(0.26, 16);
-      const glow = new THREE.Mesh(glowGeo, engineMat);
-      glow.position.set(0, 0, 1.72);
+      // Bubble Fighter-Style Racing Canopy & Shark Fin
+      const canopyGeo = new THREE.SphereGeometry(0.46, 14, 10);
+      canopyGeo.scale(0.82, 0.52, 1.85);
+      const canopy = new THREE.Mesh(canopyGeo, glassMat);
+      canopy.position.set(0, 0.3, -0.15);
+      const finGeo = new THREE.BoxGeometry(0.06, 0.48, 1.45);
+      const sharkFin = new THREE.Mesh(finGeo, engineMat);
+      sharkFin.position.set(0, 0.48, 1.1);
+      group.add(canopy, sharkFin);
+
+      // High-Downforce Formula Rear Wing & Rain/Brake Light
+      const rearWingGeo = new THREE.BoxGeometry(1.96, 0.08, 0.48);
+      const rearWing = new THREE.Mesh(rearWingGeo, paintMat);
+      rearWing.position.set(0, 0.64, 1.88);
+      const tailLight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 0.08), brakeLightMat);
+      tailLight.position.set(0, 0.18, 2.04);
+      group.add(rearWing, tailLight);
+
+      // Central Twin-Turbo Plasma Exhaust
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(0.22, 16), engineMat);
+      glow.position.set(0, 0.05, 2.06);
       group.add(glow);
-      this.thrusterGlows.push(glow);
+
+      // 4 Wide Exposed Formula Slick Tires
+      this._addFourWheels(group, 0.4, 0.34, 1.08, -1.42, 1.38, engineMat, tireMat);
 
     } else {
-      // TITAN HEAVY (Armored dreadnought, broad twin fuselages)
-      const hullGeo = new THREE.BoxGeometry(2.4, 0.65, 3.6);
-      const hull = new THREE.Mesh(hullGeo, bodyMat);
-      group.add(hull);
+      // ====================================================================
+      // 3. TITAN INTERCEPTOR (Armored Widebody Cyber Muscle V8 GT)
+      // ====================================================================
+      // Widebody Muscle Car Hull
+      const bodyGeo = new THREE.BoxGeometry(2.22, 0.46, 4.45);
+      const body = new THREE.Mesh(bodyGeo, paintMat);
+      body.position.set(0, 0.08, 0);
+      group.add(body);
 
-      const armorPlatesGeo = new THREE.BoxGeometry(2.6, 0.25, 2.2);
-      const armor = new THREE.Mesh(armorPlatesGeo, accentMat);
-      armor.position.set(0, 0.25, -0.2);
-      group.add(armor);
+      // Flared Armored Fender Arches
+      const fenderGeo = new THREE.BoxGeometry(2.38, 0.28, 4.1);
+      const fenders = new THREE.Mesh(fenderGeo, bodyMat);
+      fenders.position.set(0, -0.06, 0);
+      group.add(fenders);
 
-      const glowGeo = new THREE.RingGeometry(0.08, 0.35, 16);
+      // Supercharger Hood Blower Scoop
+      const scoopGeo = new THREE.BoxGeometry(0.76, 0.22, 1.25);
+      const scoop = new THREE.Mesh(scoopGeo, bodyMat);
+      scoop.position.set(0, 0.36, -0.95);
+      const scoopGlow = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 0.08), engineMat);
+      scoopGlow.position.set(0, 0.36, -1.58);
+      group.add(scoop, scoopGlow);
+
+      // Fastback Muscle Cabin & Armored Bullbar
+      const cabinGeo = new THREE.BoxGeometry(1.76, 0.42, 2.05);
+      const cabin = new THREE.Mesh(cabinGeo, glassMat);
+      cabin.position.set(0, 0.48, 0.22);
+      const bullbarGeo = new THREE.BoxGeometry(2.32, 0.24, 0.25);
+      const bullbar = new THREE.Mesh(bullbarGeo, engineMat);
+      bullbar.position.set(0, -0.05, -2.28);
+      group.add(cabin, bullbar);
+
+      // Quad Cyber Headlights & Full Muscle Taillight Grille
+      const hlBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.1, 0.08), headlightMat);
+      hlBar.position.set(0, 0.16, -2.24);
+      const tailBar = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.16, 0.08), brakeLightMat);
+      tailBar.position.set(0, 0.18, 2.24);
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.28), bodyMat);
+      spoiler.position.set(0, 0.38, 2.12);
+      group.add(hlBar, tailBar, spoiler);
+
+      // Quad Nitro Exhaust Pipes
+      const glowGeo = new THREE.RingGeometry(0.05, 0.16, 14);
       const g1 = new THREE.Mesh(glowGeo, engineMat);
-      g1.position.set(0.8, 0, 1.82);
+      g1.position.set(-0.68, -0.08, 2.26);
       const g2 = new THREE.Mesh(glowGeo, engineMat);
-      g2.position.set(-0.8, 0, 1.82);
+      g2.position.set(0.68, -0.08, 2.26);
       group.add(g1, g2);
-      this.thrusterGlows.push(g1, g2);
+
+      // 4 Heavy-Duty Wide Muscle Wheels
+      this._addFourWheels(group, 0.42, 0.34, 1.14, -1.38, 1.38, engineMat, tireMat);
     }
 
     return group;
@@ -356,7 +521,7 @@ class PlayerVessel {
 
   reset() {
     this.applyUpgrades();
-    this.position.set(0, 0.9, 0);
+    this.position.set(0, 0.45, 0);
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
     this.root.position.copy(this.position);
@@ -371,6 +536,8 @@ class PlayerVessel {
     this.prevPitch = 0;
     this.yaw = 0;
     this.prevYaw = 0;
+    this.steerAngle = 0;
+    this.wheelSpin = 0;
     this.shield = this.maxShield;
     this.boostEnergy = 100;
     this.empCharge = 100;
@@ -401,6 +568,21 @@ class PlayerVessel {
     this.meshGroup.rotation.x = this.prevPitch + (this.pitch - this.prevPitch) * alpha;
     this.meshGroup.rotation.y = this.prevYaw + (this.yaw - this.prevYaw) * alpha;
 
+    // Spin all 4 hypercar wheels proportional to road velocity & angle front steering pivots
+    this.wheelSpin -= this.forwardVelocity * rawDt * 1.45;
+    for (let i = 0; i < this.allWheels.length; i++) {
+      this.allWheels[i].rotation.x = this.wheelSpin;
+    }
+    for (let i = 0; i < this.frontWheelPivots.length; i++) {
+      this.frontWheelPivots[i].rotation.y = this.steerAngle;
+    }
+
+    // Reactive Brake Light intensity when braking / drifting
+    const brakeHex = this.isBraking ? 0xff3366 : 0xaa0022;
+    for (let i = 0; i < this.brakeLights.length; i++) {
+      this.brakeLights[i].color.setHex(brakeHex);
+    }
+
     // Update Hexagonal Shield Shader Uniforms (§3.2)
     this.shieldMat.uniforms.uTime.value += rawDt;
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * rawDt);
@@ -419,16 +601,20 @@ class PlayerVessel {
       }
     }
 
-    // Subtle engine hover bobbing
-    this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
+    // High-frequency road suspension micro-vibration
+    this.meshGroup.position.y = Math.sin(performance.now() * 0.025) * 0.015;
   }
 
   updateHangar(dt) {
-    this.meshGroup.position.y = Math.sin(performance.now() * 0.003) * 0.08;
-    this.meshGroup.rotation.y = Math.sin(performance.now() * 0.001) * 0.05;
+    this.meshGroup.position.y = 0;
+    this.meshGroup.rotation.y = Math.sin(performance.now() * 0.0008) * 0.12;
+    this.wheelSpin -= dt * 3.5;
+    for (let i = 0; i < this.allWheels.length; i++) {
+      this.allWheels[i].rotation.x = this.wheelSpin;
+    }
     this.shieldMat.uniforms.uTime.value += dt;
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);
-    this.shieldMat.uniforms.uShieldIntegrity.value = 1.0;
+    this.shieldMat.uniforms.uShieldIntegrity.value = 0.45;
   }
 
   update(dt, inputSteer, inputBoost, inputBrake) {
@@ -442,19 +628,17 @@ class PlayerVessel {
       }
     }
 
-    // 2. Boost & Brake Mechanics with Overdrive Cooler Upgrades
+    // 2. Nitrous Boost & Drift/Brake Mechanics with Overdrive Cooler Upgrades
     this.isBoosting = inputBoost && this.boostEnergy > 5;
     this.isBraking = inputBrake && !this.isBoosting;
 
     if (this.isBoosting) {
-      // Overdrive cooler reduces consumption by 15% per tier above 1
       const drainMult = Math.max(0.65, 1 - (this.overdriveLevel - 1) * 0.15);
       this.boostEnergy = Math.max(0, this.boostEnergy - dt * 28 * drainMult);
       const targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (this.config.speed / 80);
       this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1, dt * 5);
       eventBus.emit(Events.BOOST_UPDATE, true);
     } else {
-      // Overdrive cooler increases recharge by 25% per tier above 1
       const rechargeMult = 1 + (this.overdriveLevel - 1) * 0.25;
       this.boostEnergy = Math.min(100, this.boostEnergy + dt * 14 * rechargeMult);
       if (this.isBraking) {
@@ -473,30 +657,40 @@ class PlayerVessel {
       eventBus.emit(Events.EMP_UPDATE, this.empCharge);
     }
 
-    // 3. Lateral Steering & 3D Rollercoaster Highway Physics (§3.3 & §4.1)
+    // 3. Hypercar Tire-Grip Steering, Drift Yaw & 3D Highway Contour Physics (§3.3 & §4.1)
     const trackInfo = trackManager.getTrackTransform(this.position.z);
-    this.position.y = trackInfo.y + 0.9;
+    this.position.y = trackInfo.y + 0.45;
 
     const steerFactor = (this.config.agility / 85) * CONFIG.PHYSICS.STEER_SPEED;
     const targetLatVel = inputSteer * steerFactor;
-    this.lateralVelocity += (targetLatVel - this.lateralVelocity) * (1 - Math.exp(-12 * dt));
+    const gripLambda = this.isBraking ? 8.5 : 14.0; // Drifting allows smoother slip angle
+    this.lateralVelocity += (targetLatVel - this.lateralVelocity) * (1 - Math.exp(-gripLambda * dt));
 
     this.position.x += this.lateralVelocity * dt;
-    // Bound player within track boundaries relative to highway curve center
+    // Bound car within track guardrails relative to highway curve center
     const minX = trackInfo.x - CONFIG.PHYSICS.MAX_LANE_X;
     const maxX = trackInfo.x + CONFIG.PHYSICS.MAX_LANE_X;
     this.position.x = Math.max(minX, Math.min(maxX, this.position.x));
 
-    // Forward progression
+    // Forward road progression
     this.position.z -= this.forwardVelocity * dt;
 
-    // Banking physics combines lateral steer roll with track banking angle!
-    const targetRoll = -this.lateralVelocity * 0.045 + trackInfo.roll;
-    this.roll += (targetRoll - this.roll) * (1 - Math.exp(-10 * dt));
+    // Front wheel steering angle & car chassis cornering/drift yaw
+    const targetSteerAngle = -inputSteer * 0.38;
+    this.steerAngle += (targetSteerAngle - this.steerAngle) * (1 - Math.exp(-16 * dt));
 
-    const targetPitch = (this.isBoosting ? 0.08 : (this.isBraking ? -0.06 : 0)) + trackInfo.pitch;
-    this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-8 * dt));
-    this.yaw = trackInfo.yaw;
+    // Car body roll follows road banking + slight suspension lean
+    const targetRoll = -this.lateralVelocity * 0.012 + trackInfo.roll;
+    this.roll += (targetRoll - this.roll) * (1 - Math.exp(-12 * dt));
+
+    // Acceleration squat / brake dive + road pitch
+    const targetPitch = (this.isBoosting ? 0.035 : (this.isBraking ? -0.045 : 0)) + trackInfo.pitch;
+    this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-10 * dt));
+
+    // Car yaws into turns (amplified when drifting with Shift/S!)
+    const driftYawMult = this.isBraking ? 0.026 : 0.015;
+    const targetYaw = -this.lateralVelocity * driftYawMult + trackInfo.yaw;
+    this.yaw += (targetYaw - this.yaw) * (1 - Math.exp(-12 * dt));
   }
 
   triggerShieldImpact(intensity = 1.0) {

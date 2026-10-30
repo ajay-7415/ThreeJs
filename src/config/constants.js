@@ -76,49 +76,51 @@ export const CONFIG = {
   SCORING: {
     ORB_POINTS: 150,
     GRAZE_POINTS: 300,
+    OVERTAKE_POINTS: 400,
     DRONE_POINTS: 500,
-    GRAZE_DISTANCE: 3.2,     // Distance threshold to trigger near-miss graze
+    GRAZE_DISTANCE: 3.4,     // Distance threshold to trigger near-miss graze
+    SLIPSTREAM_DISTANCE: 28, // Drafting range behind rival race cars
     COMBO_TIMEOUT: 4.5,      // Seconds before combo chain resets
     MAX_COMBO: 10,
   },
 
-  // Playable Hero Vessels (§6)
+  // Playable Cyberpunk Hypercars (§6)
   SHIPS: [
     {
       id: 0,
-      name: 'APEX PHOENIX',
-      className: 'INTERCEPTOR CLASS',
-      speed: 85,
+      name: 'APEX V12 GT',
+      className: 'CYBER HYPERCAR',
+      speed: 86,
       accel: 90,
-      shield: 70,
+      shield: 72,
       agility: 88,
       primaryColor: 0x00e5ff,
       accentColor: 0x0055ff,
-      hitboxRadius: 1.4,
+      hitboxRadius: 1.35,
     },
     {
       id: 1,
-      name: 'VIPER GHOST',
-      className: 'STEALTH RECON',
+      name: 'VIPER STRADA',
+      className: 'FORMULA CYBER PROTOTYPE',
       speed: 98,
-      accel: 82,
-      shield: 50,
-      agility: 95,
+      accel: 85,
+      shield: 54,
+      agility: 96,
       primaryColor: 0xff007f,
       accentColor: 0x9900ff,
       hitboxRadius: 1.2,
     },
     {
       id: 2,
-      name: 'TITAN HEAVY',
-      className: 'DREADNOUGHT VANGUARD',
-      speed: 72,
-      accel: 70,
+      name: 'TITAN INTERCEPTOR',
+      className: 'ARMORED MUSCLE GT',
+      speed: 76,
+      accel: 74,
       shield: 100,
-      agility: 68,
+      agility: 70,
       primaryColor: 0xff9900,
       accentColor: 0xff3300,
-      hitboxRadius: 1.7,
+      hitboxRadius: 1.55,
     }
   ],
 
@@ -136,11 +138,11 @@ export const CONFIG = {
   CAMERA: {
     BASE_FOV: 66,
     MAX_BOOST_FOV: 84,
-    CHASE_OFFSET_Y: 3.6,
-    CHASE_OFFSET_Z: 7.2,
-    LOOK_AHEAD_Z: -16,
-    DAMPING_LAMBDA: 12.0,    // Frame-rate independent exponential factor
-    MAX_BANK_ANGLE: 0.32,    // Ship & camera roll on turn
+    CHASE_OFFSET_Y: 2.75,
+    CHASE_OFFSET_Z: 6.6,
+    LOOK_AHEAD_Z: -18,
+    DAMPING_LAMBDA: 13.0,    // Frame-rate independent exponential factor
+    MAX_BANK_ANGLE: 0.24,    // Car & camera banking roll on turn
   },
 
   // Audio Mix Bus (§5.1)
