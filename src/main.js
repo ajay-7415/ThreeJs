@@ -84,13 +84,7 @@ class GameEngine {
       renderEngine.scene.add(particleSystem.root);
       renderEngine.scene.add(bossManager.root);
 
-      // 3. Add Ambient & Directional Lights
-      const ambientLight = new THREE.AmbientLight(0x1a264a, 1.2);
-      const keyLight = new THREE.DirectionalLight(0x00ffff, 2.4);
-      keyLight.position.set(10, 25, 20);
-      renderEngine.scene.add(ambientLight, keyLight);
-
-      // 4. Bind State Transitions & Events
+      // 3. Bind State Transitions & Events
       this._bindEvents();
       this._applyQualityTier(this.tiers[this.currentTierIndex]);
 

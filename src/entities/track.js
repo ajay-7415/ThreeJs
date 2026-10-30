@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
+import { renderEngine } from '../graphics/renderer.js';
 
 // Pre-allocated module scratch objects (§1.2 Zero Hot-Path Allocation)
 const _defaultTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
@@ -19,6 +20,50 @@ const _colorTargetSky = new THREE.Color();
 const _colorTargetAmbient = new THREE.Color();
 const _colorTargetSun = new THREE.Color();
 const _colorTargetHazard = new THREE.Color();
+const _dummyMatrix = new THREE.Matrix4();
+const _dummyPos = new THREE.Vector3();
+const _dummyQuat = new THREE.Quaternion();
+const _dummyScale = new THREE.Vector3();
+
+// Custom GLSL Synthwave Retro Horizon Sun Shader (§3.1 Multi-layer cheap backdrop)
+const SynthSunShader = {
+  uniforms: {
+    uTime: { value: 0 },
+    uColorTop: { value: new THREE.Color(0x00ffff) },
+    uColorBottom: { value: new THREE.Color(0xff007f) }
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform vec3 uColorTop;
+    uniform vec3 uColorBottom;
+    varying vec2 vUv;
+
+    void main() {
+      vec2 centered = vUv * 2.0 - 1.0;
+      float dist = length(centered);
+      if (dist > 1.0) discard;
+
+      // Vertical gradient from bottom magenta/hazard to top cyan/sun
+      vec3 col = mix(uColorBottom, uColorTop, vUv.y);
+
+      // Synthwave horizontal scanline cutouts in lower half of the sun
+      float scanRegion = smoothstep(0.58, 0.05, vUv.y);
+      float stripePhase = fract(vUv.y * 16.0 - uTime * 0.35);
+      float threshold = mix(0.0, 0.55, scanRegion);
+      float stripeMask = step(threshold, stripePhase);
+
+      float edgeSoft = smoothstep(1.0, 0.92, dist);
+      gl_FragColor = vec4(col, stripeMask * edgeSoft * 0.9);
+    }
+  `
+};
 
 class TrackManager {
   constructor() {
@@ -95,10 +140,59 @@ class TrackManager {
   }
 
   _initMaterials() {
+    // Procedural Neon Highway Cyber-Grid & Lane Divider Texture (§1.1 & §3.1)
+    const roadCanvas = document.createElement('canvas');
+    roadCanvas.width = 256;
+    roadCanvas.height = 256;
+    const rCtx = roadCanvas.getContext('2d');
+    rCtx.fillStyle = '#000000';
+    rCtx.fillRect(0, 0, 256, 256);
+
+    // Subtle transverse digital grid lines
+    rCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    rCtx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 32) {
+      rCtx.beginPath();
+      rCtx.moveTo(0, y);
+      rCtx.lineTo(256, y);
+      rCtx.stroke();
+    }
+
+    // Glowing Outer Track Edge Strips
+    rCtx.fillStyle = '#ffffff';
+    rCtx.fillRect(6, 0, 4, 256);
+    rCtx.fillRect(246, 0, 4, 256);
+
+    // Dashed Lane Dividers (separating Left, Center, Right lanes)
+    rCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    for (let y = 12; y < 256; y += 64) {
+      rCtx.fillRect(84, y, 3, 36);
+      rCtx.fillRect(169, y, 3, 36);
+    }
+
+    // Center Lane Speed Chevrons
+    rCtx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    rCtx.lineWidth = 3;
+    for (let y = 32; y < 256; y += 128) {
+      rCtx.beginPath();
+      rCtx.moveTo(114, y + 18);
+      rCtx.lineTo(128, y);
+      rCtx.lineTo(142, y + 18);
+      rCtx.stroke();
+    }
+
+    const roadTex = new THREE.CanvasTexture(roadCanvas);
+    roadTex.wrapS = THREE.RepeatWrapping;
+    roadTex.wrapT = THREE.RepeatWrapping;
+    roadTex.repeat.set(1, 2);
+
     this.roadMaterial = new THREE.MeshStandardMaterial({
       color: 0x070b14,
-      roughness: 0.35,
-      metalness: 0.8,
+      roughness: 0.28,
+      metalness: 0.85,
+      emissiveMap: roadTex,
+      emissive: new THREE.Color(this.currentPalette.trackLine),
+      emissiveIntensity: 0.42,
     });
 
     this.railMaterial = new THREE.MeshBasicMaterial({
@@ -123,7 +217,7 @@ class TrackManager {
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#060810';
     ctx.fillRect(0, 0, 64, 128);
-    ctx.fillStyle = '#00ffff';
+    ctx.fillStyle = '#ffffff';
     for (let y = 4; y < 128; y += 8) {
       for (let x = 4; x < 64; x += 8) {
         if (Math.random() > 0.45) {
@@ -138,12 +232,12 @@ class TrackManager {
     winTexture.repeat.set(2, 6);
 
     this.windowMaterial = new THREE.MeshStandardMaterial({
-      color: 0x111c38,
-      roughness: 0.4,
-      metalness: 0.7,
+      color: 0x0c1428,
+      roughness: 0.35,
+      metalness: 0.75,
       emissiveMap: winTexture,
-      emissive: 0x00ffff,
-      emissiveIntensity: 0.5,
+      emissive: new THREE.Color(this.currentPalette.trackLine),
+      emissiveIntensity: 0.65,
     });
   }
 
@@ -186,9 +280,12 @@ class TrackManager {
   }
 
   _buildCitySkyline() {
-    // Generate towering background skyscrapers on both sides of the curved highway
+    // Batch all 36 towering skyscrapers into a single InstancedMesh draw call (§1.2 Draw Call Budget)
     const numBuildings = 36;
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+    this.skyscraperInstanced = new THREE.InstancedMesh(boxGeo, this.windowMaterial, numBuildings);
+    this.skyscraperInstanced.frustumCulled = false;
 
     for (let i = 0; i < numBuildings; i++) {
       const side = (i % 2 === 0 ? 1 : -1);
@@ -198,15 +295,21 @@ class TrackManager {
       const depth = 12 + Math.random() * 16;
       const height = 45 + Math.random() * 110;
 
-      const building = new THREE.Mesh(boxGeo, this.windowMaterial);
-      building.scale.set(width, height, depth);
+      const t = this.getTrackTransform(z, _segTrackTransform);
+      const x = t.x + side * dist;
+      const y = t.y + height / 2 - 10;
 
-      const t = this.getTrackTransform(z);
-      building.position.set(t.x + side * dist, t.y + height / 2 - 10, z);
+      _dummyPos.set(x, y, z);
+      _dummyQuat.identity();
+      _dummyScale.set(width, height, depth);
+      _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+      this.skyscraperInstanced.setMatrixAt(i, _dummyMatrix);
 
-      this.root.add(building);
-      this.skyscrapers.push({ mesh: building, side, dist, height });
+      this.skyscrapers.push({ index: i, x, y, z, width, height, depth, side, dist });
     }
+
+    this.skyscraperInstanced.instanceMatrix.needsUpdate = true;
+    this.root.add(this.skyscraperInstanced);
   }
 
   _buildStarfield() {
@@ -232,6 +335,21 @@ class TrackManager {
 
     this.starfield = new THREE.Points(starGeo, starMat);
     this.root.add(this.starfield);
+
+    // Synthwave Retro Horizon Sun (§3.1 Single-Draw Cheap Backdrop)
+    this.sunMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(SynthSunShader.uniforms),
+      vertexShader: SynthSunShader.vertexShader,
+      fragmentShader: SynthSunShader.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false
+    });
+    const sunGeo = new THREE.PlaneGeometry(180, 180);
+    this.horizonSun = new THREE.Mesh(sunGeo, this.sunMat);
+    this.horizonSun.position.set(0, 52, -520);
+    this.root.add(this.horizonSun);
   }
 
   setSector(sectorIndex) {
@@ -249,11 +367,9 @@ class TrackManager {
 
   update(playerZ, dt) {
     // 1. Recycle road segments ahead of player (§1.2)
-    // The closest segment behind the player gets moved to the far front
     for (let i = 0; i < this.segments.length; i++) {
       const seg = this.segments[i];
       if (seg.position.z > playerZ + this.segmentLength) {
-        // Find the farthest segment
         let minZ = 0;
         for (let j = 0; j < this.segments.length; j++) {
           if (this.segments[j].position.z < minZ) minZ = this.segments[j].position.z;
@@ -263,34 +379,66 @@ class TrackManager {
       }
     }
 
-    // 2. Recycle background skyscrapers along 3D track curve
+    // 2. Recycle instanced background skyscrapers along 3D track curve
+    let instanceDirty = false;
     for (let i = 0; i < this.skyscrapers.length; i++) {
       const b = this.skyscrapers[i];
-      if (b.mesh.position.z > playerZ + 40) {
+      if (b.z > playerZ + 40) {
         let minZ = playerZ;
         for (let j = 0; j < this.skyscrapers.length; j++) {
-          if (this.skyscrapers[j].mesh.position.z < minZ) minZ = this.skyscrapers[j].mesh.position.z;
+          if (this.skyscrapers[j].z < minZ) minZ = this.skyscrapers[j].z;
         }
-        const newZ = minZ - (25 + Math.random() * 20);
-        const t = this.getTrackTransform(newZ, _segTrackTransform);
-        b.mesh.position.set(t.x + b.side * b.dist, t.y + b.height / 2 - 10, newZ);
+        b.z = minZ - (25 + Math.random() * 20);
+        const t = this.getTrackTransform(b.z, _segTrackTransform);
+        b.x = t.x + b.side * b.dist;
+        b.y = t.y + b.height / 2 - 10;
+
+        _dummyPos.set(b.x, b.y, b.z);
+        _dummyScale.set(b.width, b.height, b.depth);
+        _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+        this.skyscraperInstanced.setMatrixAt(b.index, _dummyMatrix);
+        instanceDirty = true;
       }
     }
+    if (instanceDirty && this.skyscraperInstanced) {
+      this.skyscraperInstanced.instanceMatrix.needsUpdate = true;
+    }
 
-    // 3. Move starfield relative to player for parallax
+    // 3. Move starfield & synthwave horizon sun relative to player for parallax
     if (this.starfield) {
       this.starfield.position.z = playerZ * 0.85;
     }
+    if (this.horizonSun) {
+      const horizonTrack = this.getTrackTransform(playerZ - 260, _segTrackTransform);
+      this.horizonSun.position.x = horizonTrack.x * 0.7;
+      this.horizonSun.position.y = horizonTrack.y + 48;
+      this.horizonSun.position.z = playerZ - 520;
+      this.sunMat.uniforms.uTime.value += dt;
+    }
 
-    // 4. Smooth Biome Palette Transition (§3.1) - Zero Allocation
-    const lerpFactor = 1 - Math.exp(-1.5 * dt);
+    // 4. Smooth Biome Palette & Atmosphere Transition over ~2.5s (§3.1) - Zero Allocation
+    const lerpFactor = 1 - Math.exp(-0.9 * dt);
     if (this.railMaterial) {
       this.railMaterial.color.lerp(_colorTargetLine, lerpFactor);
       this.archMaterial.color.lerp(_colorTargetLine, lerpFactor);
     }
+    if (this.roadMaterial) {
+      this.roadMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
+    }
     if (this.windowMaterial) {
       this.windowMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
     }
+    if (this.sunMat) {
+      this.sunMat.uniforms.uColorTop.value.lerp(_colorTargetSun, lerpFactor);
+      this.sunMat.uniforms.uColorBottom.value.lerp(_colorTargetHazard, lerpFactor);
+    }
+    renderEngine.lerpAtmosphere(
+      _colorTargetFog,
+      _colorTargetSky,
+      _colorTargetAmbient,
+      _colorTargetSun,
+      lerpFactor
+    );
   }
 }
 

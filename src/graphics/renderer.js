@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { CONFIG } from '../config/constants.js';
 
@@ -16,6 +17,10 @@ class RenderEngine {
     this.canvas = null;
     this.renderer = null;
     this.scene = null;
+    this.envMap = null;
+    this.ambientLight = null;
+    this.keyLight = null;
+    this.hemiLight = null;
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -58,7 +63,17 @@ class RenderEngine {
     this.scene = new THREE.Scene();
     const initPalette = CONFIG.PROGRESSION.SECTOR_PALETTES[0];
     this.scene.background = new THREE.Color(initPalette.skyTop);
-    this.scene.fog = new THREE.FogExp2(initPalette.fog, 0.009);
+    this.scene.fog = new THREE.FogExp2(initPalette.fog, 0.0085);
+
+    // Procedural Environment Lighting via PMREMGenerator (§3.2 Believable Metal Reflections)
+    this._buildEnvironmentMap();
+
+    // Key, Ambient & Hemisphere Fill Lights (§3.2)
+    this.ambientLight = new THREE.AmbientLight(initPalette.ambient, 1.35);
+    this.hemiLight = new THREE.HemisphereLight(initPalette.sun, initPalette.fog, 0.65);
+    this.keyLight = new THREE.DirectionalLight(initPalette.sun, 2.5);
+    this.keyLight.position.set(12, 28, 22);
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight);
 
     // Setup Context Loss Defense (§1.1)
     this._setupContextRecovery();
@@ -67,6 +82,27 @@ class RenderEngine {
     this._setupResizeListener();
 
     return true;
+  }
+
+  _buildEnvironmentMap() {
+    if (!this.renderer || !this.scene) return;
+    try {
+      if (this.envMap) {
+        this.envMap.dispose();
+        this.envMap = null;
+      }
+      const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+      pmremGenerator.compileEquirectangularShader();
+      const roomEnv = new RoomEnvironment();
+      const renderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+      this.envMap = renderTarget.texture;
+      this.scene.environment = this.envMap;
+      this.scene.environmentIntensity = 0.9;
+      roomEnv.dispose();
+      pmremGenerator.dispose();
+    } catch (e) {
+      console.warn('[RenderEngine] PMREM environment generation skipped:', e);
+    }
   }
 
   _isWebGLAvailable() {
@@ -131,6 +167,7 @@ class RenderEngine {
       () => {
         this.isContextLost = false;
         console.info('[RenderEngine] WebGL context restored! Rebuilding GPU resources.');
+        this._buildEnvironmentMap();
         this._hideWebGLError();
         eventBus.emit(Events.CONTEXT_RESTORED);
       },
@@ -156,6 +193,26 @@ class RenderEngine {
     }
   }
 
+  lerpAtmosphere(fogColor, skyColor, ambientColor, sunColor, factor) {
+    if (!this.scene) return;
+    if (this.scene.fog) {
+      this.scene.fog.color.lerp(fogColor, factor);
+    }
+    if (this.scene.background) {
+      this.scene.background.lerp(skyColor, factor);
+    }
+    if (this.ambientLight) {
+      this.ambientLight.color.lerp(ambientColor, factor);
+    }
+    if (this.keyLight) {
+      this.keyLight.color.lerp(sunColor, factor);
+    }
+    if (this.hemiLight) {
+      this.hemiLight.color.lerp(sunColor, factor);
+      this.hemiLight.groundColor.lerp(fogColor, factor);
+    }
+  }
+
   setFogColor(hex) {
     if (this.scene.fog) {
       this.scene.fog.color.setHex(hex);
@@ -165,6 +222,10 @@ class RenderEngine {
 
   destroy() {
     this.abortController.abort();
+    if (this.envMap) {
+      this.envMap.dispose();
+      this.envMap = null;
+    }
     if (this.renderer) {
       this.renderer.dispose();
       this.renderer = null;
