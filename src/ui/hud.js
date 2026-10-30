@@ -10,7 +10,7 @@
 
 import { eventBus, Events } from '../core/eventBus.js';
 import { seededRng } from '../core/rng.js';
-import { obstacleManager, ObstacleType } from '../entities/obstacles.js';
+import { obstacleManager, ObstacleTypes } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
 
 class CockpitHUD {
@@ -354,7 +354,7 @@ class CockpitHUD {
         const relX = obs.x - playerX;
         const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
         const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
-        if (obs.type === ObstacleType.ORB || obs.type === ObstacleType.BOOST_PAD) {
+        if (obs.type === ObstacleTypes.ORB || obs.type === ObstacleTypes.BOOST_PAD) {
           blip.className = 'radar-blip blip-orb';
         } else {
           blip.className = 'radar-blip blip-hazard';
