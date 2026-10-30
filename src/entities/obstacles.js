@@ -63,8 +63,26 @@ class ObstacleManager {
       new THREE.MeshStandardMaterial({ color: 0x00ff66, metalness: 0.75, roughness: 0.2, emissive: 0x00aa44, emissiveIntensity: 0.25 }),
       new THREE.MeshStandardMaterial({ color: 0x9933ff, metalness: 0.75, roughness: 0.2, emissive: 0x6600cc, emissiveIntensity: 0.25 }),
     ];
-    this.rivalChassisGeo = new THREE.BoxGeometry(1.9, 0.34, 4.0);
-    this.rivalCabinGeo = new THREE.BoxGeometry(1.4, 0.36, 1.85);
+    // Sculpted Extruded Wedge Profile for Rival Cyber-Racer Cars
+    const rivalShape = new THREE.Shape();
+    rivalShape.moveTo(-1.95, -0.10);
+    rivalShape.lineTo(-1.85, 0.08);
+    rivalShape.lineTo(-0.95, 0.16);
+    rivalShape.lineTo(-0.25, 0.48);
+    rivalShape.lineTo(0.65, 0.46);
+    rivalShape.lineTo(1.80, 0.22);
+    rivalShape.lineTo(1.95, -0.08);
+    rivalShape.closePath();
+    this.rivalChassisGeo = new THREE.ExtrudeGeometry(rivalShape, {
+      depth: 1.72,
+      bevelEnabled: true,
+      bevelThickness: 0.05,
+      bevelSize: 0.05,
+      bevelSegments: 2
+    });
+    this.rivalChassisGeo.rotateY(Math.PI / 2);
+    this.rivalChassisGeo.translate(-0.86, 0, 0);
+    this.rivalCabinGeo = new THREE.BoxGeometry(1.38, 0.28, 1.65);
     this.rivalWingGeo = new THREE.BoxGeometry(1.95, 0.08, 0.38);
     this.rivalTailGeo = new THREE.BoxGeometry(1.75, 0.14, 0.08);
     this.rivalWheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12);
