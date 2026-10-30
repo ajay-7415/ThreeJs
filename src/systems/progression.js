@@ -21,6 +21,9 @@ class ProgressionEngine {
     this.topSpeed = 0;
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
+    this.carsOvertaken = 0;
+    this.racePosition = 12;
+    this.totalRacers = 12;
     this.grazesCount = 0;
     this.maxComboReached = 1.0;
 
@@ -71,6 +74,14 @@ class ProgressionEngine {
       }
     });
 
+    eventBus.on(Events.CAR_OVERTAKEN, () => {
+      this.carsOvertaken++;
+      this._addScore(CONFIG.SCORING.OVERTAKE_POINTS);
+      this._incrementCombo(0.5);
+      this.racePosition = Math.max(1, this.totalRacers - Math.floor(this.carsOvertaken / 2));
+      eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
+    });
+
     eventBus.on(Events.BOSS_DEFEATED, (data) => {
       this._addScore(data.scoreBonus || 10000);
       saveSystem.addCredits(data.creditsBonus || 150);
@@ -86,6 +97,8 @@ class ProgressionEngine {
     this.topSpeed = 0;
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
+    this.carsOvertaken = 0;
+    this.racePosition = 12;
     this.grazesCount = 0;
     this.combo = 1.0;
     this.comboTimer = 0;
@@ -94,6 +107,7 @@ class ProgressionEngine {
     this.maxComboReached = 1.0;
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
+    eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
   }
 
   _addScore(basePoints) {
@@ -211,6 +225,8 @@ class ProgressionEngine {
       topSpeed: this.topSpeed,
       orbs: this.orbsCollected,
       drones: this.dronesDestroyed,
+      overtakes: this.carsOvertaken,
+      racePosition: this.racePosition,
       maxCombo: `x${this.maxComboReached.toFixed(1)}`,
       creditsEarned,
       rank,

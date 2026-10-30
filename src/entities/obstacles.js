@@ -18,6 +18,7 @@ const _lanes = [0, 0, 0];
 const _laneOffsets = [-1, 0, 1];
 
 export const EntityType = {
+  RIVAL_CAR: 'RIVAL_CAR',
   LASER_BARRIER: 'LASER_BARRIER',
   CYBER_DRONE: 'CYBER_DRONE',
   BARRICADE: 'BARRICADE',
@@ -51,15 +52,38 @@ class ObstacleManager {
     this.laserBeamGeo.rotateZ(Math.PI / 2);
     this.pylonGeo = new THREE.CylinderGeometry(0.4, 0.5, 3.2, 8);
 
+    // Rival Cyber-Racer Car Shared Geometries & Materials
+    this.rivalChassisMat = new THREE.MeshStandardMaterial({ color: 0x0b101d, metalness: 0.85, roughness: 0.25 });
+    this.rivalGlassMat = new THREE.MeshStandardMaterial({ color: 0x050811, metalness: 0.9, roughness: 0.1 });
+    this.rivalTailMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+    this.rivalHeadlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f8ff });
+    this.rivalPaintMats = [
+      new THREE.MeshStandardMaterial({ color: 0xff007f, metalness: 0.75, roughness: 0.2, emissive: 0xff0055, emissiveIntensity: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0xff9900, metalness: 0.75, roughness: 0.2, emissive: 0xff5500, emissiveIntensity: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0x00ff66, metalness: 0.75, roughness: 0.2, emissive: 0x00aa44, emissiveIntensity: 0.25 }),
+      new THREE.MeshStandardMaterial({ color: 0x9933ff, metalness: 0.75, roughness: 0.2, emissive: 0x6600cc, emissiveIntensity: 0.25 }),
+    ];
+    this.rivalChassisGeo = new THREE.BoxGeometry(1.9, 0.34, 4.0);
+    this.rivalCabinGeo = new THREE.BoxGeometry(1.4, 0.36, 1.85);
+    this.rivalWingGeo = new THREE.BoxGeometry(1.95, 0.08, 0.38);
+    this.rivalTailGeo = new THREE.BoxGeometry(1.75, 0.14, 0.08);
+    this.rivalWheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12);
+    this.rivalWheelGeo.rotateZ(Math.PI / 2);
+
     // Cyber Drone Material & Geo
     this.droneBodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.2 });
     this.droneEyeMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
     this.droneGeo = new THREE.OctahedronGeometry(1.2, 0);
     this.droneEyeGeo = new THREE.SphereGeometry(0.35, 8, 8);
 
-    // Barricade Material & Geo
-    this.wallMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, metalness: 0.6, roughness: 0.3 });
-    this.wallGeo = new THREE.BoxGeometry(4.2, 2.5, 1.2);
+    // Police / Roadblock Interceptor Barricade Material & Geo
+    this.wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.28 });
+    this.wallStripeMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+    this.sirenRedMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
+    this.sirenBlueMat = new THREE.MeshBasicMaterial({ color: 0x00a2ff });
+    this.wallGeo = new THREE.BoxGeometry(4.2, 1.4, 1.4);
+    this.wallStripeGeo = new THREE.BoxGeometry(4.24, 0.22, 1.44);
+    this.sirenGeo = new THREE.BoxGeometry(0.9, 0.2, 0.35);
 
     // Energy Orb Material & Geo
     this.orbMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
@@ -77,10 +101,19 @@ class ObstacleManager {
   }
 
   _allocatePools() {
-    // 1. Obstacles Pool (40 pre-allocated entities)
+    // 1. Obstacles & Rival Cars Pool (40 pre-allocated entities)
     for (let i = 0; i < CONFIG.POOLS.OBSTACLES; i++) {
-      const type = (i % 3 === 0) ? EntityType.LASER_BARRIER : (i % 3 === 1 ? EntityType.CYBER_DRONE : EntityType.BARRICADE);
-      const mesh = this._createObstacleMesh(type);
+      let type;
+      if (i % 2 === 0) {
+        type = EntityType.RIVAL_CAR;
+      } else if (i % 6 === 1) {
+        type = EntityType.LASER_BARRIER;
+      } else if (i % 6 === 3) {
+        type = EntityType.CYBER_DRONE;
+      } else {
+        type = EntityType.BARRICADE;
+      }
+      const mesh = this._createObstacleMesh(type, i);
       mesh.visible = false;
       this.root.add(mesh);
 
@@ -89,20 +122,22 @@ class ObstacleManager {
         type,
         active: false,
         x: 0,
-        y: 1.2,
+        y: type === EntityType.RIVAL_CAR ? 0.45 : 1.1,
         z: 0,
         prevX: 0,
-        prevY: 1.2,
+        prevY: type === EntityType.RIVAL_CAR ? 0.45 : 1.1,
         prevZ: 0,
         laneOffset: 0,
-        radius: type === EntityType.LASER_BARRIER ? 3.8 : (type === EntityType.CYBER_DRONE ? 1.4 : 2.2),
+        forwardSpeed: type === EntityType.RIVAL_CAR ? 28 : 0,
+        radius: type === EntityType.LASER_BARRIER ? 3.8 : (type === EntityType.RIVAL_CAR ? 1.55 : (type === EntityType.CYBER_DRONE ? 1.4 : 2.1)),
         width: 4.2,
-        height: 2.5,
-        patrolSpeed: type === EntityType.CYBER_DRONE ? 2.4 : 0,
+        height: 2.0,
+        patrolSpeed: (type === EntityType.CYBER_DRONE || type === EntityType.RIVAL_CAR) ? 2.4 : 0,
         patrolDir: 1,
         rotationSpeed: type === EntityType.LASER_BARRIER ? 1.8 : 0,
         health: type === EntityType.CYBER_DRONE ? 1 : 2,
         hasGrazed: false,
+        hasOvertaken: false,
       });
     }
 
@@ -150,10 +185,47 @@ class ObstacleManager {
     }
   }
 
-  _createObstacleMesh(type) {
+  _createObstacleMesh(type, idx = 0) {
     const group = new THREE.Group();
 
-    if (type === EntityType.LASER_BARRIER) {
+    if (type === EntityType.RIVAL_CAR) {
+      const paintMat = this.rivalPaintMats[idx % this.rivalPaintMats.length];
+
+      // Supercar Body
+      const body = new THREE.Mesh(this.rivalChassisGeo, paintMat);
+      body.position.y = 0.08;
+      group.add(body);
+
+      // Tinted Cockpit Cabin
+      const cabin = new THREE.Mesh(this.rivalCabinGeo, this.rivalGlassMat);
+      cabin.position.set(0, 0.38, -0.05);
+      group.add(cabin);
+
+      // Rear GT Wing Spoiler
+      const wing = new THREE.Mesh(this.rivalWingGeo, this.rivalChassisMat);
+      wing.position.set(0, 0.56, 1.75);
+      group.add(wing);
+
+      // Bright Neon Taillight Bar (+Z facing the player chasing from behind)
+      const tail = new THREE.Mesh(this.rivalTailGeo, this.rivalTailMat);
+      tail.position.set(0, 0.16, 2.02);
+      const head = new THREE.Mesh(this.rivalTailGeo, this.rivalHeadlightMat);
+      head.position.set(0, 0.12, -2.02);
+      group.add(tail, head);
+
+      // 4 Racing Wheels
+      const wOffsets = [
+        [-0.98, -0.08, -1.25],
+        [0.98, -0.08, -1.25],
+        [-0.98, -0.08, 1.25],
+        [0.98, -0.08, 1.25]
+      ];
+      for (let i = 0; i < wOffsets.length; i++) {
+        const w = new THREE.Mesh(this.rivalWheelGeo, this.rivalChassisMat);
+        w.position.set(wOffsets[i][0], wOffsets[i][1], wOffsets[i][2]);
+        group.add(w);
+      }
+    } else if (type === EntityType.LASER_BARRIER) {
       const beam = new THREE.Mesh(this.laserBeamGeo, this.laserMat);
       beam.name = 'beam';
       const p1 = new THREE.Mesh(this.pylonGeo, this.pylonMat);
@@ -167,8 +239,15 @@ class ObstacleManager {
       eye.position.z = 0.8;
       group.add(body, eye);
     } else {
+      // Cyber Police Roadblock Barricade with Red/Blue Strobe Lightbars
       const wall = new THREE.Mesh(this.wallGeo, this.wallMat);
-      group.add(wall);
+      const stripe = new THREE.Mesh(this.wallStripeGeo, this.wallStripeMat);
+      stripe.position.y = 0.15;
+      const sirenL = new THREE.Mesh(this.sirenGeo, this.sirenRedMat);
+      sirenL.position.set(-1.1, 0.8, 0);
+      const sirenR = new THREE.Mesh(this.sirenGeo, this.sirenBlueMat);
+      sirenR.position.set(1.1, 0.8, 0);
+      group.add(wall, stripe, sirenL, sirenR);
     }
 
     return group;
@@ -302,8 +381,22 @@ class ObstacleManager {
         continue;
       }
 
-      // Drone patrol movement relative to curved 3D track center
-      if (obs.type === EntityType.CYBER_DRONE) {
+      // Rival AI Race Car driving forward & changing lanes on the 3D highway
+      if (obs.type === EntityType.RIVAL_CAR) {
+        obs.z -= obs.forwardSpeed * dt * Math.min(1.5, difficultyFactor);
+        const tInfo = trackManager.getTrackTransform(obs.z, _obsTrackTransform);
+        obs.laneOffset += obs.patrolSpeed * obs.patrolDir * dt;
+        const maxOffset = CONFIG.PHYSICS.MAX_LANE_X - 2.0;
+        if (Math.abs(obs.laneOffset) > maxOffset) {
+          obs.laneOffset = Math.sign(obs.laneOffset) * maxOffset;
+          obs.patrolDir *= -1;
+        }
+        obs.x = tInfo.x + obs.laneOffset;
+        obs.y = tInfo.y + 0.45;
+        obs.mesh.rotation.z = tInfo.roll - obs.patrolDir * (obs.patrolSpeed > 0.5 ? 0.04 : 0);
+        obs.mesh.rotation.x = tInfo.pitch;
+        obs.mesh.rotation.y = tInfo.yaw - obs.patrolDir * (obs.patrolSpeed > 0.5 ? 0.05 : 0);
+      } else if (obs.type === EntityType.CYBER_DRONE) {
         const tInfo = trackManager.getTrackTransform(obs.z, _obsTrackTransform);
         obs.laneOffset += obs.patrolSpeed * obs.patrolDir * dt * difficultyFactor;
         const maxOffset = CONFIG.PHYSICS.MAX_LANE_X - 2.2;
@@ -361,20 +454,25 @@ class ObstacleManager {
       if (!obs.active) {
         obs.active = true;
         obs.x = laneX;
-        obs.y = trackInfo.y + 1.2;
+        obs.y = trackInfo.y + (obs.type === EntityType.RIVAL_CAR ? 0.45 : (obs.type === EntityType.BARRICADE ? 0.75 : 1.2));
         obs.z = z;
         obs.prevX = obs.x;
         obs.prevY = obs.y;
         obs.prevZ = obs.z;
         obs.laneOffset = laneOffset;
         obs.hasGrazed = false;
+        obs.hasOvertaken = false;
         obs.health = obs.type === EntityType.CYBER_DRONE ? 1 : 2;
-        obs.patrolSpeed = obs.type === EntityType.CYBER_DRONE ? seededRng.range(1.8, 3.6) : 0;
+        obs.forwardSpeed = obs.type === EntityType.RIVAL_CAR ? seededRng.range(20, 34) : 0;
+        obs.patrolSpeed = obs.type === EntityType.CYBER_DRONE
+          ? seededRng.range(1.8, 3.6)
+          : (obs.type === EntityType.RIVAL_CAR && seededRng.chance(0.55) ? seededRng.range(1.2, 2.8) : 0);
         obs.patrolDir = seededRng.chance(0.5) ? 1 : -1;
         obs.rotationSpeed = obs.type === EntityType.LASER_BARRIER ? seededRng.range(1.2, 2.6) : 0;
         obs.mesh.position.set(obs.x, obs.y, obs.z);
         obs.mesh.rotation.z = trackInfo.roll;
         obs.mesh.rotation.x = trackInfo.pitch;
+        obs.mesh.rotation.y = trackInfo.yaw;
         obs.mesh.visible = true;
         return obs;
       }

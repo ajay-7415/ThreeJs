@@ -191,10 +191,26 @@ class PhysicsSystem {
       }
     }
 
-    // --- B. Player vs Obstacles (Hazards) ---
+    // --- B. Player vs Obstacles & Rival Race Cars ---
     for (let i = 0; i < obstacleManager.obstacles.length; i++) {
       const obs = obstacleManager.obstacles[i];
       if (!obs.active) continue;
+
+      // 0. Rival Car Slipstream Drafting & Overtake Detection (§4.3 Racing Mechanics)
+      if (obs.type === EntityType.RIVAL_CAR) {
+        const signedDz = obs.z - pZ; // negative when rival is ahead of player
+        if (signedDz < -4.0 && signedDz > -CONFIG.SCORING.SLIPSTREAM_DISTANCE && Math.abs(obs.x - pX) < 2.2) {
+          // Slipstream draft: charge boost & EMP while tucked behind rival car
+          playerVessel.rechargeBoost(18 * CONFIG.PHYSICS.STEP);
+          playerVessel.rechargeEmp(10 * CONFIG.PHYSICS.STEP);
+        } else if (!obs.hasOvertaken && pZ < obs.z - 1.5) {
+          obs.hasOvertaken = true;
+          playerVessel.rechargeBoost(10);
+          playerVessel.rechargeEmp(12);
+          eventBus.emit(Events.CAR_OVERTAKEN);
+          eventBus.emit(Events.FLOATING_TEXT, `OVERTAKE +${CONFIG.SCORING.OVERTAKE_POINTS}`, '#00ffff');
+        }
+      }
 
       const dz = Math.abs(obs.z - pZ);
       // Broadphase Z-window
