@@ -54,6 +54,7 @@ class MenuManager {
     this.debriefDistance = document.getElementById('debrief-distance');
     this.debriefTopSpeed = document.getElementById('debrief-topspeed');
     this.debriefOrbs = document.getElementById('debrief-orbs');
+    this.debriefOvertakes = document.getElementById('debrief-overtakes');
     this.debriefDrones = document.getElementById('debrief-drones');
     this.debriefMaxCombo = document.getElementById('debrief-maxcombo');
     this.debriefCredits = document.getElementById('debrief-credits');
@@ -406,6 +407,11 @@ class MenuManager {
     if (this.debriefDistance) this.debriefDistance.textContent = `${result.distance} KM`;
     if (this.debriefTopSpeed) this.debriefTopSpeed.textContent = `${result.topSpeed} KM/H`;
     if (this.debriefOrbs) this.debriefOrbs.textContent = result.orbs;
+    if (this.debriefOvertakes) {
+      const pos = result.racePosition || 12;
+      const suffix = pos === 1 ? 'st' : (pos === 2 ? 'nd' : (pos === 3 ? 'rd' : 'th'));
+      this.debriefOvertakes.textContent = `${result.overtakes || 0} (${pos}${suffix})`;
+    }
     if (this.debriefDrones) this.debriefDrones.textContent = result.drones;
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
     if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;

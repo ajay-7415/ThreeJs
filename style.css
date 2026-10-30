@@ -1566,6 +1566,14 @@ input[type="checkbox"] {
   border-radius: 50%;
 }
 
+.radar-blip.blip-rival {
+  width: 6px;
+  height: 8px;
+  background: var(--neon-amber);
+  box-shadow: 0 0 8px var(--neon-amber);
+  border-radius: 2px;
+}
+
 .radar-blip.blip-orb {
   width: 6px;
   height: 6px;

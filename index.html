@@ -38,7 +38,7 @@
   <div id="loading-screen" class="screen-overlay">
     <div class="loader-content">
       <div class="cyber-logo">CYBERDRIVE<span>2099</span></div>
-      <div class="sub-logo">ULTRA VELOCITY FLIGHT SIMULATOR</div>
+      <div class="sub-logo">ULTRA VELOCITY CYBERCAR RACING</div>
       
       <div class="progress-bar-container">
         <div id="loading-bar" class="progress-bar-fill"></div>
@@ -63,29 +63,29 @@
       <!-- Central Hangar Controls -->
       <div class="hangar-panel glass-card">
         <div class="panel-header">
-          <span class="sector-tag">HANGAR BAY 04</span>
-          <h2 id="ship-name">APEX PHOENIX</h2>
-          <span id="ship-class" class="ship-badge">INTERCEPTOR CLASS</span>
+          <span class="sector-tag">GARAGE BAY 04</span>
+          <h2 id="ship-name">APEX V12 GT</h2>
+          <span id="ship-class" class="ship-badge">CYBER HYPERCAR</span>
         </div>
 
         <div class="ship-stats">
           <div class="stat-row">
-            <span class="stat-label">MAX VELOCITY</span>
-            <div class="stat-bar"><div id="stat-speed" class="stat-fill" style="width: 85%;"></div></div>
-            <span id="stat-speed-val" class="stat-val">340 KM/H</span>
+            <span class="stat-label">TOP SPEED</span>
+            <div class="stat-bar"><div id="stat-speed" class="stat-fill" style="width: 86%;"></div></div>
+            <span id="stat-speed-val" class="stat-val">344 KM/H</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">ACCELERATION</span>
             <div class="stat-bar"><div id="stat-accel" class="stat-fill" style="width: 90%;"></div></div>
-            <span id="stat-accel-val" class="stat-val">MACH 3.2</span>
+            <span id="stat-accel-val" class="stat-val">0-100 1.9S</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">SHIELD MATRIX</span>
-            <div class="stat-bar"><div id="stat-shield" class="stat-fill" style="width: 70%;"></div></div>
-            <span id="stat-shield-val" class="stat-val">700 GW</span>
+            <span class="stat-label">ARMOR MATRIX</span>
+            <div class="stat-bar"><div id="stat-shield" class="stat-fill" style="width: 72%;"></div></div>
+            <span id="stat-shield-val" class="stat-val">720 GW</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">AGILITY / ROLL</span>
+            <span class="stat-label">DRIFT / GRIP</span>
             <div class="stat-bar"><div id="stat-agility" class="stat-fill" style="width: 88%;"></div></div>
             <span id="stat-agility-val" class="stat-val">9.2 G</span>
           </div>
@@ -123,7 +123,7 @@
         <!-- Action Buttons -->
         <div class="hangar-actions">
           <button id="btn-launch" class="cyber-btn primary huge glow-pulse">
-            <span class="btn-text">LAUNCH MISSION</span>
+            <span class="btn-text">START STREET RACE</span>
             <span class="btn-sub">[SPACE / CLICK]</span>
           </button>
           <div class="secondary-btn-row">
@@ -146,11 +146,16 @@
 
   <!-- In-Game HUD Overlay -->
   <div id="hud-overlay" class="hud-container hidden">
-    <!-- Top Bar: Scores & Multipliers -->
+    <!-- Top Bar: Scores, Position & Multipliers -->
     <header class="hud-top-bar">
       <div class="hud-card glass-hud">
         <div class="hud-meta">SECTOR // <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
         <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
+      </div>
+
+      <div class="hud-card glass-hud pos-card">
+        <div class="hud-meta">RACE POS // <span id="hud-overtakes" class="hud-seed-tag">0 OVERTAKES</span></div>
+        <div id="hud-position" class="hud-val neon-accent">12th / 12</div>
       </div>
 
       <div class="hud-card glass-hud score-card">
@@ -255,7 +260,7 @@
       <!-- Overdrive / Boost Capacitor & EMP Nova Matrix -->
       <div class="hud-gauge-group glass-hud dual-gauge-group">
         <div class="gauge-header">
-          <span>HYPERDRIVE BOOST [SPACE]</span>
+          <span>NITROUS OVERDRIVE [SPACE]</span>
           <span id="hud-boost-val">100%</span>
         </div>
         <div class="hud-gauge-bar">
@@ -310,18 +315,18 @@
     </div>
   </div>
 
-  <!-- Game Over / Mission Debrief Screen -->
+  <!-- Game Over / Race Debrief Screen -->
   <div id="gameover-screen" class="screen-overlay hidden">
     <div class="glass-card debrief-card">
       <div class="debrief-header">
-        <div class="glitch-title alert">VESSEL DESTROYED</div>
-        <div class="debrief-subtitle">MISSION DEBRIEFING // FLIGHT RECORDER TERMINATED</div>
+        <div class="glitch-title alert">HYPERCAR WRECKED</div>
+        <div class="debrief-subtitle">RACE TELEMETRY // STREET CIRCUIT TERMINATED</div>
       </div>
 
       <div class="rank-display">
-        <span class="rank-label">PILOT RATING</span>
+        <span class="rank-label">DRIVER RATING</span>
         <div id="debrief-rank" class="rank-letter">A+</div>
-        <div id="debrief-new-record" class="new-record-badge hidden">★ NEW PERSONAL RECORD ★</div>
+        <div id="debrief-new-record" class="new-record-badge hidden">★ NEW TRACK RECORD ★</div>
       </div>
 
       <div class="debrief-stats-grid">
@@ -330,19 +335,19 @@
           <span id="debrief-score" class="stat-value neon-accent">0</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">DISTANCE REACHED</span>
+          <span class="stat-name">DISTANCE DRIVEN</span>
           <span id="debrief-distance" class="stat-value">0.00 KM</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">MAX VELOCITY</span>
+          <span class="stat-name">TOP SPEED</span>
           <span id="debrief-topspeed" class="stat-value">0 KM/H</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">ORBS HARVESTED</span>
-          <span id="debrief-orbs" class="stat-value">0</span>
+          <span class="stat-name">CARS OVERTAKEN</span>
+          <span id="debrief-overtakes" class="stat-value neon-accent">0 (12th)</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">DRONES DESTROYED</span>
+          <span class="stat-name">HAZARDS CLEARED</span>
           <span id="debrief-drones" class="stat-value">0</span>
         </div>
         <div class="stat-box">

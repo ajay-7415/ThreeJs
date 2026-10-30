@@ -75,13 +75,13 @@ class CameraSystem {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
-      // Smooth cinematic orbit for the 3D Hangar view
+      // Smooth showroom turntable orbit for the 3D Hypercar Garage view
       this.hangarOrbitAngle += dt * 0.45;
-      const radius = 6.2;
+      const radius = 5.8;
       this.camera.position.x = Math.sin(this.hangarOrbitAngle) * radius;
-      this.camera.position.z = Math.cos(this.hangarOrbitAngle) * radius + 1.5;
-      this.camera.position.y = 2.2 + Math.sin(this.hangarOrbitAngle * 0.8) * 0.4;
-      this.camera.lookAt(0, 0.4, 0);
+      this.camera.position.z = Math.cos(this.hangarOrbitAngle) * radius + 1.2;
+      this.camera.position.y = 1.65 + Math.sin(this.hangarOrbitAngle * 0.8) * 0.25;
+      this.camera.lookAt(0, 0.35, 0);
       return;
     }
 

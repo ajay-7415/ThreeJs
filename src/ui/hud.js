@@ -10,7 +10,7 @@
 
 import { eventBus, Events } from '../core/eventBus.js';
 import { seededRng } from '../core/rng.js';
-import { obstacleManager } from '../entities/obstacles.js';
+import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
 
 class CockpitHUD {
@@ -20,6 +20,8 @@ class CockpitHUD {
     // DOM Elements Cache
     this.elSector = document.getElementById('hud-sector');
     this.elSeed = document.getElementById('hud-seed');
+    this.elPosition = document.getElementById('hud-position');
+    this.elOvertakes = document.getElementById('hud-overtakes');
     this.elScore = document.getElementById('hud-score');
     this.elCombo = document.getElementById('hud-combo');
     this.elComboBar = document.getElementById('hud-combo-bar');
@@ -112,13 +114,13 @@ class CockpitHUD {
         }
         if (this.elMach) {
           if (speedKmh > 350) {
-            this.elMach.textContent = 'HYPERDRIVE MACH 3';
+            this.elMach.textContent = 'NITROUS OVERDRIVE';
             this.elMach.style.color = '#ff007f';
           } else if (speedKmh > 220) {
-            this.elMach.textContent = 'SUPERSONIC MACH 1.8';
+            this.elMach.textContent = 'REDLINE TURBO';
             this.elMach.style.color = '#ff9900';
           } else {
-            this.elMach.textContent = 'SUBSONIC CRUISE';
+            this.elMach.textContent = 'STREET CRUISE';
             this.elMach.style.color = '#00ffff';
           }
         }
@@ -230,6 +232,18 @@ class CockpitHUD {
     // EMP Nova Capacitor Update (§4.3)
     eventBus.on(Events.EMP_UPDATE, (empVal) => {
       this.updateEmp(empVal);
+    });
+
+    // Live Race Position & Overtake Counter Update
+    eventBus.on(Events.RACE_POSITION_UPDATE, (pos, total, overtakes) => {
+      if (this.elPosition) {
+        const suffix = pos === 1 ? 'st' : (pos === 2 ? 'nd' : (pos === 3 ? 'rd' : 'th'));
+        this.elPosition.textContent = `${pos}${suffix} / ${total}`;
+        this.elPosition.style.color = pos === 1 ? '#00ff66' : (pos <= 3 ? '#ff9900' : '#00ffff');
+      }
+      if (this.elOvertakes) {
+        this.elOvertakes.textContent = `${overtakes} OVERTAKES`;
+      }
     });
 
     // Hit Marker Reticle Flash (§3.3)
@@ -354,7 +368,9 @@ class CockpitHUD {
         const relX = obs.x - playerX;
         const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
         const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
-        blip.className = 'radar-blip blip-hazard';
+        blip.className = obs.type === EntityType.RIVAL_CAR
+          ? 'radar-blip blip-rival'
+          : 'radar-blip blip-hazard';
         blip.style.left = `${radarX}%`;
         blip.style.top = `${radarY}%`;
         blip.style.display = 'block';
