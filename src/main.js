@@ -194,6 +194,15 @@ class GameEngine {
       }
     });
 
+    // Player EMP Nova Shockwave Event (§4.3)
+    eventBus.on(Events.PLAYER_EMP, () => {
+      if (gameState.is(GameState.PLAYING)) {
+        if (physicsSystem.detonateEmp()) {
+          proceduralAudio.playEmpBlast();
+        }
+      }
+    });
+
     // Pause Toggle
     eventBus.on('TOGGLE_PAUSE', () => {
       if (gameState.is(GameState.PLAYING)) {
@@ -250,12 +259,14 @@ class GameEngine {
       }
 
       this.lastFrameTime = performance.now();
+      proceduralAudio.setMenuDucking(false);
       proceduralAudio.startMusic();
     });
 
     gameState.on(GameState.PAUSED, () => {
       menuManager.setScreen(GameState.PAUSED);
       cockpitHUD.setVisible(false);
+      proceduralAudio.setMenuDucking(true);
     });
 
     gameState.on(GameState.GAMEOVER, () => {

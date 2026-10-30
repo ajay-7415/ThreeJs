@@ -69,11 +69,16 @@ class ProceduralAudioEngine {
         this.masterGain.gain.setValueAtTime(masterVol * CONFIG.AUDIO.MASTER_GAIN, this.ctx.currentTime);
         this.masterGain.connect(this.compressor);
 
-        // 3. Category Buses
+        // 3. Category Buses + Music Low-Pass Ducking Filter (§5.1)
+        this.musicFilter = this.ctx.createBiquadFilter();
+        this.musicFilter.type = 'lowpass';
+        this.musicFilter.frequency.setValueAtTime(18000, this.ctx.currentTime);
+        this.musicFilter.connect(this.masterGain);
+
         this.musicGain = this.ctx.createGain();
         const musicVol = (saveSystem.getSetting('volMusic') ?? 80) / 100;
         this.musicGain.gain.setValueAtTime(musicVol * CONFIG.AUDIO.MUSIC_GAIN, this.ctx.currentTime);
-        this.musicGain.connect(this.masterGain);
+        this.musicGain.connect(this.musicFilter);
 
         this.sfxGain = this.ctx.createGain();
         const sfxVol = (saveSystem.getSetting('volSfx') ?? 90) / 100;
@@ -159,14 +164,25 @@ class ProceduralAudioEngine {
     eventBus.on(Events.ORB_COLLECTED, () => this.playOrbChime());
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
+    eventBus.on(Events.SHIELD_HIT, () => this.playShieldImpact());
     eventBus.on(Events.PLAYER_DEATH, () => this.playExplosion(true));
     eventBus.on(Events.BOOST_UPDATE, (active) => {
-      if (active) this.playBoostSweep();
+      if (active && !this._wasBoosting) this.playBoostSweep();
+      this._wasBoosting = active;
     });
 
     eventBus.on(Events.VOLUME_CHANGE, () => {
       this.updateVolumes();
     });
+  }
+
+  setMenuDucking(isDucked) {
+    if (!this.ctx || !this.isUnlocked || !this.musicFilter) return;
+    const now = this.ctx.currentTime;
+    this.musicFilter.frequency.setTargetAtTime(isDucked ? 620 : 18000, now, 0.12);
+    if (this.engineGain && isDucked) {
+      this.engineGain.gain.setTargetAtTime(0.001, now, 0.08);
+    }
   }
 
   updateVolumes() {
@@ -349,15 +365,19 @@ class ProceduralAudioEngine {
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
+    // Small pitch & volume randomization to prevent listener fatigue (§5.2)
+    const pitchJitter = 1.0 + (Math.random() - 0.5) * 0.14;
+    const volJitter = 0.32 + Math.random() * 0.06;
+
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+    osc.frequency.setValueAtTime(880 * pitchJitter, now);
+    osc.frequency.exponentialRampToValueAtTime(110 * pitchJitter, now + 0.12);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2500, now);
+    filter.frequency.setValueAtTime(2500 * pitchJitter, now);
     filter.frequency.exponentialRampToValueAtTime(300, now + 0.12);
 
-    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.setValueAtTime(volJitter, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
     osc.connect(filter);
@@ -418,10 +438,11 @@ class ProceduralAudioEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
+    const jitter = 1.0 + (Math.random() - 0.5) * 0.12;
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1400, now);
-    osc.frequency.exponentialRampToValueAtTime(1800, now + 0.08);
+    osc.frequency.setValueAtTime(1400 * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(1850 * jitter, now + 0.08);
 
     gain.gain.setValueAtTime(0.18, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
@@ -431,6 +452,128 @@ class ProceduralAudioEngine {
 
     osc.start(now);
     osc.stop(now + 0.11);
+
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  // FM Shield Impact Ping + Feedback Delay Reverb (§5.2)
+  playShieldImpact() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES - 1) return;
+    this.activeVoiceCount += 2;
+
+    const now = this.ctx.currentTime;
+    const carrier = this.ctx.createOscillator();
+    const modulator = this.ctx.createOscillator();
+    const modGain = this.ctx.createGain();
+    const outGain = this.ctx.createGain();
+    const delay = this.ctx.createDelay(0.25);
+    const feedback = this.ctx.createGain();
+
+    // FM synthesis parameters
+    modulator.type = 'sine';
+    modulator.frequency.setValueAtTime(420, now);
+    modulator.frequency.exponentialRampToValueAtTime(85, now + 0.3);
+
+    modGain.gain.setValueAtTime(650, now);
+    modGain.gain.exponentialRampToValueAtTime(20, now + 0.3);
+
+    carrier.type = 'triangle';
+    carrier.frequency.setValueAtTime(320, now);
+    carrier.frequency.exponentialRampToValueAtTime(110, now + 0.32);
+
+    outGain.gain.setValueAtTime(0.45, now);
+    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+    // Short metallic feedback delay tail
+    delay.delayTime.setValueAtTime(0.065, now);
+    feedback.gain.setValueAtTime(0.32, now);
+
+    modulator.connect(modGain);
+    modGain.connect(carrier.frequency);
+    carrier.connect(outGain);
+    outGain.connect(this.sfxGain);
+
+    outGain.connect(delay);
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(this.sfxGain);
+
+    modulator.start(now);
+    carrier.start(now);
+    modulator.stop(now + 0.44);
+    carrier.stop(now + 0.44);
+
+    carrier.onended = () => {
+      this.activeVoiceCount -= 2;
+      modulator.disconnect();
+      modGain.disconnect();
+      carrier.disconnect();
+      outGain.disconnect();
+      delay.disconnect();
+      feedback.disconnect();
+    };
+  }
+
+  playEmpBlast() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.65);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1800, now);
+    filter.frequency.exponentialRampToValueAtTime(90, now + 0.65);
+    filter.Q.setValueAtTime(3.5, now);
+
+    gain.gain.setValueAtTime(0.65, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.7);
+
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  playUiClick() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1200, now);
+    osc.frequency.exponentialRampToValueAtTime(1900, now + 0.045);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(now);
+    osc.stop(now + 0.055);
 
     osc.onended = () => {
       this.activeVoiceCount--;

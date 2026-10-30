@@ -109,6 +109,8 @@ class PlayerVessel {
     this.maxShield = 100;
     this.shield = 100;
     this.boostEnergy = 100;
+    this.empCharge = 100; // 0-100% EMP Nova Tactical Capacitor (§4.3)
+    this.empWaveTimer = 0;
     this.isBoosting = false;
     this.isBraking = false;
     this.isInvulnerable = false;
@@ -140,6 +142,21 @@ class PlayerVessel {
     const shieldGeo = new THREE.SphereGeometry(2.35, 24, 18);
     this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
     this.meshGroup.add(this.shieldDome);
+
+    // EMP Nova Shockwave Ring (§3.2 & §3.3)
+    const empRingGeo = new THREE.RingGeometry(1.6, 2.5, 36);
+    empRingGeo.rotateX(-Math.PI / 2);
+    this.empRingMat = new THREE.MeshBasicMaterial({
+      color: 0x00ffff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.empRingMesh = new THREE.Mesh(empRingGeo, this.empRingMat);
+    this.empRingMesh.visible = false;
+    this.root.add(this.empRingMesh);
 
     this._buildVessels();
   }
@@ -356,12 +373,16 @@ class PlayerVessel {
     this.prevYaw = 0;
     this.shield = this.maxShield;
     this.boostEnergy = 100;
+    this.empCharge = 100;
+    this.empWaveTimer = 0;
+    if (this.empRingMesh) this.empRingMesh.visible = false;
     this.isBoosting = false;
     this.isBraking = false;
     this.isInvulnerable = false;
     this.invulnerableTimer = 0;
     eventBus.emit(Events.SHIELD_UPDATE, 100);
     eventBus.emit(Events.BOOST_UPDATE, false);
+    eventBus.emit(Events.EMP_UPDATE, 100);
   }
 
   savePrevState() {
@@ -385,6 +406,18 @@ class PlayerVessel {
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * rawDt);
     this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
     this.shieldDome.visible = this.shield > 0;
+
+    // Update Expanding EMP Shockwave Ring Visual
+    if (this.empWaveTimer > 0) {
+      this.empWaveTimer -= rawDt;
+      const progress = 1.0 - Math.max(0, this.empWaveTimer / 0.55);
+      const scale = 1.0 + progress * 28.0;
+      this.empRingMesh.scale.set(scale, scale, 1);
+      this.empRingMat.opacity = (1.0 - progress) * 0.9;
+      if (this.empWaveTimer <= 0) {
+        this.empRingMesh.visible = false;
+      }
+    }
 
     // Subtle engine hover bobbing
     this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
@@ -434,6 +467,12 @@ class PlayerVessel {
       eventBus.emit(Events.BOOST_UPDATE, false);
     }
 
+    // Passive EMP Capacitor trickle charge
+    if (this.empCharge < 100) {
+      this.empCharge = Math.min(100, this.empCharge + dt * 3.0);
+      eventBus.emit(Events.EMP_UPDATE, this.empCharge);
+    }
+
     // 3. Lateral Steering & 3D Rollercoaster Highway Physics (§3.3 & §4.1)
     const trackInfo = trackManager.getTrackTransform(this.position.z);
     this.position.y = trackInfo.y + 0.9;
@@ -478,6 +517,7 @@ class PlayerVessel {
     this.invulnerableTimer = 1.4; // 1.4s grace period
     this.triggerShieldImpact(1.0);
 
+    eventBus.emit(Events.SHIELD_HIT);
     eventBus.emit(Events.SHIELD_UPDATE, (this.shield / this.maxShield) * 100);
     eventBus.emit(Events.SHAKE_CAMERA, 0.75);
 
@@ -495,6 +535,31 @@ class PlayerVessel {
 
   rechargeBoost(amount) {
     this.boostEnergy = Math.min(100, this.boostEnergy + amount);
+  }
+
+  rechargeEmp(amount) {
+    this.empCharge = Math.min(100, this.empCharge + amount);
+    eventBus.emit(Events.EMP_UPDATE, this.empCharge);
+  }
+
+  triggerEmp() {
+    if (this.empCharge < 100) return false;
+    this.empCharge = 0;
+    this.empWaveTimer = 0.55;
+    this.isInvulnerable = true;
+    this.invulnerableTimer = Math.max(this.invulnerableTimer, 1.2);
+    this.triggerShieldImpact(1.0);
+
+    if (this.empRingMesh) {
+      this.empRingMesh.scale.set(1, 1, 1);
+      this.empRingMat.color.copy(this.engineColor);
+      this.empRingMat.opacity = 0.95;
+      this.empRingMesh.visible = true;
+    }
+
+    eventBus.emit(Events.EMP_UPDATE, 0);
+    eventBus.emit(Events.SHAKE_CAMERA, 0.85);
+    return true;
   }
 }
 

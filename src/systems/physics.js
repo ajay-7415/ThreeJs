@@ -28,6 +28,56 @@ class PhysicsSystem {
     this.hitStopTimer = 0;
   }
 
+  detonateEmp() {
+    if (!playerVessel.triggerEmp()) return false;
+
+    const pX = playerVessel.position.x;
+    const pY = playerVessel.position.y;
+    const pZ = playerVessel.position.z;
+    let clearedCount = 0;
+
+    // 1. Vaporize all active obstacles within 95m radius
+    for (let i = 0; i < obstacleManager.obstacles.length; i++) {
+      const obs = obstacleManager.obstacles[i];
+      if (!obs.active) continue;
+      const dz = obs.z - pZ;
+      if (dz <= 10 && dz >= -95) {
+        obs.active = false;
+        obs.mesh.visible = false;
+        particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 25);
+        clearedCount++;
+      }
+    }
+
+    // 2. Vaporize incoming Boss Plasma Bolts & damage Boss generators/core
+    if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
+      for (let i = 0; i < bossManager.bolts.length; i++) {
+        const bolt = bossManager.bolts[i];
+        if (bolt.active) {
+          bolt.active = false;
+          bolt.mesh.visible = false;
+          particleSystem.spawnExplosion(bolt.x, bolt.y, bolt.z, 12);
+          clearedCount++;
+        }
+      }
+      if (bossManager.leftGenHealth > 0) bossManager.takeDamage('left_gen', 3);
+      if (bossManager.rightGenHealth > 0) bossManager.takeDamage('right_gen', 3);
+      if (bossManager.leftGenHealth === 0 && bossManager.rightGenHealth === 0) {
+        bossManager.takeDamage('core', 5);
+      }
+    }
+
+    if (clearedCount > 0) {
+      eventBus.emit(Events.DRONE_DESTROYED, clearedCount * 350);
+    }
+    particleSystem.spawnExplosion(pX, pY, pZ - 12, 60);
+    this.triggerHitStop(0.055);
+    inputSystem.triggerHapticRumble(220, 0.85, 1.0);
+    eventBus.emit(Events.HIT_MARKER);
+    eventBus.emit(Events.FLOATING_TEXT, `EMP NOVA // ${clearedCount} VAPORIZED`, '#00ffff');
+    return true;
+  }
+
   triggerHitStop(durationSeconds = 0.045) {
     this.hitStopTimer = durationSeconds;
     this.timeScale = 0.05; // Drop game physics scale to crawl, not rendering
@@ -128,11 +178,14 @@ class PhysicsSystem {
 
         if (col.type === EntityType.BOOST_PAD) {
           playerVessel.rechargeBoost(50);
+          playerVessel.rechargeEmp(20);
           playerVessel.forwardVelocity = Math.max(playerVessel.forwardVelocity, CONFIG.PHYSICS.BOOST_SPEED * 1.05);
           eventBus.emit(Events.BOOST_UPDATE, true);
           eventBus.emit(Events.SHAKE_CAMERA, 0.45);
+          eventBus.emit(Events.FLOATING_TEXT, 'HYPERBOOST PAD!', '#ff9900');
         } else {
           playerVessel.rechargeBoost(12);
+          playerVessel.rechargeEmp(14);
           eventBus.emit(Events.ORB_COLLECTED);
         }
       }
@@ -160,7 +213,10 @@ class PhysicsSystem {
           obs.mesh.visible = false;
           particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 35);
           this.triggerHitStop(0.04);
+          playerVessel.rechargeEmp(18);
           eventBus.emit(Events.DRONE_DESTROYED, 500);
+          eventBus.emit(Events.HIT_MARKER);
+          eventBus.emit(Events.FLOATING_TEXT, 'KINETIC RAM +500', '#ff007f');
           eventBus.emit(Events.SHAKE_CAMERA, 0.6);
           inputSystem.triggerHapticRumble(150, 0.6, 0.9);
         } else {
@@ -179,6 +235,7 @@ class PhysicsSystem {
       if (!obs.hasGrazed && dist < hitDist + CONFIG.SCORING.GRAZE_DISTANCE) {
         obs.hasGrazed = true;
         playerVessel.rechargeBoost(8);
+        playerVessel.rechargeEmp(22);
         playerVessel.triggerShieldImpact(0.4);
         eventBus.emit(Events.GRAZE_TRIGGER);
         inputSystem.triggerHapticRumble(60, 0.3, 0.2);
@@ -209,7 +266,9 @@ class PhysicsSystem {
             b.active = false;
             b.mesh.visible = false;
             bossManager.takeDamage(col.part, 1);
+            playerVessel.rechargeEmp(6);
             this.triggerHitStop(0.025);
+            eventBus.emit(Events.HIT_MARKER);
             hitBoss = true;
             break;
           }
@@ -235,13 +294,16 @@ class PhysicsSystem {
           b.active = false;
           b.mesh.visible = false;
           obs.health--;
+          eventBus.emit(Events.HIT_MARKER);
 
           if (obs.health <= 0) {
             obs.active = false;
             obs.mesh.visible = false;
             particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
             this.triggerHitStop(0.035);
+            playerVessel.rechargeEmp(16);
             eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
+            eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
           } else {
             particleSystem.spawnExplosion(b.x, b.y, b.z, 8);
           }
