@@ -96,10 +96,16 @@ class PlayerVessel {
 
     // Physics & Simulation State
     this.position = new THREE.Vector3(0, 0.9, 0);
+    this.prevPosition = new THREE.Vector3(0, 0.9, 0);
+    this.renderPosition = new THREE.Vector3(0, 0.9, 0);
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
+    this.prevRoll = 0;
     this.pitch = 0;
+    this.prevPitch = 0;
+    this.yaw = 0;
+    this.prevYaw = 0;
     this.maxShield = 100;
     this.shield = 100;
     this.boostEnergy = 100;
@@ -334,6 +340,8 @@ class PlayerVessel {
   reset() {
     this.applyUpgrades();
     this.position.set(0, 0.9, 0);
+    this.prevPosition.copy(this.position);
+    this.renderPosition.copy(this.position);
     this.root.position.copy(this.position);
     this.root.visible = true;
     this.meshGroup.position.set(0, 0, 0);
@@ -341,7 +349,11 @@ class PlayerVessel {
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.roll = 0;
+    this.prevRoll = 0;
     this.pitch = 0;
+    this.prevPitch = 0;
+    this.yaw = 0;
+    this.prevYaw = 0;
     this.shield = this.maxShield;
     this.boostEnergy = 100;
     this.isBoosting = false;
@@ -352,9 +364,38 @@ class PlayerVessel {
     eventBus.emit(Events.BOOST_UPDATE, false);
   }
 
+  savePrevState() {
+    this.prevPosition.copy(this.position);
+    this.prevRoll = this.roll;
+    this.prevPitch = this.pitch;
+    this.prevYaw = this.yaw;
+  }
+
+  interpolate(alpha, rawDt) {
+    // Blend previous fixed step state -> current fixed step state (§4.1 & §12)
+    this.renderPosition.lerpVectors(this.prevPosition, this.position, alpha);
+    this.root.position.copy(this.renderPosition);
+
+    this.meshGroup.rotation.z = this.prevRoll + (this.roll - this.prevRoll) * alpha;
+    this.meshGroup.rotation.x = this.prevPitch + (this.pitch - this.prevPitch) * alpha;
+    this.meshGroup.rotation.y = this.prevYaw + (this.yaw - this.prevYaw) * alpha;
+
+    // Update Hexagonal Shield Shader Uniforms (§3.2)
+    this.shieldMat.uniforms.uTime.value += rawDt;
+    this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * rawDt);
+    this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
+    this.shieldDome.visible = this.shield > 0;
+
+    // Subtle engine hover bobbing
+    this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
+  }
+
   updateHangar(dt) {
     this.meshGroup.position.y = Math.sin(performance.now() * 0.003) * 0.08;
     this.meshGroup.rotation.y = Math.sin(performance.now() * 0.001) * 0.05;
+    this.shieldMat.uniforms.uTime.value += dt;
+    this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);
+    this.shieldMat.uniforms.uShieldIntegrity.value = 1.0;
   }
 
   update(dt, inputSteer, inputBoost, inputBrake) {
@@ -416,21 +457,7 @@ class PlayerVessel {
 
     const targetPitch = (this.isBoosting ? 0.08 : (this.isBraking ? -0.06 : 0)) + trackInfo.pitch;
     this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-8 * dt));
-
-    // Update Transform without allocation
-    this.root.position.copy(this.position);
-    this.meshGroup.rotation.z = this.roll;
-    this.meshGroup.rotation.x = this.pitch;
-    this.meshGroup.rotation.y = trackInfo.yaw;
-
-    // Update Hexagonal Shield Shader Uniforms (§3.2)
-    this.shieldMat.uniforms.uTime.value += dt;
-    this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);
-    this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
-    this.shieldDome.visible = this.shield > 0;
-
-    // Subtle engine hover bobbing
-    this.meshGroup.position.y = Math.sin(performance.now() * 0.005) * 0.06;
+    this.yaw = trackInfo.yaw;
   }
 
   triggerShieldImpact(intensity = 1.0) {

@@ -54,6 +54,8 @@ class PhysicsSystem {
     const MAX_STEPS = CONFIG.PHYSICS.MAX_SUB_STEPS;
 
     while (this.accumulator >= STEP && steps++ < MAX_STEPS) {
+      playerVessel.savePrevState();
+      obstacleManager.savePrevState();
       this._fixedUpdate(STEP, inputActions, difficultyFactor);
       this.accumulator -= STEP;
     }
@@ -63,8 +65,11 @@ class PhysicsSystem {
       this.accumulator = 0;
     }
 
-    // Alpha for render interpolation
-    return this.accumulator / STEP;
+    // Render Interpolation between previous and current fixed physics states (§4.1 & §12)
+    const alpha = this.accumulator / STEP;
+    playerVessel.interpolate(alpha, clampedDt);
+    obstacleManager.interpolate(alpha);
+    return alpha;
   }
 
   _fixedUpdate(dt, inputActions, difficulty) {
@@ -185,14 +190,15 @@ class PhysicsSystem {
       const b = obstacleManager.playerLasers[i];
       if (!b.active) continue;
 
-      // 1. Hit-Test vs Boss Colliders (§4.2)
+      // 1. Swept Hit-Test vs Boss Colliders (§4.2 Continuous Projectile Test)
       if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
         const bossColliders = bossManager.getColliders();
         let hitBoss = false;
 
         for (let k = 0; k < bossColliders.length; k++) {
           const col = bossColliders[k];
-          const bdz = Math.abs(col.z - b.z);
+          const closestZ = Math.max(b.z, Math.min(col.z, b.prevZ));
+          const bdz = Math.abs(col.z - closestZ);
           if (bdz > 6) continue;
 
           const bdx = col.x - b.x;
@@ -212,12 +218,13 @@ class PhysicsSystem {
         if (hitBoss) continue;
       }
 
-      // 2. Hit-Test vs Standard Obstacles
+      // 2. Swept Hit-Test vs Standard Obstacles (§4.2 Continuous Projectile Test)
       for (let j = 0; j < obstacleManager.obstacles.length; j++) {
         const obs = obstacleManager.obstacles[j];
         if (!obs.active) continue;
 
-        const dz = Math.abs(obs.z - b.z);
+        const closestZ = Math.max(b.z, Math.min(obs.z, b.prevZ));
+        const dz = Math.abs(obs.z - closestZ);
         if (dz > 5) continue;
 
         const dx = obs.x - b.x;

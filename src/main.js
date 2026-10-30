@@ -13,6 +13,7 @@ import { CONFIG } from './config/constants.js';
 import { gameState, GameState } from './core/state.js';
 import { eventBus, Events } from './core/eventBus.js';
 import { saveSystem } from './core/save.js';
+import { seededRng } from './core/rng.js';
 import { renderEngine } from './graphics/renderer.js';
 import { postProcessing } from './graphics/postprocessing.js';
 import { cameraSystem } from './graphics/camera.js';
@@ -245,6 +246,7 @@ class GameEngine {
       inputSystem.reset();
 
       if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
+        seededRng.initRunSeed(payload?.seed || null);
         playerVessel.reset();
         obstacleManager.reset();
         bossManager.reset();
@@ -332,25 +334,25 @@ class GameEngine {
       progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
 
       // Track Streaming Ahead of Player
-      trackManager.update(playerVessel.position.z, rawDt);
+      trackManager.update(playerVessel.renderPosition.z, rawDt);
 
       // Mega Cyber Dreadnought Boss Update (§4.3)
-      bossManager.update(rawDt, playerVessel.position.x, playerVessel.position.y, playerVessel.position.z);
+      bossManager.update(rawDt, playerVessel.renderPosition.x, playerVessel.renderPosition.y, playerVessel.renderPosition.z);
 
       // Particle Systems (Thrusters & Warp Lines)
       particleSystem.emitThruster(
-        playerVessel.position.x,
-        playerVessel.position.y,
-        playerVessel.position.z,
+        playerVessel.renderPosition.x,
+        playerVessel.renderPosition.y,
+        playerVessel.renderPosition.z,
         playerVessel.engineColor,
         playerVessel.isBoosting
       );
-      particleSystem.update(rawDt, playerVessel.position.z, playerVessel.isBoosting);
+      particleSystem.update(rawDt, playerVessel.renderPosition.z, playerVessel.isBoosting);
 
       // Chase Camera Update with frame-rate-independent damping
       cameraSystem.update(
         rawDt,
-        playerVessel.position,
+        playerVessel.renderPosition,
         playerVessel.lateralVelocity,
         playerVessel.isBoosting,
         playerVessel.isBraking
@@ -368,7 +370,7 @@ class GameEngine {
 
       // Cockpit HUD Updates
       cockpitHUD.updateBoost(playerVessel.boostEnergy);
-      cockpitHUD.updateRadar(playerVessel.position.x, playerVessel.position.z);
+      cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 
     } else if (gameState.is(GameState.MENU)) {
       postProcessing.setWarpEffects(0, 0);
