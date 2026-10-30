@@ -20,20 +20,22 @@
 * **Neon Engine Customizer**: Instant live-switch neon engine matrix with custom hex palettes (**Cyan Neon, Magenta Pulse, Solar Amber, Quantum Emerald, Void Violet**).
 * **3D Hangar Orbit**: Fully interactive 3D hangar bay with smooth camera orbital damping and live ship specification bars.
 
-### 🛠️ 2. Tech Lab Upgrade Shop & Economy
-* **Credits Economy**: Persistent credit currency earned from flight velocity, orb harvesting, drone destruction, and sector boss takedowns.
+### 🛠️ 2. Tech Lab Upgrade Shop, Pilot Medals & Economy
+* **Credits Economy**: Persistent credit currency earned from flight velocity, orb harvesting, drone destruction, achievement medals, and sector boss takedowns.
 * **4 Modular Upgrade Trees**:
   1. **Plasma Cannons (Lvl 1–3)**: Upgrades from Single Bolt ➔ Twin Heavy Blasters ➔ Triple Pulse Spread.
   2. **Shield Overcharge (Lvl 1–3)**: Expands vessel shield capacity from 100 GW ➔ 125 GW ➔ 150 GW.
   3. **Quantum Magnet (Lvl 1–3)**: Emits a magnetic tractor beam that pulls nearby energy orbs directly into your flight path.
   4. **Overdrive Cooler (Lvl 1–3)**: Optimizes boost capacitor efficiency (-25% drain, +40% passive recharge speed).
-* **Interactive UI**: Glassmorphic modal with pip level indicators, dynamic credit validation, and real-time ship stat sync.
+* **Pilot Medals & Achievements**: 6 persistent milestones (*Hyperdrive Initiate, Near-Miss Ace, Drone Hunter, Combo Master, Dreadnought Slayer, Overdrive Legend*) with real-time HUD unlock toasts and credit bounties.
+* **EMP Nova Shockwave (`[E]` / Right-Click)**: Charges through near-miss grazes, orb pickups, and drone kills; unleashes an expanding 3D electromagnetic torus shockwave that vaporizes nearby hazards, magnetizes all collectibles in range, and deals heavy EMP damage to the Dreadnought.
 
-### 🎢 3. Dynamic 3D Rollercoaster Highway
+### 🎢 3. Dynamic 3D Rollercoaster Highway & Instanced Skyline
 * **Procedural Curvature & Elevation**: Eliminates flat, static runways. The track dynamically calculates 3D horizontal sways (`curveX`), rolling elevation hills (`elevY`), tangent pitch, yaw, and banking angles (`roll`).
-* **Physics & Entity Synchronization**: Player vessel, skyscrapers, obstacles, collectibles, and laser barriers follow the 3D track contours in real time.
-* **Lookahead Camera**: Smooth chase camera tracking with frame-rate independent exponential damping (`1 - Math.exp(-lambda * dt)`).
-* **4 Evolving Biome Sectors**:
+* **Single-Draw Instanced Skyline (`THREE.InstancedMesh`)**: All 36 procedural neon skyscrapers are batched into a single `InstancedMesh` draw call with dynamic bounding sphere updates (`computeBoundingSphere()`).
+* **PMREM Metallic Reflections & Synthwave Horizon Sun**: Procedural `PMREMGenerator` + `RoomEnvironment` PBR reflections on hero ship metals, custom GLSL scanline retro sun backdrop (`SynthSunShader`), and procedural neon lane-chevron road texture.
+* **Deterministic Seeded RNG (`Mulberry32`)**: Every run generates or accepts a custom replay seed (`SEED: CYB-XXXX`) with guaranteed-solvable multi-phase hazard patterns and scheduled breather windows.
+* **4 Evolving Biome Sectors** (with smooth 2.5s fog/sky/palette interpolation):
   * **Sector 01**: Neo-Tokyo Twilight (Cyan & deep blue neon)
   * **Sector 02**: Crimson Forge (Volcanic amber & blazing red)
   * **Sector 03**: Quantum Matrix (Emerald green & matrix digital haze)
@@ -75,14 +77,15 @@
 
 ---
 
-## 🕹️ Controls Guide
+## 🕹️ Controls Guide (Fully Remappable in Settings)
 
 | Action | Keyboard | Mouse | Gamepad | Mobile Touch |
 | :--- | :--- | :--- | :--- | :--- |
 | **Steer Left / Right** | `A` / `D` or `←` / `→` | Cursor Movement | Left Stick / D-Pad | `◄` / `►` Touch Zones |
-| **Hyperdrive Boost** | `Spacebar` | — | `A` Button / Right Trigger | `BOOST` Button |
+| **Hyperdrive Boost** | `Spacebar` / `W` | — | `A` Button / Right Trigger | `BOOST` Button |
 | **Air Brakes / Drift**| `Shift` or `S` / `↓` | — | Left Trigger / `B` Button | — |
 | **Fire Plasma Cannons**| `F` | Left Mouse Button | Right Bumper / `X` Button | `FIRE` Button |
+| **EMP Nova Shockwave**| `E` | Right Mouse Button | Left Bumper / `Y` Button | `EMP` Button |
 | **Pause Simulation** | `Esc` or `P` | Pause Button | `Start` / Menu Button | HUD Pause Icon |
 
 ---
@@ -160,7 +163,8 @@ cyberdrive-2099/
     │   └── constants.js        # Central tunable game configuration & budgets
     ├── core/
     │   ├── eventBus.js         # Allocation-free event dispatch bus
-    │   ├── save.js             # Versioned localStorage save & credit economy
+    │   ├── rng.js              # Mulberry32 deterministic seeded PRNG for pattern replay
+    │   ├── save.js             # Versioned localStorage save, achievements & credit economy
     │   └── state.js            # Finite Game State Machine (Boot/Menu/Play/Pause/Over)
     ├── graphics/
     │   ├── renderer.js         # WebGL2 renderer setup & DPR clamping
