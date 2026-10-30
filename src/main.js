@@ -41,8 +41,10 @@ class GameEngine {
     this.frameTimeEma = 16.6;
     this.overBudgetTimer = 0;
     this.underBudgetTimer = 0;
-    this.currentTierIndex = 2; // 0: low, 1: med, 2: high, 3: ultra
     this.tiers = ['low', 'med', 'high', 'ultra'];
+    const savedTier = saveSystem.getSetting('qualityTier') || 'high';
+    this.maxTierIndex = Math.max(0, this.tiers.indexOf(savedTier));
+    this.currentTierIndex = this.maxTierIndex;
 
     // Dev Stats Overlay Elements (§9)
     this.statFps = document.getElementById('stat-fps');
@@ -89,6 +91,7 @@ class GameEngine {
 
       // 4. Bind State Transitions & Events
       this._bindEvents();
+      this._applyQualityTier(this.tiers[this.currentTierIndex]);
 
       // 5. Start Master Animation Loop Immediately
       this.lastFrameTime = performance.now();
@@ -205,9 +208,22 @@ class GameEngine {
       }
     });
 
-    // Quality Preset Changes
+    // Quality Preset Changes (§1.4 Manual Toggle Sets Ceiling)
     eventBus.on(Events.QUALITY_CHANGE, (tier) => {
+      const idx = this.tiers.indexOf(tier);
+      if (idx !== -1) {
+        this.maxTierIndex = idx;
+        this.currentTierIndex = idx;
+      }
       this._applyQualityTier(tier);
+    });
+
+    eventBus.on('TOGGLE_BLOOM', (enabled) => {
+      postProcessing.setBloomEnabled(enabled && this.tiers[this.currentTierIndex] !== 'low');
+    });
+
+    eventBus.on('TOGGLE_PARTICLES', (enabled) => {
+      particleSystem.setQuality(enabled ? (this.currentTierIndex === 0 ? 0.3 : (this.currentTierIndex === 1 ? 0.65 : 1.0)) : 0);
     });
 
     // State Transitions
@@ -275,7 +291,7 @@ class GameEngine {
           renderEngine.width,
           renderEngine.height
         );
-        this._applyQualityTier(saveSystem.data.quality);
+        this._applyQualityTier(saveSystem.getSetting('qualityTier') || 'high');
       } catch (err) {
         console.error('[GameEngine] Error re-initializing post-processing:', err);
       }
@@ -386,10 +402,10 @@ class GameEngine {
         console.info(`[AdaptiveQuality] Auto-downgraded to tier: ${this.tiers[this.currentTierIndex]}`);
       }
     } else if (this.frameTimeEma < 14.0) {
-      // Sustained headroom (> 5 continuous seconds): Step Up with hysteresis
+      // Sustained headroom (> 5 continuous seconds): Step Up with hysteresis (capped at user ceiling §1.4)
       this.underBudgetTimer += rawDt;
       this.overBudgetTimer = 0;
-      if (this.underBudgetTimer > 5.0 && this.currentTierIndex < this.tiers.length - 1) {
+      if (this.underBudgetTimer > 5.0 && this.currentTierIndex < this.maxTierIndex) {
         this.currentTierIndex++;
         this._applyQualityTier(this.tiers[this.currentTierIndex]);
         this.underBudgetTimer = 0;
@@ -402,26 +418,29 @@ class GameEngine {
   }
 
   _applyQualityTier(tier) {
+    const bloomPref = saveSystem.getSetting('bloomEnabled') !== false;
+    const particlesPref = saveSystem.getSetting('particlesEnabled') !== false;
+
     if (tier === 'low') {
       renderEngine.setDPR(1.0);
       postProcessing.setBloomEnabled(false);
-      particleSystem.setQuality(0.3);
+      particleSystem.setQuality(particlesPref ? 0.3 : 0);
     } else if (tier === 'med') {
       renderEngine.setDPR(1.25);
-      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomEnabled(bloomPref);
       postProcessing.setBloomScale(0.5); // Half resolution bloom (§1.4)
-      particleSystem.setQuality(0.65);
+      particleSystem.setQuality(particlesPref ? 0.65 : 0);
     } else if (tier === 'high') {
       renderEngine.setDPR(Math.min(window.devicePixelRatio, 1.75));
-      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomEnabled(bloomPref);
       postProcessing.setBloomScale(0.75);
-      particleSystem.setQuality(1.0);
+      particleSystem.setQuality(particlesPref ? 1.0 : 0);
     } else {
       // Ultra
       renderEngine.setDPR(Math.min(window.devicePixelRatio, 2.0));
-      postProcessing.setBloomEnabled(true);
+      postProcessing.setBloomEnabled(bloomPref);
       postProcessing.setBloomScale(1.0);
-      particleSystem.setQuality(1.0);
+      particleSystem.setQuality(particlesPref ? 1.0 : 0);
     }
 
     if (this.statTier) this.statTier.textContent = tier.toUpperCase();

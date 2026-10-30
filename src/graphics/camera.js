@@ -18,6 +18,8 @@ import { trackManager } from '../entities/track.js';
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
+const _playerTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+const _aheadTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
 
 class CameraSystem {
   constructor() {
@@ -82,7 +84,7 @@ class CameraSystem {
 
     // 1. Calculate Target Chase Position
     _vTargetPos.copy(playerPosition);
-    const trackInfo = trackManager.getTrackTransform(playerPosition.z);
+    const trackInfo = trackManager.getTrackTransform(playerPosition.z, _playerTrackTransform);
 
     _vDesiredCamPos.set(
       _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
@@ -106,7 +108,7 @@ class CameraSystem {
     this.camera.updateProjectionMatrix();
 
     // 4. Look-Ahead Point following 3D track curve ahead
-    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + CONFIG.CAMERA.LOOK_AHEAD_Z);
+    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + CONFIG.CAMERA.LOOK_AHEAD_Z, _aheadTrackTransform);
     _vLookAt.set(
       aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
       aheadTrackInfo.y + 0.8,

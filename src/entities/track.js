@@ -10,6 +10,16 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 
+// Pre-allocated module scratch objects (§1.2 Zero Hot-Path Allocation)
+const _defaultTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+const _segTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+const _colorTargetLine = new THREE.Color();
+const _colorTargetFog = new THREE.Color();
+const _colorTargetSky = new THREE.Color();
+const _colorTargetAmbient = new THREE.Color();
+const _colorTargetSun = new THREE.Color();
+const _colorTargetHazard = new THREE.Color();
+
 class TrackManager {
   constructor() {
     this.root = new THREE.Group();
@@ -24,6 +34,12 @@ class TrackManager {
     this.currentSectorIndex = 0;
     this.targetPalette = CONFIG.PROGRESSION.SECTOR_PALETTES[0];
     this.currentPalette = { ...this.targetPalette };
+    _colorTargetLine.setHex(this.targetPalette.trackLine);
+    _colorTargetFog.setHex(this.targetPalette.fog);
+    _colorTargetSky.setHex(this.targetPalette.skyTop);
+    _colorTargetAmbient.setHex(this.targetPalette.ambient);
+    _colorTargetSun.setHex(this.targetPalette.sun);
+    _colorTargetHazard.setHex(this.targetPalette.hazard);
 
     // Shared Materials
     this.roadMaterial = null;
@@ -38,9 +54,14 @@ class TrackManager {
     this._buildStarfield();
   }
 
-  getTrackTransform(z) {
+  getTrackTransform(z, out = _defaultTrackTransform) {
     if (z > -60) {
-      return { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+      out.x = 0;
+      out.y = 0;
+      out.pitch = 0;
+      out.yaw = 0;
+      out.roll = 0;
+      return out;
     }
     const blend = Math.min(1.0, (-60 - z) / 80);
     const curveX = Math.sin(z * 0.005) * 15.0 * blend;
@@ -59,11 +80,16 @@ class TrackManager {
     const pitch = -Math.atan2(dY, deltaZ);
     const roll = -yaw * 0.65;
 
-    return { x: curveX, y: elevY, pitch, yaw, roll };
+    out.x = curveX;
+    out.y = elevY;
+    out.pitch = pitch;
+    out.yaw = yaw;
+    out.roll = roll;
+    return out;
   }
 
   _applySegmentTransform(segment, z) {
-    const t = this.getTrackTransform(z);
+    const t = this.getTrackTransform(z, _segTrackTransform);
     segment.position.set(t.x, t.y, z);
     segment.rotation.set(t.pitch, t.yaw, t.roll);
   }
@@ -212,6 +238,12 @@ class TrackManager {
     if (sectorIndex >= 0 && sectorIndex < CONFIG.PROGRESSION.SECTOR_PALETTES.length) {
       this.currentSectorIndex = sectorIndex;
       this.targetPalette = CONFIG.PROGRESSION.SECTOR_PALETTES[sectorIndex];
+      _colorTargetLine.setHex(this.targetPalette.trackLine);
+      _colorTargetFog.setHex(this.targetPalette.fog);
+      _colorTargetSky.setHex(this.targetPalette.skyTop);
+      _colorTargetAmbient.setHex(this.targetPalette.ambient);
+      _colorTargetSun.setHex(this.targetPalette.sun);
+      _colorTargetHazard.setHex(this.targetPalette.hazard);
     }
   }
 
@@ -240,7 +272,7 @@ class TrackManager {
           if (this.skyscrapers[j].mesh.position.z < minZ) minZ = this.skyscrapers[j].mesh.position.z;
         }
         const newZ = minZ - (25 + Math.random() * 20);
-        const t = this.getTrackTransform(newZ);
+        const t = this.getTrackTransform(newZ, _segTrackTransform);
         b.mesh.position.set(t.x + b.side * b.dist, t.y + b.height / 2 - 10, newZ);
       }
     }
@@ -250,10 +282,14 @@ class TrackManager {
       this.starfield.position.z = playerZ * 0.85;
     }
 
-    // 4. Smooth Biome Palette Transition (§3.1)
+    // 4. Smooth Biome Palette Transition (§3.1) - Zero Allocation
+    const lerpFactor = 1 - Math.exp(-1.5 * dt);
     if (this.railMaterial) {
-      this.railMaterial.color.lerp(new THREE.Color(this.targetPalette.trackLine), dt * 1.5);
-      this.archMaterial.color.lerp(new THREE.Color(this.targetPalette.trackLine), dt * 1.5);
+      this.railMaterial.color.lerp(_colorTargetLine, lerpFactor);
+      this.archMaterial.color.lerp(_colorTargetLine, lerpFactor);
+    }
+    if (this.windowMaterial) {
+      this.windowMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
     }
   }
 }

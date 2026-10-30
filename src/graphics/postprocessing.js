@@ -14,6 +14,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
+const _vSize = new THREE.Vector2();
+
 // Custom GLSL Mach Distortion & Chromatic Aberration Shader (§3.1 & §3.3)
 export const CyberWarpShader = {
   uniforms: {
@@ -121,9 +123,8 @@ class PostProcessingEngine {
   setBloomScale(scale) {
     this.bloomResolutionScale = Math.max(0.25, Math.min(scale, 1.0));
     if (this.composer && this.bloomPass) {
-      const size = new THREE.Vector2();
-      this.composer.renderer.getSize(size);
-      this.setSize(size.x, size.y);
+      this.composer.renderer.getSize(_vSize);
+      this.setSize(_vSize.x, _vSize.y);
     }
   }
 

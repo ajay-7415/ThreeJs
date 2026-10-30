@@ -72,6 +72,12 @@ class BossManager {
     this.bolts = [];
     this.MAX_BOLTS = 16;
 
+    // Pre-allocated Collider Descriptors (§1.2 Zero Hot-Path Allocation)
+    this._colliderLeft = { part: 'left_gen', x: 0, y: 0, z: 0, radius: 3.2 };
+    this._colliderRight = { part: 'right_gen', x: 0, y: 0, z: 0, radius: 3.2 };
+    this._colliderCore = { part: 'core', x: 0, y: 0, z: 0, radius: 3.2 };
+    this._activeColliders = [];
+
     this._buildProceduralModel();
     this._allocateProjectiles();
   }
@@ -273,6 +279,9 @@ class BossManager {
     this.leftShieldSphere.visible = true;
     this.rightShieldSphere.visible = true;
     this.coreBarrierMesh.visible = true;
+    if (this.leftGenCrystal) this.leftGenCrystal.material = this.glowCyanMat;
+    if (this.rightGenCrystal) this.rightGenCrystal.material = this.glowCyanMat;
+    if (this.coreMesh) this.coreMesh.material.color.setHex(0xff0055);
 
     this.attackTimer = 2.0;
     this.chargeTimer = 0;
@@ -579,42 +588,34 @@ class BossManager {
     }
   }
 
-  // Get World Collision Spheres for Projectile Hit-Testing (§4.2)
+  // Get World Collision Spheres for Projectile Hit-Testing (§1.2 & §4.2 Zero Allocation)
   getColliders() {
-    if (this.state === BossState.INACTIVE || this.state === BossState.DYING) return [];
-
-    const colliders = [];
+    this._activeColliders.length = 0;
+    if (this.state === BossState.INACTIVE || this.state === BossState.DYING) {
+      return this._activeColliders;
+    }
 
     if (this.leftGenHealth > 0) {
-      colliders.push({
-        part: 'left_gen',
-        x: this.position.x - 10.5,
-        y: this.position.y + 1.4,
-        z: this.position.z + 1,
-        radius: 3.2
-      });
+      this._colliderLeft.x = this.position.x - 10.5;
+      this._colliderLeft.y = this.position.y + 1.4;
+      this._colliderLeft.z = this.position.z + 1;
+      this._activeColliders.push(this._colliderLeft);
     }
 
     if (this.rightGenHealth > 0) {
-      colliders.push({
-        part: 'right_gen',
-        x: this.position.x + 10.5,
-        y: this.position.y + 1.4,
-        z: this.position.z + 1,
-        radius: 3.2
-      });
+      this._colliderRight.x = this.position.x + 10.5;
+      this._colliderRight.y = this.position.y + 1.4;
+      this._colliderRight.z = this.position.z + 1;
+      this._activeColliders.push(this._colliderRight);
     }
 
     // Core Collider (Always checkable: shield absorbs if gens alive)
-    colliders.push({
-      part: 'core',
-      x: this.position.x,
-      y: this.position.y + 1.5,
-      z: this.position.z + 3.5,
-      radius: 3.2
-    });
+    this._colliderCore.x = this.position.x;
+    this._colliderCore.y = this.position.y + 1.5;
+    this._colliderCore.z = this.position.z + 3.5;
+    this._activeColliders.push(this._colliderCore);
 
-    return colliders;
+    return this._activeColliders;
   }
 }
 
