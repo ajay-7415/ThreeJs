@@ -10,7 +10,7 @@
 
 import { eventBus, Events } from '../core/eventBus.js';
 import { seededRng } from '../core/rng.js';
-import { obstacleManager, ObstacleTypes } from '../entities/obstacles.js';
+import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
 
 class CockpitHUD {
@@ -354,11 +354,24 @@ class CockpitHUD {
         const relX = obs.x - playerX;
         const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
         const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
-        if (obs.type === ObstacleTypes.ORB || obs.type === ObstacleTypes.BOOST_PAD) {
-          blip.className = 'radar-blip blip-orb';
-        } else {
-          blip.className = 'radar-blip blip-hazard';
-        }
+        blip.className = 'radar-blip blip-hazard';
+        blip.style.left = `${radarX}%`;
+        blip.style.top = `${radarY}%`;
+        blip.style.display = 'block';
+      }
+    }
+
+    for (let i = 0; i < obstacleManager.collectibles.length; i++) {
+      const col = obstacleManager.collectibles[i];
+      if (!col.active) continue;
+
+      const dz = col.z - playerZ;
+      if (dz < 0 && dz > -scanRange && blipIdx < this.blipPool.length) {
+        const blip = this.blipPool[blipIdx++];
+        const relX = col.x - playerX;
+        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
+        const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
+        blip.className = 'radar-blip blip-orb';
         blip.style.left = `${radarX}%`;
         blip.style.top = `${radarY}%`;
         blip.style.display = 'block';
