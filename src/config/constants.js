@@ -180,5 +180,51 @@ export const CONFIG = {
       maxLevel: 3,
       costs: [0, 450, 950],
     }
-  }
+  },
+
+  // Pilot Achievements & Bounties (§6)
+  ACHIEVEMENTS: [
+    {
+      id: 'first_blood',
+      title: 'DRONE HUNTER',
+      desc: 'Destroy 10 rogue cyber drones in a single flight',
+      icon: '🎯',
+      reward: 200
+    },
+    {
+      id: 'graze_master',
+      title: 'PHANTOM GRAZER',
+      desc: 'Execute 8 near-miss grazes in a single flight',
+      icon: '⚡',
+      reward: 250
+    },
+    {
+      id: 'combo_king',
+      title: 'MAX OVERCHAIN',
+      desc: 'Reach the maximum x10.0 Chain Multiplier',
+      icon: '🔥',
+      reward: 300
+    },
+    {
+      id: 'mach_demon',
+      title: 'HYPERVELOCITY',
+      desc: 'Break 380 KM/H in Mach 3 Overdrive',
+      icon: '🚀',
+      reward: 250
+    },
+    {
+      id: 'boss_slayer',
+      title: 'DREADNOUGHT SLAYER',
+      desc: 'Annihilate the Omega-7 Cyber Dreadnought',
+      icon: '👾',
+      reward: 500
+    },
+    {
+      id: 'sector_veteran',
+      title: 'DEEP MATRIX ODYSSEY',
+      desc: 'Survive into Sector 03 (Quantum Matrix) or beyond',
+      icon: '🌌',
+      reward: 400
+    }
+  ]
 };

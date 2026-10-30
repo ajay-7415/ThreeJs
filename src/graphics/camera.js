@@ -41,9 +41,11 @@ class CameraSystem {
     this.camera.position.set(0, 4, 10);
     this.camera.lookAt(0, 0, -10);
 
-    // Load initial accessibility settings
+    // Load initial accessibility settings (§8)
     this.shakeIntensitySetting = (saveSystem.getSetting('shakeIntensity') ?? 80) / 100;
-    this.reducedMotion = !!saveSystem.getSetting('reducedMotion');
+    this.baseFov = Number(saveSystem.getSetting('baseFov') || CONFIG.CAMERA.BASE_FOV);
+    const osReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reducedMotion = !!(saveSystem.getSetting('reducedMotion') ?? osReducedMotion);
 
     // Subscribe to shake triggers (§3.3)
     eventBus.on(Events.SHAKE_CAMERA, (amount = 0.5) => {
@@ -52,6 +54,7 @@ class CameraSystem {
 
     eventBus.on('SETTINGS_CHANGED', () => {
       this.shakeIntensitySetting = (saveSystem.getSetting('shakeIntensity') ?? 80) / 100;
+      this.baseFov = Number(saveSystem.getSetting('baseFov') || CONFIG.CAMERA.BASE_FOV);
       this.reducedMotion = !!saveSystem.getSetting('reducedMotion');
     });
   }
@@ -96,14 +99,15 @@ class CameraSystem {
     const factor = 1 - Math.exp(-CONFIG.CAMERA.DAMPING_LAMBDA * dt);
     this.camera.position.lerp(_vDesiredCamPos, factor);
 
-    // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3)
-    let targetFov = CONFIG.CAMERA.BASE_FOV;
+    // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8 FOV Slider)
+    const baseFov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
+    let targetFov = baseFov;
     if (isBoosting) {
-      targetFov = CONFIG.CAMERA.MAX_BOOST_FOV;
+      targetFov = baseFov + 18;
     } else if (isBraking) {
-      targetFov = CONFIG.CAMERA.BASE_FOV - 4;
+      targetFov = baseFov - 4;
     }
-    if (this.reducedMotion) targetFov = CONFIG.CAMERA.BASE_FOV;
+    if (this.reducedMotion) targetFov = baseFov;
     this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-8.0 * dt));
     this.camera.updateProjectionMatrix();
 

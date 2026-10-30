@@ -11,8 +11,10 @@ import { CONFIG } from '../config/constants.js';
 import { gameState, GameState } from '../core/state.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
+import { seededRng } from '../core/rng.js';
 import { playerVessel } from '../entities/player.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
+import { inputSystem } from '../systems/input.js';
 
 class MenuManager {
   constructor() {
@@ -23,8 +25,11 @@ class MenuManager {
     this.settingsModal = document.getElementById('settings-modal');
     this.howtoplayModal = document.getElementById('howtoplay-modal');
     this.techlabModal = document.getElementById('techlab-modal');
+    this.achievementsModal = document.getElementById('achievements-modal');
+    this.achievementsGrid = document.getElementById('achievements-grid');
     this.loadingScreen = document.getElementById('loading-screen');
     this.techlabCredits = document.getElementById('techlab-credits');
+    this.seedInput = document.getElementById('input-run-seed');
 
     // Hangar Elements
     this.shipName = document.getElementById('ship-name');
@@ -44,18 +49,21 @@ class MenuManager {
 
     // Debrief Elements
     this.debriefRank = document.getElementById('debrief-rank');
+    this.debriefNewRecord = document.getElementById('debrief-new-record');
     this.debriefScore = document.getElementById('debrief-score');
     this.debriefDistance = document.getElementById('debrief-distance');
     this.debriefTopSpeed = document.getElementById('debrief-topspeed');
     this.debriefOrbs = document.getElementById('debrief-orbs');
     this.debriefDrones = document.getElementById('debrief-drones');
     this.debriefMaxCombo = document.getElementById('debrief-maxcombo');
+    this.debriefCredits = document.getElementById('debrief-credits');
 
     this.selectedShipIndex = saveSystem.get('selectedShip') || 0;
     this.engineColor = saveSystem.get('engineColor') || '#00ffff';
 
     this._bindUI();
     this.updateHangarShip(this.selectedShipIndex);
+    this.refreshKeybindButtons();
   }
 
   _bindUI() {
@@ -108,16 +116,33 @@ class MenuManager {
       });
     });
 
-    // 3. Pause Screen Controls
+    // 3. Pause Screen & Fullscreen Controls
     const btnResume = document.getElementById('btn-resume');
     const btnRestart = document.getElementById('btn-restart');
     const btnQuitHangar = document.getElementById('btn-quit-hangar');
     const btnPauseSettings = document.getElementById('btn-pause-settings');
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+    const btnPauseFullscreen = document.getElementById('btn-pause-fullscreen');
 
     if (btnResume) btnResume.addEventListener('click', () => gameState.transitionTo(GameState.PLAYING));
     if (btnRestart) btnRestart.addEventListener('click', () => gameState.transitionTo(GameState.PLAYING, { restart: true }));
     if (btnQuitHangar) btnQuitHangar.addEventListener('click', () => gameState.transitionTo(GameState.MENU));
     if (btnPauseSettings) btnPauseSettings.addEventListener('click', () => this.openSettings());
+    if (btnFullscreen) btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
+    if (btnPauseFullscreen) btnPauseFullscreen.addEventListener('click', () => this.toggleFullscreen());
+
+    // Deterministic Seed Replay Input (§4.3 & §9)
+    if (this.seedInput) {
+      this.seedInput.addEventListener('input', (e) => {
+        seededRng.setLockedSeed(e.target.value);
+      });
+    }
+
+    // Achievements / Pilot Medals Modal Controls (§6)
+    const btnAchievements = document.getElementById('btn-achievements');
+    const btnCloseAchievements = document.getElementById('btn-close-achievements');
+    if (btnAchievements) btnAchievements.addEventListener('click', () => this.openAchievements());
+    if (btnCloseAchievements) btnCloseAchievements.addEventListener('click', () => this.closeAchievements());
 
     // 4. Game Over Debrief Controls
     const btnQuickRestart = document.getElementById('btn-quick-restart');
@@ -202,6 +227,8 @@ class MenuManager {
 
     // Accessibility Controls (§8)
     this._bindSlider('slider-shake', 'slider-shake-txt', 'shakeIntensity', () => eventBus.emit('SETTINGS_CHANGED'));
+    this._bindSlider('slider-fov', 'slider-fov-txt', 'baseFov', () => eventBus.emit('SETTINGS_CHANGED'), '°');
+
     const toggleMotion = document.getElementById('toggle-reduced-motion');
     if (toggleMotion) {
       toggleMotion.checked = !!saveSystem.getSetting('reducedMotion');
@@ -211,8 +238,69 @@ class MenuManager {
       });
     }
 
+    // Colorblind Palette Filter (§8)
+    const selectColorblind = document.getElementById('select-colorblind');
+    const savedCb = saveSystem.getSetting('colorblindMode') || 'none';
+    document.body.dataset.colorblind = savedCb;
+    if (selectColorblind) {
+      selectColorblind.value = savedCb;
+      selectColorblind.addEventListener('change', (e) => {
+        const mode = e.target.value;
+        saveSystem.setSetting('colorblindMode', mode);
+        document.body.dataset.colorblind = mode;
+      });
+    }
+
+    // Remappable Keybinding Controls (§4.4 & §8)
+    const rebindBtns = document.querySelectorAll('.rebind-btn');
+    rebindBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const action = btn.getAttribute('data-rebind');
+        rebindBtns.forEach((b) => b.classList.remove('listening'));
+        btn.classList.add('listening');
+        btn.textContent = 'PRESS KEY...';
+        inputSystem.listenForNextKey(action, () => {
+          btn.classList.remove('listening');
+          this.refreshKeybindButtons();
+          proceduralAudio.playUiClick();
+        });
+      });
+    });
+
+    const btnResetKeys = document.getElementById('btn-reset-keys');
+    if (btnResetKeys) {
+      btnResetKeys.addEventListener('click', () => {
+        inputSystem.resetBindings();
+        this.refreshKeybindButtons();
+        proceduralAudio.playUiClick();
+      });
+    }
+
+    // Subtle UI Click Audio Feedback
+    document.querySelectorAll('.cyber-btn, .ship-pill, .color-dot, .toggle-btn').forEach((el) => {
+      el.addEventListener('click', () => {
+        proceduralAudio.playUiClick();
+      });
+    });
+
     // Escape or Spacebar Quick Start Shortcuts
     window.addEventListener('keydown', (e) => {
+      if (document.activeElement === this.seedInput || inputSystem.listeningForAction) return;
+      const modalOpen =
+        (this.settingsModal && !this.settingsModal.classList.contains('hidden')) ||
+        (this.techlabModal && !this.techlabModal.classList.contains('hidden')) ||
+        (this.howtoplayModal && !this.howtoplayModal.classList.contains('hidden')) ||
+        (this.achievementsModal && !this.achievementsModal.classList.contains('hidden'));
+      if (modalOpen) {
+        if (e.code === 'Escape') {
+          this.closeSettings();
+          this.closeTechLab();
+          this.closeAchievements();
+          if (this.howtoplayModal) this.howtoplayModal.classList.add('hidden');
+        }
+        return;
+      }
+
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
         gameState.transitionTo(GameState.PLAYING);
       } else if (gameState.is(GameState.GAMEOVER) && (e.code === 'Space' || e.code === 'Enter')) {
@@ -221,20 +309,39 @@ class MenuManager {
     });
   }
 
-  _bindSlider(id, txtId, settingKey, onChange) {
+  _bindSlider(id, txtId, settingKey, onChange, unit = '%') {
     const el = document.getElementById(id);
     const txt = document.getElementById(txtId);
     if (!el || !txt) return;
 
     el.value = saveSystem.getSetting(settingKey) ?? el.value;
-    txt.textContent = `${el.value}%`;
+    txt.textContent = `${el.value}${unit}`;
 
     el.addEventListener('input', (e) => {
       const val = parseInt(e.target.value, 10);
-      txt.textContent = `${val}%`;
+      txt.textContent = `${val}${unit}`;
       saveSystem.setSetting(settingKey, val);
       if (onChange) onChange(val);
     });
+  }
+
+  refreshKeybindButtons() {
+    const rebindBtns = document.querySelectorAll('.rebind-btn');
+    rebindBtns.forEach((btn) => {
+      const action = btn.getAttribute('data-rebind');
+      const codes = inputSystem.keybinds[action];
+      if (codes && codes.length > 0) {
+        btn.textContent = inputSystem.getKeyLabel(codes[0]);
+      }
+    });
+  }
+
+  toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
   }
 
   updateHangarShip(index) {
@@ -291,14 +398,50 @@ class MenuManager {
 
   showDebrief(result) {
     if (this.debriefRank) this.debriefRank.textContent = result.rank;
+    if (this.debriefNewRecord) {
+      if (result.isNewRecord) this.debriefNewRecord.classList.remove('hidden');
+      else this.debriefNewRecord.classList.add('hidden');
+    }
     if (this.debriefScore) this.debriefScore.textContent = result.score.toLocaleString();
     if (this.debriefDistance) this.debriefDistance.textContent = `${result.distance} KM`;
     if (this.debriefTopSpeed) this.debriefTopSpeed.textContent = `${result.topSpeed} KM/H`;
     if (this.debriefOrbs) this.debriefOrbs.textContent = result.orbs;
     if (this.debriefDrones) this.debriefDrones.textContent = result.drones;
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
+    if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;
 
     this.gameoverScreen.classList.remove('hidden');
+  }
+
+  openAchievements() {
+    this.renderAchievements();
+    if (this.achievementsModal) this.achievementsModal.classList.remove('hidden');
+  }
+
+  closeAchievements() {
+    if (this.achievementsModal) this.achievementsModal.classList.add('hidden');
+  }
+
+  renderAchievements() {
+    if (!this.achievementsGrid || !CONFIG.ACHIEVEMENTS) return;
+    this.achievementsGrid.innerHTML = '';
+
+    CONFIG.ACHIEVEMENTS.forEach((ach) => {
+      const unlocked = saveSystem.isAchievementUnlocked(ach.id);
+      const card = document.createElement('div');
+      card.className = `upgrade-card glass-hud achievement-card ${unlocked ? 'unlocked' : 'locked'}`;
+      card.innerHTML = `
+        <div class="ach-card-top">
+          <div class="upg-icon">${ach.icon}</div>
+          <span class="ach-status-badge ${unlocked ? 'unlocked' : ''}">${unlocked ? 'UNLOCKED' : `+${ach.reward} CR`}</span>
+        </div>
+        <div class="upg-info">
+          <div class="upg-title">${ach.title}</div>
+          <div class="upg-desc">${ach.desc}</div>
+        </div>
+      `;
+      this.achievementsGrid.appendChild(card);
+    });
   }
 
   openSettings() {
@@ -363,6 +506,7 @@ class MenuManager {
     this.gameoverScreen.classList.add('hidden');
     this.loadingScreen.classList.add('hidden');
     if (this.techlabModal) this.techlabModal.classList.add('hidden');
+    if (this.achievementsModal) this.achievementsModal.classList.add('hidden');
 
     if (state === GameState.MENU) {
       this.refreshHangarStats();

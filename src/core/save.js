@@ -22,6 +22,7 @@ const DEFAULT_SAVE = {
     magnet: 0,
     overdrive: 1,
   },
+  achievements: {},
   settings: {
     volMaster: 85,
     volMusic: 80,
@@ -30,6 +31,7 @@ const DEFAULT_SAVE = {
     bloomEnabled: true,
     particlesEnabled: true,
     shakeIntensity: 80,
+    baseFov: 66,
     reducedMotion: false,
     colorblindMode: 'none'
   }
@@ -62,6 +64,10 @@ class SaveSystem {
         upgrades: {
           ...DEFAULT_SAVE.upgrades,
           ...(parsed.upgrades || {})
+        },
+        achievements: {
+          ...DEFAULT_SAVE.achievements,
+          ...(parsed.achievements || {})
         },
         settings: {
           ...DEFAULT_SAVE.settings,
@@ -125,6 +131,19 @@ class SaveSystem {
     this.data.credits = (this.data.credits || 0) + Math.floor(amount);
     this.save();
     return this.data.credits;
+  }
+
+  isAchievementUnlocked(id) {
+    return !!(this.data.achievements && this.data.achievements[id]);
+  }
+
+  unlockAchievement(id, reward = 0) {
+    if (!this.data.achievements) this.data.achievements = {};
+    if (this.data.achievements[id]) return false;
+    this.data.achievements[id] = true;
+    this.data.credits = (this.data.credits || 0) + Math.floor(reward);
+    this.save();
+    return true;
   }
 
   recordRunResult(score, distance, sectorReached, timeSeconds) {

@@ -1439,3 +1439,316 @@ input[type="checkbox"] {
   margin-top: 4px;
 }
 
+/* ==========================================================================
+   EMP NOVA GAUGE, SEED REPLAY, HITMARKER, FLOATING TEXT & ACHIEVEMENTS (§6/§8)
+   ========================================================================== */
+
+.header-right-group {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.seed-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cyber-seed-input {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  background: rgba(0, 255, 255, 0.06);
+  border: 1px solid rgba(0, 255, 255, 0.35);
+  border-radius: 4px;
+  padding: 0.4rem 0.75rem;
+  width: 175px;
+  text-align: right;
+  text-transform: uppercase;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.cyber-seed-input:focus {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 12px rgba(0, 255, 255, 0.45);
+}
+
+.hud-seed-tag {
+  color: var(--neon-amber);
+  font-weight: 700;
+}
+
+/* Dual Boost + EMP Nova Gauge */
+.dual-gauge-group {
+  width: 300px;
+}
+
+.emp-header {
+  margin-top: 10px;
+}
+
+.emp-fill {
+  background: linear-gradient(90deg, #7c3aed, var(--neon-cyan));
+  box-shadow: 0 0 10px rgba(0, 255, 255, 0.6);
+}
+
+.emp-fill.emp-ready {
+  background: linear-gradient(90deg, var(--neon-cyan), #ffffff);
+  box-shadow: 0 0 18px var(--neon-cyan);
+  animation: pulseGlow 0.6s infinite alternate;
+}
+
+/* Reticle Hit Marker & Pooled Floating Combat Text */
+.hud-hitmarker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.hud-hitmarker.hidden {
+  display: none;
+}
+
+.hm-tick {
+  position: absolute;
+  width: 8px;
+  height: 2px;
+  background: #ff007f;
+  box-shadow: 0 0 8px #ff007f;
+}
+
+.hm-tick.tl { top: 2px; left: 0; transform: rotate(45deg); }
+.hm-tick.tr { top: 2px; right: 0; transform: rotate(-45deg); }
+.hm-tick.bl { bottom: 2px; left: 0; transform: rotate(-45deg); }
+.hm-tick.br { bottom: 2px; right: 0; transform: rotate(45deg); }
+
+.hud-floating-layer {
+  position: absolute;
+  top: -45px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.floating-combat-text {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  animation: floatUp 0.75s ease-out forwards;
+}
+
+.floating-combat-text.hidden {
+  display: none;
+}
+
+/* Colorblind-Safe Shape-Coded Radar Blips (§8) */
+.radar-blip.blip-hazard {
+  background: var(--neon-magenta);
+  box-shadow: 0 0 6px var(--neon-magenta);
+  border-radius: 50%;
+}
+
+.radar-blip.blip-orb {
+  width: 6px;
+  height: 6px;
+  background: var(--neon-emerald);
+  box-shadow: 0 0 6px var(--neon-emerald);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+.radar-blip.blip-boss {
+  width: 10px;
+  height: 10px;
+  background: #ff0044;
+  box-shadow: 0 0 12px #ff0044;
+  border: 1px solid #ffffff;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* Achievement Toast & Modal Cards */
+.hud-achievement-toast {
+  position: absolute;
+  bottom: 120px;
+  right: 2.5rem;
+  background: rgba(6, 14, 28, 0.92);
+  border: 1px solid var(--neon-amber);
+  box-shadow: 0 0 25px rgba(255, 153, 0, 0.45);
+  border-radius: 8px;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.hud-achievement-toast.hidden {
+  display: none;
+}
+
+.ach-toast-icon {
+  font-size: 1.75rem;
+}
+
+.ach-toast-tag {
+  font-family: var(--font-tech);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--neon-amber);
+}
+
+.ach-toast-title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.achievement-card.locked {
+  opacity: 0.55;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.achievement-card.unlocked {
+  border-color: var(--neon-amber);
+  box-shadow: 0 0 18px rgba(255, 153, 0, 0.18);
+}
+
+.ach-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.ach-status-badge {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.25rem 0.55rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+}
+
+.ach-status-badge.unlocked {
+  background: rgba(0, 255, 102, 0.18);
+  color: var(--neon-emerald);
+  border: 1px solid var(--neon-emerald);
+}
+
+.new-record-badge {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--neon-emerald);
+  text-shadow: 0 0 12px var(--neon-emerald);
+  margin-top: 6px;
+}
+
+.new-record-badge.hidden {
+  display: none;
+}
+
+/* Control Remapping Grid (§4.4 & §8) */
+.rebind-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(0, 255, 255, 0.2);
+  padding-bottom: 4px;
+}
+
+.rebind-header-row h3 {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.rebind-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem 1.25rem;
+}
+
+.rebind-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.rebind-btn {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 700;
+  min-width: 78px;
+  padding: 0.3rem 0.6rem;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 255, 255, 0.35);
+  background: rgba(0, 255, 255, 0.08);
+  color: var(--neon-cyan);
+  cursor: pointer;
+}
+
+.rebind-btn.listening {
+  border-color: var(--neon-amber);
+  background: rgba(255, 153, 0, 0.25);
+  color: #fff;
+}
+
+.touch-emp {
+  background: rgba(153, 51, 255, 0.25);
+  border-color: var(--neon-violet);
+  font-size: 0.75rem;
+}
+
+/* Colorblind Palette Modes (§8 Accessibility) */
+body[data-colorblind="deuteranopia"] {
+  --neon-cyan: #38bdf8;
+  --neon-magenta: #facc15;
+  --neon-amber: #fb923c;
+  --neon-emerald: #60a5fa;
+  filter: hue-rotate(12deg) contrast(1.06);
+}
+
+body[data-colorblind="protanopia"] {
+  --neon-cyan: #22d3ee;
+  --neon-magenta: #fde047;
+  --neon-amber: #38bdf8;
+  --neon-emerald: #a3e635;
+  filter: hue-rotate(22deg) contrast(1.08);
+}
+
+body[data-colorblind="tritanopia"] {
+  --neon-cyan: #2dd4bf;
+  --neon-magenta: #fb7185;
+  --neon-amber: #38bdf8;
+  --neon-emerald: #4ade80;
+  filter: saturate(1.15) contrast(1.05);
+}
+
+

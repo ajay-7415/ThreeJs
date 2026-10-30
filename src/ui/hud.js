@@ -9,7 +9,9 @@
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
-import { obstacleManager } from '../entities/obstacles.js';
+import { seededRng } from '../core/rng.js';
+import { obstacleManager, ObstacleType } from '../entities/obstacles.js';
+import { bossManager } from '../entities/boss.js';
 
 class CockpitHUD {
   constructor() {
@@ -17,6 +19,7 @@ class CockpitHUD {
 
     // DOM Elements Cache
     this.elSector = document.getElementById('hud-sector');
+    this.elSeed = document.getElementById('hud-seed');
     this.elScore = document.getElementById('hud-score');
     this.elCombo = document.getElementById('hud-combo');
     this.elComboBar = document.getElementById('hud-combo-bar');
@@ -27,11 +30,17 @@ class CockpitHUD {
     this.elShieldVal = document.getElementById('hud-shield-val');
     this.elBoostBar = document.getElementById('hud-boost-bar');
     this.elBoostVal = document.getElementById('hud-boost-val');
+    this.elEmpBar = document.getElementById('hud-emp-bar');
+    this.elEmpVal = document.getElementById('hud-emp-val');
     this.elRadarBlips = document.getElementById('radar-blips');
     this.elGrazePopup = document.getElementById('graze-notice');
+    this.elHitmarker = document.getElementById('hud-hitmarker');
+    this.elFloatingLayer = document.getElementById('hud-floating-layer');
     this.elToast = document.getElementById('hud-toast');
     this.elToastTitle = document.getElementById('hud-toast-title');
     this.elToastBody = document.getElementById('hud-toast-body');
+    this.elAchToast = document.getElementById('hud-achievement-toast');
+    this.elAchTitle = document.getElementById('ach-toast-title');
 
     // Boss HUD Elements (§6)
     this.elBossHud = document.getElementById('boss-hud');
@@ -51,9 +60,12 @@ class CockpitHUD {
     this._lastDistance = -1;
     this._lastShield = -1;
     this._lastBoost = -1;
+    this._lastEmp = -1;
     this._lastCombo = -1;
     this._grazeTimeout = null;
+    this._hitmarkerTimeout = null;
     this._toastTimeout = null;
+    this._achTimeout = null;
 
     // Pre-allocated blip pool to prevent 60fps DOM allocations (§1.2 & §6)
     this.blipPool = [];
@@ -64,6 +76,18 @@ class CockpitHUD {
         dot.style.display = 'none';
         this.elRadarBlips.appendChild(dot);
         this.blipPool.push(dot);
+      }
+    }
+
+    // Pre-allocated floating combat text pool (§1.2 & §3.3)
+    this.floatingPool = [];
+    this.floatingCursor = 0;
+    if (this.elFloatingLayer) {
+      for (let i = 0; i < 8; i++) {
+        const item = document.createElement('div');
+        item.className = 'floating-combat-text hidden';
+        this.elFloatingLayer.appendChild(item);
+        this.floatingPool.push({ el: item, timer: null });
       }
     }
 
@@ -202,6 +226,56 @@ class CockpitHUD {
       }
       this.showToast('SECTOR BOSS ELIMINATED!', `+${data.scoreBonus} PTS // +${data.creditsBonus} CREDITS`);
     });
+
+    // EMP Nova Capacitor Update (§4.3)
+    eventBus.on(Events.EMP_UPDATE, (empVal) => {
+      this.updateEmp(empVal);
+    });
+
+    // Hit Marker Reticle Flash (§3.3)
+    eventBus.on(Events.HIT_MARKER, () => {
+      if (this.elHitmarker) {
+        this.elHitmarker.classList.remove('hidden');
+        if (this._hitmarkerTimeout) clearTimeout(this._hitmarkerTimeout);
+        this._hitmarkerTimeout = setTimeout(() => {
+          this.elHitmarker.classList.add('hidden');
+        }, 140);
+      }
+    });
+
+    // Pooled Floating Combat Text (§1.2 & §3.3)
+    eventBus.on(Events.FLOATING_TEXT, (text, colorHex) => {
+      if (this.floatingPool.length === 0) return;
+      const slot = this.floatingPool[this.floatingCursor];
+      this.floatingCursor = (this.floatingCursor + 1) % this.floatingPool.length;
+
+      if (slot.timer) clearTimeout(slot.timer);
+      slot.el.textContent = text;
+      slot.el.style.color = colorHex || '#00ffff';
+      slot.el.style.textShadow = `0 0 10px ${colorHex || '#00ffff'}`;
+      slot.el.classList.remove('hidden');
+      // Re-trigger CSS animation cleanly
+      slot.el.style.animation = 'none';
+      void slot.el.offsetWidth;
+      slot.el.style.animation = '';
+
+      slot.timer = setTimeout(() => {
+        slot.el.classList.add('hidden');
+      }, 750);
+    });
+
+    // Achievement Medal Toast (§6)
+    eventBus.on(Events.ACHIEVEMENT_UNLOCKED, (ach) => {
+      if (!this.elAchToast) return;
+      if (this.elAchTitle) {
+        this.elAchTitle.textContent = `${ach.title} (+${ach.reward} CR)`;
+      }
+      this.elAchToast.classList.remove('hidden');
+      if (this._achTimeout) clearTimeout(this._achTimeout);
+      this._achTimeout = setTimeout(() => {
+        this.elAchToast.classList.add('hidden');
+      }, 3600);
+    });
   }
 
   showBossWarning(subtitle) {
@@ -230,12 +304,46 @@ class CockpitHUD {
     }
   }
 
+  updateEmp(emp) {
+    const rounded = Math.round(emp);
+    if (rounded !== this._lastEmp) {
+      this._lastEmp = rounded;
+      if (this.elEmpBar) {
+        this.elEmpBar.style.width = `${rounded}%`;
+        if (rounded >= 100) {
+          this.elEmpBar.classList.add('emp-ready');
+        } else {
+          this.elEmpBar.classList.remove('emp-ready');
+        }
+      }
+      if (this.elEmpVal) {
+        this.elEmpVal.textContent = rounded >= 100 ? 'READY' : `${rounded}%`;
+      }
+    }
+  }
+
   updateRadar(playerX, playerZ) {
     if (!this.elRadarBlips || this.blipPool.length === 0) return;
 
     const scanRange = 160;
     let blipIdx = 0;
 
+    // 1. Plot Mega Boss Flagship signature if active
+    if (bossManager.active && blipIdx < this.blipPool.length) {
+      const dz = bossManager.root.position.z - playerZ;
+      if (dz < 0 && dz > -scanRange) {
+        const blip = this.blipPool[blipIdx++];
+        const relX = bossManager.root.position.x - playerX;
+        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
+        const radarX = Math.max(8, Math.min(92, (relX / 16) * 40 + 50)).toFixed(1);
+        blip.className = 'radar-blip blip-boss';
+        blip.style.left = `${radarX}%`;
+        blip.style.top = `${radarY}%`;
+        blip.style.display = 'block';
+      }
+    }
+
+    // 2. Plot Obstacles & Collectibles with Colorblind-Safe Shape Coding (§6 & §8)
     for (let i = 0; i < obstacleManager.obstacles.length; i++) {
       const obs = obstacleManager.obstacles[i];
       if (!obs.active) continue;
@@ -243,8 +351,14 @@ class CockpitHUD {
       const dz = obs.z - playerZ; // negative = ahead
       if (dz < 0 && dz > -scanRange && blipIdx < this.blipPool.length) {
         const blip = this.blipPool[blipIdx++];
-        const radarY = ((1 - Math.abs(dz) / scanRange) * 80 + 10).toFixed(1);
-        const radarX = ((obs.x / 14) * 40 + 50).toFixed(1);
+        const relX = obs.x - playerX;
+        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
+        const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
+        if (obs.type === ObstacleType.ORB || obs.type === ObstacleType.BOOST_PAD) {
+          blip.className = 'radar-blip blip-orb';
+        } else {
+          blip.className = 'radar-blip blip-hazard';
+        }
         blip.style.left = `${radarX}%`;
         blip.style.top = `${radarY}%`;
         blip.style.display = 'block';
@@ -271,8 +385,12 @@ class CockpitHUD {
 
   setVisible(visible) {
     if (this.container) {
-      if (visible) this.container.classList.remove('hidden');
-      else {
+      if (visible) {
+        this.container.classList.remove('hidden');
+        if (this.elSeed) {
+          this.elSeed.textContent = `SEED: ${seededRng.seedString}`;
+        }
+      } else {
         this.container.classList.add('hidden');
         if (this.elBossHud) this.elBossHud.classList.add('hidden');
         if (this.elBossWarning) this.elBossWarning.classList.add('hidden');

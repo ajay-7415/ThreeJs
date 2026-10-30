@@ -21,6 +21,7 @@ class ProgressionEngine {
     this.topSpeed = 0;
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
+    this.grazesCount = 0;
     this.maxComboReached = 1.0;
 
     // Combo Chain System
@@ -36,6 +37,15 @@ class ProgressionEngine {
     this._bindEvents();
   }
 
+  _checkAchievement(id) {
+    if (saveSystem.isAchievementUnlocked(id)) return;
+    const def = CONFIG.ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return;
+    if (saveSystem.unlockAchievement(id, def.reward)) {
+      eventBus.emit(Events.ACHIEVEMENT_UNLOCKED, def);
+    }
+  }
+
   _bindEvents() {
     eventBus.on(Events.ORB_COLLECTED, () => {
       this.orbsCollected++;
@@ -44,20 +54,28 @@ class ProgressionEngine {
     });
 
     eventBus.on(Events.GRAZE_TRIGGER, () => {
+      this.grazesCount++;
       this._addScore(CONFIG.SCORING.GRAZE_POINTS);
       this._incrementCombo(0.5);
+      if (this.grazesCount >= 8) {
+        this._checkAchievement('graze_master');
+      }
     });
 
     eventBus.on(Events.DRONE_DESTROYED, (pts = CONFIG.SCORING.DRONE_POINTS) => {
       this.dronesDestroyed++;
       this._addScore(pts);
       this._incrementCombo(0.75);
+      if (this.dronesDestroyed >= 10) {
+        this._checkAchievement('first_blood');
+      }
     });
 
     eventBus.on(Events.BOSS_DEFEATED, (data) => {
       this._addScore(data.scoreBonus || 10000);
       saveSystem.addCredits(data.creditsBonus || 150);
       this._incrementCombo(3.0);
+      this._checkAchievement('boss_slayer');
     });
   }
 
@@ -68,6 +86,7 @@ class ProgressionEngine {
     this.topSpeed = 0;
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
+    this.grazesCount = 0;
     this.combo = 1.0;
     this.comboTimer = 0;
     this.currentSector = 1;
@@ -88,6 +107,9 @@ class ProgressionEngine {
     if (this.combo > this.maxComboReached) {
       this.maxComboReached = this.combo;
     }
+    if (this.combo >= CONFIG.SCORING.MAX_COMBO) {
+      this._checkAchievement('combo_king');
+    }
     this.comboTimer = CONFIG.SCORING.COMBO_TIMEOUT;
     eventBus.emit(Events.COMBO_UPDATE, this.combo, 1.0);
   }
@@ -102,6 +124,9 @@ class ProgressionEngine {
     const speedKmh = Math.floor(currentSpeed * 3.6);
     if (speedKmh > this.topSpeed) {
       this.topSpeed = speedKmh;
+      if (this.topSpeed >= 380) {
+        this._checkAchievement('mach_demon');
+      }
     }
 
     // Passive flight score based on speed
@@ -148,6 +173,9 @@ class ProgressionEngine {
       this.currentSector = targetSector;
       trackManager.setSector(targetSector - 1);
       eventBus.emit(Events.SECTOR_CHANGE, this.currentSector, CONFIG.PROGRESSION.SECTOR_NAMES[targetSector - 1]);
+      if (this.currentSector >= 3) {
+        this._checkAchievement('sector_veteran');
+      }
     }
 
     // 3. Sector Climax Dreadnought Boss Triggers (§4.3)
@@ -161,6 +189,7 @@ class ProgressionEngine {
   }
 
   finalizeRun() {
+    const creditsEarned = Math.floor(this.score / 50);
     // Record into persistent save storage (§2)
     const isNewHighScore = saveSystem.recordRunResult(
       this.score,
@@ -183,6 +212,7 @@ class ProgressionEngine {
       orbs: this.orbsCollected,
       drones: this.dronesDestroyed,
       maxCombo: `x${this.maxComboReached.toFixed(1)}`,
+      creditsEarned,
       rank,
       isNewRecord: isNewHighScore,
     };

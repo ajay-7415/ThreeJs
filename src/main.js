@@ -243,11 +243,6 @@ class GameEngine {
     });
 
     gameState.on(GameState.PLAYING, (payload) => {
-      menuManager.setScreen(GameState.PLAYING);
-      cockpitHUD.setVisible(true);
-      cameraSystem.setHangarMode(false);
-      inputSystem.reset();
-
       if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
         seededRng.initRunSeed(payload?.seed || null);
         playerVessel.reset();
@@ -257,6 +252,11 @@ class GameEngine {
         progressionEngine.reset();
         trackManager.setSector(0);
       }
+
+      menuManager.setScreen(GameState.PLAYING);
+      cockpitHUD.setVisible(true);
+      cameraSystem.setHangarMode(false);
+      inputSystem.reset();
 
       this.lastFrameTime = performance.now();
       proceduralAudio.setMenuDucking(false);

@@ -54,7 +54,10 @@
       <header class="menu-header">
         <div class="cyber-logo small">CYBERDRIVE<span>2099</span></div>
         <div class="badge pulse-badge">TOP 1% ENGINE STANDARD</div>
-        <div class="credits-display">CREDITS: <span id="player-credits">0</span> CR</div>
+        <div class="header-right-group">
+          <div class="credits-display">CREDITS: <span id="player-credits">0</span> CR</div>
+          <button id="btn-fullscreen" class="cyber-btn icon-btn" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
+        </div>
       </header>
 
       <!-- Central Hangar Controls -->
@@ -111,6 +114,12 @@
           </div>
         </div>
 
+        <!-- Deterministic Seed Replay Bar (§4.3 & §9) -->
+        <div class="seed-config-row">
+          <span class="custom-label">MISSION SEED:</span>
+          <input type="text" id="input-run-seed" class="cyber-seed-input" placeholder="AUTO RANDOM" maxlength="14" title="Enter a custom seed for deterministic procedural pattern replay" />
+        </div>
+
         <!-- Action Buttons -->
         <div class="hangar-actions">
           <button id="btn-launch" class="cyber-btn primary huge glow-pulse">
@@ -119,6 +128,7 @@
           </button>
           <div class="secondary-btn-row">
             <button id="btn-tech-lab" class="cyber-btn secondary accent-glow">TECH LAB</button>
+            <button id="btn-achievements" class="cyber-btn secondary">MEDALS</button>
             <button id="btn-how-to-play" class="cyber-btn secondary">HOW TO PLAY</button>
             <button id="btn-settings" class="cyber-btn secondary">SETTINGS</button>
           </div>
@@ -139,7 +149,7 @@
     <!-- Top Bar: Scores & Multipliers -->
     <header class="hud-top-bar">
       <div class="hud-card glass-hud">
-        <div class="hud-meta">SECTOR</div>
+        <div class="hud-meta">SECTOR // <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
         <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
       </div>
 
@@ -194,12 +204,19 @@
       <div class="warning-stripe bottom"></div>
     </div>
 
-    <!-- Center Crosshair & Graze Indicator -->
+    <!-- Center Crosshair, Hit Marker & Graze Indicator -->
     <div id="hud-crosshair" class="hud-reticle">
       <div class="reticle-center"></div>
       <div class="reticle-bracket left"></div>
       <div class="reticle-bracket right"></div>
+      <div id="hud-hitmarker" class="hud-hitmarker hidden">
+        <span class="hm-tick tl"></span>
+        <span class="hm-tick tr"></span>
+        <span class="hm-tick bl"></span>
+        <span class="hm-tick br"></span>
+      </div>
       <div id="graze-notice" class="graze-popup hidden">NEAR MISS +250</div>
+      <div id="hud-floating-layer" class="hud-floating-layer"></div>
     </div>
 
     <!-- Threat Radar / Minimap -->
@@ -235,14 +252,21 @@
         <div class="distance-ticker">DIST: <span id="hud-distance">0.00</span> KM</div>
       </div>
 
-      <!-- Overdrive / Boost Capacitor -->
-      <div class="hud-gauge-group glass-hud">
+      <!-- Overdrive / Boost Capacitor & EMP Nova Matrix -->
+      <div class="hud-gauge-group glass-hud dual-gauge-group">
         <div class="gauge-header">
           <span>HYPERDRIVE BOOST [SPACE]</span>
           <span id="hud-boost-val">100%</span>
         </div>
         <div class="hud-gauge-bar">
           <div id="hud-boost-bar" class="gauge-fill boost-fill"></div>
+        </div>
+        <div class="gauge-header emp-header">
+          <span>EMP NOVA SHOCKWAVE [E]</span>
+          <span id="hud-emp-val">50%</span>
+        </div>
+        <div class="hud-gauge-bar emp-gauge-bar">
+          <div id="hud-emp-bar" class="gauge-fill emp-fill" style="width: 50%;"></div>
         </div>
       </div>
     </footer>
@@ -251,8 +275,18 @@
     <div id="mobile-controls" class="mobile-controls-layer">
       <div class="touch-zone touch-left" id="touch-left-btn">◄</div>
       <div class="touch-zone touch-right" id="touch-right-btn">►</div>
+      <div class="touch-zone touch-emp" id="touch-emp-btn">EMP</div>
       <div class="touch-zone touch-boost" id="touch-boost-btn">BOOST</div>
       <div class="touch-zone touch-fire" id="touch-fire-btn">FIRE</div>
+    </div>
+
+    <!-- Achievement Unlocked Banner -->
+    <div id="hud-achievement-toast" class="hud-achievement-toast hidden">
+      <div class="ach-toast-icon">🏆</div>
+      <div class="ach-toast-text">
+        <div class="ach-toast-tag">PILOT MEDAL UNLOCKED</div>
+        <div id="ach-toast-title" class="ach-toast-title">HYPERDRIVE INITIATE</div>
+      </div>
     </div>
 
     <!-- Notification Toast Message -->
@@ -269,6 +303,7 @@
       <div class="pause-options">
         <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME FLIGHT</button>
         <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
+        <button id="btn-pause-fullscreen" class="cyber-btn secondary">TOGGLE FULLSCREEN</button>
         <button id="btn-restart" class="cyber-btn secondary">RESTART MISSION</button>
         <button id="btn-quit-hangar" class="cyber-btn outline">RETURN TO HANGAR</button>
       </div>
@@ -286,6 +321,7 @@
       <div class="rank-display">
         <span class="rank-label">PILOT RATING</span>
         <div id="debrief-rank" class="rank-letter">A+</div>
+        <div id="debrief-new-record" class="new-record-badge hidden">★ NEW PERSONAL RECORD ★</div>
       </div>
 
       <div class="debrief-stats-grid">
@@ -310,8 +346,8 @@
           <span id="debrief-drones" class="stat-value">0</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">MAX COMBO STREAK</span>
-          <span id="debrief-maxcombo" class="stat-value">x1.0</span>
+          <span class="stat-name">CREDITS EARNED</span>
+          <span id="debrief-credits" class="stat-value" style="color: #ff9900;">+0 CR</span>
         </div>
       </div>
 
@@ -448,6 +484,11 @@
             <input type="range" id="slider-shake" min="0" max="100" value="80" />
             <span id="slider-shake-txt">80%</span>
           </div>
+          <div class="slider-row">
+            <span>BASE FIELD OF VIEW (FOV)</span>
+            <input type="range" id="slider-fov" min="60" max="85" value="66" />
+            <span id="slider-fov-txt">66°</span>
+          </div>
           <div class="toggle-row">
             <span>REDUCED MOTION (DISABLE ROLL & FOV KICKS)</span>
             <input type="checkbox" id="toggle-reduced-motion" />
@@ -462,7 +503,55 @@
             </select>
           </div>
         </div>
+
+        <!-- Remappable Controls (§4.4 & §8) -->
+        <div class="setting-group">
+          <div class="rebind-header-row">
+            <h3>CONTROL REMAPPING (§4.4)</h3>
+            <button id="btn-reset-keys" class="toggle-btn">RESET DEFAULTS</button>
+          </div>
+          <div class="rebind-grid">
+            <div class="rebind-item">
+              <span>STRAFE LEFT</span>
+              <button class="rebind-btn" data-rebind="steerLeft">A</button>
+            </div>
+            <div class="rebind-item">
+              <span>STRAFE RIGHT</span>
+              <button class="rebind-btn" data-rebind="steerRight">D</button>
+            </div>
+            <div class="rebind-item">
+              <span>HYPERBOOST</span>
+              <button class="rebind-btn" data-rebind="boost">SPACE</button>
+            </div>
+            <div class="rebind-item">
+              <span>AIR BRAKE</span>
+              <button class="rebind-btn" data-rebind="brake">S</button>
+            </div>
+            <div class="rebind-item">
+              <span>CANNONS</span>
+              <button class="rebind-btn" data-rebind="fire">F</button>
+            </div>
+            <div class="rebind-item">
+              <span>EMP NOVA</span>
+              <button class="rebind-btn" data-rebind="emp">E</button>
+            </div>
+          </div>
+        </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Pilot Medals / Achievements Modal Screen (§6) -->
+  <div id="achievements-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card techlab-card">
+      <div class="panel-header">
+        <div>
+          <h2>PILOT MEDALS & HONORS</h2>
+          <div class="modal-sub">UNLOCK ACHIEVEMENTS TO EARN BONUS HANGAR CREDITS</div>
+        </div>
+        <button id="btn-close-achievements" class="close-x-btn">✕</button>
+      </div>
+      <div id="achievements-grid" class="techlab-grid"></div>
     </div>
   </div>
 
