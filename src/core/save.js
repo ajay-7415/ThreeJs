@@ -1,98 +1,185 @@
 /**
- * CYBERDRIVE 2099 - Secure Versioned Persistence System
- * GEMINI.md §2 Standard: Safe try/catch localStorage, version migration, and data validation.
+ * CYBERDRIVE 2099: APEX OVERDRIVE — Versioned Persistence, Loadout & Telemetry Save System
+ * GEMINI.md §2 Standard:
+ * - Safe try/catch localStorage with fallback in-memory storage
+ * - Schema v2 migration preserving v1 saves seamlessly
+ * - Persists unlocked hypercars, garage parts (wings, rims, liveries), weapon loadouts,
+ *   per-circuit best lap times, Grand Prix cup trophies, achievements, and accessibility settings
  */
 
-const STORAGE_KEY = 'CYBERDRIVE_2099_SAVE_DATA';
-const CURRENT_VERSION = 1;
+import { GameModeId, WeaponId } from '../config/constants.js';
 
-const DEFAULT_SAVE = {
+const STORAGE_KEY = 'CYBERDRIVE_2099_SAVE_DATA';
+const CURRENT_VERSION = 2;
+
+export const DEFAULT_SAVE = {
   version: CURRENT_VERSION,
   highScore: 0,
   maxSector: 1,
   totalDistance: 0,
   totalFlightTime: 0,
-  credits: 0,
-  unlockedShips: [0],
+  totalRacesRun: 0,
+  totalGrandPrixWins: 0,
+  totalBossesDefeated: 0,
+  totalBarrelRolls: 0,
+  credits: 500,
+
+  // Fleet & Garage Customizer State
+  unlockedShips: [0, 1, 2],
   selectedShip: 0,
   engineColor: '#00ffff',
+  selectedGameMode: GameModeId.GRAND_PRIX,
+  selectedCircuit: 0,
+  selectedCup: 'neon_cup',
+
+  unlockedWings: ['stock_gt'],
+  unlockedRims: ['cyber_spoke'],
+  unlockedLiveries: ['factory'],
+
+  loadout: {
+    wingId: 'stock_gt',
+    rimId: 'cyber_spoke',
+    liveryId: 'factory',
+    primaryWeapon: WeaponId.PLASMA_CANNONS,
+    secondaryWeapon: WeaponId.SWARM_MISSILES
+  },
+
+  // Tech Lab Upgrade Levels (1..5)
   upgrades: {
     cannons: 1,
     shields: 1,
     magnet: 0,
-    overdrive: 1,
+    overdrive: 1
   },
+
+  // Per-Circuit Records & Championship Trophies
+  circuitRecords: {},
+  cupTrophies: {},
   achievements: {},
+
+  // Audio, Graphics, Camera & Accessibility Settings
   settings: {
     volMaster: 85,
     volMusic: 80,
     volSfx: 90,
+    volVoice: 85,
     qualityTier: 'high',
     bloomEnabled: true,
     particlesEnabled: true,
+    weatherEnabled: true,
     shakeIntensity: 80,
     baseFov: 66,
     reducedMotion: false,
-    colorblindMode: 'none'
+    colorblindMode: 'none',
+    cameraMode: 'CHASE_DYNAMIC',
+    hudScale: 100,
+    keybinds: null
   }
 };
 
-class SaveSystem {
+export class SaveSystem {
   constructor() {
     this.data = this._load();
   }
 
+  _cloneDefaults() {
+    return JSON.parse(JSON.stringify(DEFAULT_SAVE));
+  }
+
   _load() {
     try {
+      if (typeof localStorage === 'undefined') {
+        return this._cloneDefaults();
+      }
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...DEFAULT_SAVE };
+      if (!raw) return this._cloneDefaults();
 
       const parsed = JSON.parse(raw);
       if (typeof parsed !== 'object' || parsed === null) {
-        return { ...DEFAULT_SAVE };
+        return this._cloneDefaults();
       }
 
-      // Version check and migration if needed
       if (parsed.version !== CURRENT_VERSION) {
         return this._migrate(parsed);
       }
 
-      // Safe merge with defaults to ensure all fields exist
-      return {
-        ...DEFAULT_SAVE,
-        ...parsed,
-        upgrades: {
-          ...DEFAULT_SAVE.upgrades,
-          ...(parsed.upgrades || {})
-        },
-        achievements: {
-          ...DEFAULT_SAVE.achievements,
-          ...(parsed.achievements || {})
-        },
-        settings: {
-          ...DEFAULT_SAVE.settings,
-          ...(parsed.settings || {})
-        }
-      };
+      return this._mergeWithDefaults(parsed);
     } catch (e) {
       console.warn('[SaveSystem] Storage unavailable or corrupted, using in-memory defaults:', e);
-      return { ...DEFAULT_SAVE };
+      return this._cloneDefaults();
     }
   }
 
+  _mergeWithDefaults(parsed) {
+    const base = this._cloneDefaults();
+    return {
+      ...base,
+      ...parsed,
+      unlockedShips: Array.isArray(parsed.unlockedShips) && parsed.unlockedShips.length > 0
+        ? Array.from(new Set([...base.unlockedShips, ...parsed.unlockedShips]))
+        : base.unlockedShips,
+      unlockedWings: Array.isArray(parsed.unlockedWings)
+        ? Array.from(new Set([...base.unlockedWings, ...parsed.unlockedWings]))
+        : base.unlockedWings,
+      unlockedRims: Array.isArray(parsed.unlockedRims)
+        ? Array.from(new Set([...base.unlockedRims, ...parsed.unlockedRims]))
+        : base.unlockedRims,
+      unlockedLiveries: Array.isArray(parsed.unlockedLiveries)
+        ? Array.from(new Set([...base.unlockedLiveries, ...parsed.unlockedLiveries]))
+        : base.unlockedLiveries,
+      loadout: {
+        ...base.loadout,
+        ...(parsed.loadout || {})
+      },
+      upgrades: {
+        ...base.upgrades,
+        ...(parsed.upgrades || {})
+      },
+      circuitRecords: {
+        ...base.circuitRecords,
+        ...(parsed.circuitRecords || {})
+      },
+      cupTrophies: {
+        ...base.cupTrophies,
+        ...(parsed.cupTrophies || {})
+      },
+      achievements: {
+        ...base.achievements,
+        ...(parsed.achievements || {})
+      },
+      settings: {
+        ...base.settings,
+        ...(parsed.settings || {})
+      }
+    };
+  }
+
   _migrate(oldData) {
-    // Migration logic for future updates
-    const migrated = { ...DEFAULT_SAVE, ...oldData, version: CURRENT_VERSION };
-    this.save();
-    return migrated;
+    const merged = this._mergeWithDefaults(oldData);
+    merged.version = CURRENT_VERSION;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      }
+    } catch {
+      // Ignore write failures in private browsing
+    }
+    return merged;
   }
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      }
     } catch (e) {
       console.warn('[SaveSystem] Unable to write to localStorage:', e);
     }
+  }
+
+  resetAll() {
+    this.data = this._cloneDefaults();
+    this.save();
   }
 
   get(key) {
@@ -113,6 +200,49 @@ class SaveSystem {
     this.save();
   }
 
+  getLoadout() {
+    return this.data.loadout;
+  }
+
+  setLoadoutPart(slotKey, value) {
+    if (!this.data.loadout) {
+      this.data.loadout = { ...DEFAULT_SAVE.loadout };
+    }
+    this.data.loadout[slotKey] = value;
+    this.save();
+  }
+
+  isShipUnlocked(shipIndex) {
+    return this.data.unlockedShips.indexOf(shipIndex) !== -1;
+  }
+
+  unlockShip(shipIndex, cost = 0) {
+    if (this.isShipUnlocked(shipIndex)) return true;
+    if (this.data.credits < cost) return false;
+    this.data.credits -= cost;
+    this.data.unlockedShips.push(shipIndex);
+    this.save();
+    return true;
+  }
+
+  isPartUnlocked(category, partId) {
+    const listKey = category === 'wing' ? 'unlockedWings'
+      : (category === 'rim' ? 'unlockedRims' : 'unlockedLiveries');
+    const arr = this.data[listKey] || [];
+    return arr.indexOf(partId) !== -1;
+  }
+
+  unlockPart(category, partId, cost = 0) {
+    if (this.isPartUnlocked(category, partId)) return true;
+    if (this.data.credits < cost) return false;
+    const listKey = category === 'wing' ? 'unlockedWings'
+      : (category === 'rim' ? 'unlockedRims' : 'unlockedLiveries');
+    this.data.credits -= cost;
+    this.data[listKey].push(partId);
+    this.save();
+    return true;
+  }
+
   getUpgradeLevel(id) {
     return this.data.upgrades[id] ?? 1;
   }
@@ -128,7 +258,7 @@ class SaveSystem {
   }
 
   addCredits(amount) {
-    this.data.credits = (this.data.credits || 0) + Math.floor(amount);
+    this.data.credits = Math.max(0, (this.data.credits || 0) + Math.floor(amount));
     this.save();
     return this.data.credits;
   }
@@ -146,7 +276,34 @@ class SaveSystem {
     return true;
   }
 
-  recordRunResult(score, distance, sectorReached, timeSeconds) {
+  recordCircuitLapTime(circuitId, lapSeconds) {
+    if (!Number.isFinite(lapSeconds) || lapSeconds <= 0) return false;
+    const prev = this.data.circuitRecords[circuitId];
+    if (!prev || lapSeconds < prev) {
+      this.data.circuitRecords[circuitId] = Number(lapSeconds.toFixed(3));
+      this.save();
+      return true;
+    }
+    return false;
+  }
+
+  getCircuitBestLap(circuitId) {
+    return this.data.circuitRecords[circuitId] || null;
+  }
+
+  recordCupTrophy(cupId, position, reward = 0) {
+    const prevBest = this.data.cupTrophies[cupId] || 99;
+    if (position < prevBest) {
+      this.data.cupTrophies[cupId] = position;
+    }
+    if (position === 1) {
+      this.data.totalGrandPrixWins = (this.data.totalGrandPrixWins || 0) + 1;
+    }
+    this.data.credits = (this.data.credits || 0) + Math.floor(reward);
+    this.save();
+  }
+
+  recordRunResult(score, distance, sectorReached, timeSeconds, extraStats = null) {
     let newRecord = false;
     if (score > this.data.highScore) {
       this.data.highScore = Math.floor(score);
@@ -155,9 +312,22 @@ class SaveSystem {
     if (sectorReached > this.data.maxSector) {
       this.data.maxSector = sectorReached;
     }
-    this.data.totalDistance += distance;
-    this.data.totalFlightTime += timeSeconds;
+    this.data.totalDistance += Number(distance) || 0;
+    this.data.totalFlightTime += Number(timeSeconds) || 0;
+    this.data.totalRacesRun = (this.data.totalRacesRun || 0) + 1;
     this.data.credits += Math.floor(score / 50);
+
+    if (extraStats) {
+      if (extraStats.barrelRolls) {
+        this.data.totalBarrelRolls = (this.data.totalBarrelRolls || 0) + extraStats.barrelRolls;
+      }
+      if (extraStats.bossesDefeated) {
+        this.data.totalBossesDefeated = (this.data.totalBossesDefeated || 0) + extraStats.bossesDefeated;
+      }
+      if (extraStats.racePosition === 1) {
+        this.data.totalGrandPrixWins = (this.data.totalGrandPrixWins || 0) + 1;
+      }
+    }
 
     this.save();
     return newRecord;

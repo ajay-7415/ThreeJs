@@ -1,80 +1,319 @@
 /**
- * CYBERDRIVE 2099 - Lightweight Zero-Allocation Event Bus
- * GEMINI.md §2 Standard: Decouples gameplay logic from UI, VFX, and audio.
+ * CYBERDRIVE 2099: APEX OVERDRIVE — Zero-Allocation Event Bus & Telemetry Dispatcher
+ * Engineered to Top 1% Three.js Standards:
+ * - Zero per-emit heap allocations (classic indexed loops, no spread/closures in hot path)
+ * - Priority-ordered listener queues, one-shot listeners, and wildcard diagnostics
+ * - Fixed-capacity ring-buffer event history for deterministic replay & telemetry debugging
+ * - Comprehensive strongly-typed event dictionary covering Grand Prix, Weapons, Spline Physics,
+ *   Airborne Stunts, 4 Mega-Bosses, Cyber-Augment Drafting, Radio Comms, and Photo Mode
  */
 
-class EventBus {
+const HISTORY_CAPACITY = 128;
+
+export class EventBus {
   constructor() {
+    /** @type {Map<string, Array<{fn: Function, priority: number, once: boolean, ctx: any}>>} */
     this.events = new Map();
+
+    /** @type {Array<Function>} */
+    this.wildcardListeners = [];
+
+    // Pre-allocated ring buffer for recent event telemetry (zero hot-path object creation)
+    this.historyNames = new Array(HISTORY_CAPACITY).fill('');
+    this.historyTimes = new Float64Array(HISTORY_CAPACITY);
+    this.historyPayloads = new Array(HISTORY_CAPACITY).fill(null);
+    this.historyCursor = 0;
+    this.totalEmitted = 0;
+    this.mutedEvents = new Set();
   }
 
-  on(event, handler) {
+  /**
+   * Subscribe a callback to an event channel.
+   * @param {string} event
+   * @param {Function} handler
+   * @param {number} [priority=0] Higher priority executes first
+   * @param {any} [context=null] Optional `this` binding
+   * @returns {Function} Unsubscribe closure
+   */
+  on(event, handler, priority = 0, context = null) {
+    if (typeof handler !== 'function') {
+      return () => {};
+    }
     if (!this.events.has(event)) {
       this.events.set(event, []);
     }
-    this.events.get(event).push(handler);
+    const queue = this.events.get(event);
+    const entry = { fn: handler, priority, once: false, ctx: context };
+    queue.push(entry);
+
+    if (queue.length > 1 && priority !== 0) {
+      queue.sort((a, b) => b.priority - a.priority);
+    }
+
     return () => this.off(event, handler);
   }
 
+  /**
+   * Subscribe a one-shot callback that automatically unsubscribes after first invocation.
+   * @param {string} event
+   * @param {Function} handler
+   * @param {number} [priority=0]
+   * @param {any} [context=null]
+   * @returns {Function}
+   */
+  once(event, handler, priority = 0, context = null) {
+    if (typeof handler !== 'function') {
+      return () => {};
+    }
+    if (!this.events.has(event)) {
+      this.events.set(event, []);
+    }
+    const queue = this.events.get(event);
+    const entry = { fn: handler, priority, once: true, ctx: context };
+    queue.push(entry);
+
+    if (queue.length > 1 && priority !== 0) {
+      queue.sort((a, b) => b.priority - a.priority);
+    }
+
+    return () => this.off(event, handler);
+  }
+
+  /**
+   * Remove a specific handler from an event channel.
+   * @param {string} event
+   * @param {Function} handler
+   */
   off(event, handler) {
-    const handlers = this.events.get(event);
-    if (!handlers) return;
-    const index = handlers.indexOf(handler);
-    if (index !== -1) {
-      handlers.splice(index, 1);
+    const queue = this.events.get(event);
+    if (!queue) return;
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (queue[i].fn === handler) {
+        queue.splice(i, 1);
+      }
     }
   }
 
-  emit(event, a, b, c, d) {
-    const handlers = this.events.get(event);
-    if (!handlers) return;
-    // Iterate with classic loop to prevent per-call iterator allocation
-    for (let i = 0, len = handlers.length; i < len; i++) {
-      handlers[i](a, b, c, d);
+  /**
+   * Register a wildcard observer notified on every non-muted event.
+   * @param {Function} handler
+   * @returns {Function}
+   */
+  onAny(handler) {
+    if (typeof handler !== 'function') return () => {};
+    this.wildcardListeners.push(handler);
+    return () => {
+      const idx = this.wildcardListeners.indexOf(handler);
+      if (idx !== -1) this.wildcardListeners.splice(idx, 1);
+    };
+  }
+
+  /**
+   * Temporarily mute or unmute a specific event channel.
+   * @param {string} event
+   * @param {boolean} muted
+   */
+  setMuted(event, muted) {
+    if (muted) {
+      this.mutedEvents.add(event);
+    } else {
+      this.mutedEvents.delete(event);
     }
   }
 
+  /**
+   * Dispatch an event with up to 5 positional arguments without allocating rest arrays.
+   * @param {string} event
+   * @param {any} [a]
+   * @param {any} [b]
+   * @param {any} [c]
+   * @param {any} [d]
+   * @param {any} [e]
+   */
+  emit(event, a, b, c, d, e) {
+    if (this.mutedEvents.has(event)) return;
+
+    // Record in pre-allocated circular telemetry buffer
+    const slot = this.historyCursor;
+    this.historyNames[slot] = event;
+    this.historyTimes[slot] = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.historyPayloads[slot] = a !== undefined ? a : null;
+    this.historyCursor = (slot + 1) % HISTORY_CAPACITY;
+    this.totalEmitted++;
+
+    const queue = this.events.get(event);
+    if (queue && queue.length > 0) {
+      // Iterate forward with classic index loop; handle `once` removals safely
+      for (let i = 0; i < queue.length; i++) {
+        const item = queue[i];
+        if (!item) continue;
+        if (item.once) {
+          queue.splice(i, 1);
+          i--;
+        }
+        try {
+          if (item.ctx) {
+            item.fn.call(item.ctx, a, b, c, d, e);
+          } else {
+            item.fn(a, b, c, d, e);
+          }
+        } catch (err) {
+          console.error(`[EventBus] Handler error on "${event}":`, err);
+        }
+      }
+    }
+
+    if (this.wildcardListeners.length > 0) {
+      for (let i = 0; i < this.wildcardListeners.length; i++) {
+        try {
+          this.wildcardListeners[i](event, a, b, c, d, e);
+        } catch (err) {
+          console.error('[EventBus] Wildcard handler error:', err);
+        }
+      }
+    }
+  }
+
+  /**
+   * Count active listeners for a given event or across the entire bus.
+   * @param {string} [event]
+   * @returns {number}
+   */
+  listenerCount(event) {
+    if (event) {
+      const q = this.events.get(event);
+      return q ? q.length : 0;
+    }
+    let total = 0;
+    this.events.forEach((q) => {
+      total += q.length;
+    });
+    return total;
+  }
+
+  /**
+   * Retrieve the last N emitted event records for diagnostic inspection.
+   * @param {number} [count=16]
+   * @returns {Array<{event: string, time: number, payload: any}>}
+   */
+  getRecentHistory(count = 16) {
+    const out = [];
+    const limit = Math.min(count, HISTORY_CAPACITY, this.totalEmitted);
+    for (let i = 0; i < limit; i++) {
+      const idx = (this.historyCursor - 1 - i + HISTORY_CAPACITY * 2) % HISTORY_CAPACITY;
+      out.push({
+        event: this.historyNames[idx],
+        time: this.historyTimes[idx],
+        payload: this.historyPayloads[idx]
+      });
+    }
+    return out;
+  }
+
+  /**
+   * Clear all listeners and reset history counters.
+   */
   clear() {
     this.events.clear();
+    this.wildcardListeners.length = 0;
+    this.mutedEvents.clear();
+    this.historyCursor = 0;
+    this.totalEmitted = 0;
   }
 }
 
 export const eventBus = new EventBus();
 
-// Core Event Types
+/**
+ * Canonical Event Dictionary for CYBERDRIVE 2099: APEX OVERDRIVE
+ */
 export const Events = {
-  // Gameplay Events
+  // Core Score, Combo, Speed & Progression
   SCORE_UPDATE: 'SCORE_UPDATE',
   COMBO_UPDATE: 'COMBO_UPDATE',
   SHIELD_UPDATE: 'SHIELD_UPDATE',
   BOOST_UPDATE: 'BOOST_UPDATE',
   SPEED_UPDATE: 'SPEED_UPDATE',
   SECTOR_CHANGE: 'SECTOR_CHANGE',
+  CIRCUIT_CHANGED: 'CIRCUIT_CHANGED',
+  GAME_MODE_CHANGED: 'GAME_MODE_CHANGED',
+
+  // Driving, Stunts, Track Features & Physics
   GRAZE_TRIGGER: 'GRAZE_TRIGGER',
   COLLISION: 'COLLISION',
   ORB_COLLECTED: 'ORB_COLLECTED',
   DRONE_DESTROYED: 'DRONE_DESTROYED',
   CAR_OVERTAKEN: 'CAR_OVERTAKEN',
+  SLIPSTREAM_ACTIVE: 'SLIPSTREAM_ACTIVE',
+  DRIFT_CHARGE: 'DRIFT_CHARGE',
+  DRIFT_RELEASE: 'DRIFT_RELEASE',
+  AIRBORNE_LAUNCH: 'AIRBORNE_LAUNCH',
+  AIRBORNE_LANDING: 'AIRBORNE_LANDING',
+  BARREL_ROLL_COMPLETE: 'BARREL_ROLL_COMPLETE',
+  PIT_REPAIR_TICK: 'PIT_REPAIR_TICK',
+  SPLIT_ROUTE_ENTER: 'SPLIT_ROUTE_ENTER',
+  TUNNEL_STATE_CHANGE: 'TUNNEL_STATE_CHANGE',
+  WALL_SCRAPE: 'WALL_SCRAPE',
+
+  // Grand Prix, Laps, Checkpoints & Ghost Telemetry
   RACE_POSITION_UPDATE: 'RACE_POSITION_UPDATE',
+  GRAND_PRIX_STANDINGS: 'GRAND_PRIX_STANDINGS',
+  LAP_COMPLETED: 'LAP_COMPLETED',
+  FINAL_LAP_TRIGGER: 'FINAL_LAP_TRIGGER',
+  SECTOR_SPLIT_TIME: 'SECTOR_SPLIT_TIME',
+  RACE_FINISHED: 'RACE_FINISHED',
+  GHOST_DELTA_UPDATE: 'GHOST_DELTA_UPDATE',
+  CONTRACT_PROGRESS: 'CONTRACT_PROGRESS',
+  CONTRACT_COMPLETED: 'CONTRACT_COMPLETED',
+
+  // Player Combat, Weapons & Tactical Systems
   PLAYER_DEATH: 'PLAYER_DEATH',
   PLAYER_FIRE: 'PLAYER_FIRE',
+  PLAYER_SECONDARY_FIRE: 'PLAYER_SECONDARY_FIRE',
   PLAYER_EMP: 'PLAYER_EMP',
   EMP_UPDATE: 'EMP_UPDATE',
+  WEAPON_SWITCH: 'WEAPON_SWITCH',
+  WEAPON_HEAT_UPDATE: 'WEAPON_HEAT_UPDATE',
+  SECONDARY_AMMO_UPDATE: 'SECONDARY_AMMO_UPDATE',
   SHIELD_HIT: 'SHIELD_HIT',
+  SHIELD_PARRY: 'SHIELD_PARRY',
   HIT_MARKER: 'HIT_MARKER',
+  TARGET_LOCK_UPDATE: 'TARGET_LOCK_UPDATE',
+  MINE_DROPPED: 'MINE_DROPPED',
+  MINE_DETONATED: 'MINE_DETONATED',
+
+  // UI Popups, Radio Comms, Augments & Medals
   FLOATING_TEXT: 'FLOATING_TEXT',
   ACHIEVEMENT_UNLOCKED: 'ACHIEVEMENT_UNLOCKED',
+  RADIO_COMMS: 'RADIO_COMMS',
+  AUGMENT_DRAFT_OPEN: 'AUGMENT_DRAFT_OPEN',
+  AUGMENT_SELECTED: 'AUGMENT_SELECTED',
+  GARAGE_LOADOUT_CHANGED: 'GARAGE_LOADOUT_CHANGED',
 
-  // Boss Combat Events (§4.3)
+  // Mega-Boss Encounters (Omega-7, Valkyrie-X, Cerberus Train, Chronos Core)
   BOSS_SPAWN: 'BOSS_SPAWN',
   BOSS_UPDATE: 'BOSS_UPDATE',
+  BOSS_PHASE_CHANGE: 'BOSS_PHASE_CHANGE',
   BOSS_DEFEATED: 'BOSS_DEFEATED',
   BOSS_WARNING: 'BOSS_WARNING',
+  BOSS_ATTACK_TELEGRAPH: 'BOSS_ATTACK_TELEGRAPH',
 
-  // System Events
+  // Camera, Weather, Graphics & System Lifecycle
+  CAMERA_MODE_CYCLE: 'CAMERA_MODE_CYCLE',
+  CAMERA_MODE_CHANGED: 'CAMERA_MODE_CHANGED',
+  REAR_VIEW_TOGGLE: 'REAR_VIEW_TOGGLE',
+  PHOTO_MODE_TOGGLE: 'PHOTO_MODE_TOGGLE',
+  PHOTO_MODE_UPDATE: 'PHOTO_MODE_UPDATE',
+  WEATHER_CHANGE: 'WEATHER_CHANGE',
+  LIGHTNING_FLASH: 'LIGHTNING_FLASH',
   QUALITY_CHANGE: 'QUALITY_CHANGE',
   VOLUME_CHANGE: 'VOLUME_CHANGE',
   SHAKE_CAMERA: 'SHAKE_CAMERA',
   CONTEXT_LOST: 'CONTEXT_LOST',
-  CONTEXT_RESTORED: 'CONTEXT_RESTORED'
+  CONTEXT_RESTORED: 'CONTEXT_RESTORED',
+  RENDERER_RESIZE: 'RENDERER_RESIZE',
+  TOGGLE_PAUSE: 'TOGGLE_PAUSE',
+  TOGGLE_BLOOM: 'TOGGLE_BLOOM',
+  TOGGLE_PARTICLES: 'TOGGLE_PARTICLES',
+  SETTINGS_CHANGED: 'SETTINGS_CHANGED'
 };
