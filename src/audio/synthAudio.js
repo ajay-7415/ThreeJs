@@ -110,11 +110,11 @@ class ProceduralAudioEngine {
       }
     };
 
-    window.addEventListener('pointerdown', unlockHandler, { once: false });
-    window.addEventListener('keydown', unlockHandler, { once: false });
+    if (typeof window !== 'undefined') window.addEventListener('pointerdown', unlockHandler, { once: false });
+    if (typeof window !== 'undefined') window.addEventListener('keydown', unlockHandler, { once: false });
 
     // Handle tab visibility changes (§4.1 & §5.1)
-    document.addEventListener('visibilitychange', () => {
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         if (this.ctx && this.ctx.state === 'running') {
           this.ctx.suspend();

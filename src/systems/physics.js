@@ -14,6 +14,10 @@ import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { particleSystem } from '../entities/particles.js';
 import { bossManager, BossState } from '../entities/boss.js';
 import { inputSystem } from './input.js';
+import { weaponSystem } from './weaponSystem.js';
+import { grandPrixGrid } from '../ai/grandPrixGrid.js';
+import { gameModeDirector } from '../modes/gameModes.js';
+import { raceDirector } from './raceDirector.js';
 
 class PhysicsSystem {
   constructor() {
@@ -132,6 +136,11 @@ class PhysicsSystem {
     );
 
     // 2. Update Obstacle & Collectible Simulation
+    weaponSystem.update(dt, playerVessel, obstacleManager.obstacles);
+    if (gameModeDirector.spec && gameModeDirector.spec.hasRivals) {
+      grandPrixGrid.update(dt, playerVessel, obstacleManager.obstacles);
+    }
+    raceDirector.update(dt, playerVessel.physics ? playerVessel.physics.isDrifting : false);
     obstacleManager.update(dt, playerVessel.position.z, difficulty);
 
     // 3. Collision Broadphase & Narrowphase Checks (§4.2)
