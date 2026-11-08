@@ -1,0 +1,285 @@
+/**
+ * CYBERDRIVE 2099: APEX OVERDRIVE — 12-Car Grand Prix Grid, Standings & Collision Director
+ * GEMINI.md §1.2, §4.1, §4.2 & §4.3 Standard:
+ * - 12-Car Championship Grid: 1 Player Vessel + 11 AI Rivals
+ * - Zero hot-path heap allocations during 60 Hz rank sorting & collision resolution
+ * - Features:
+ *   1. 2x6 Staggered Formula 1 Starting Grid
+ *   2. In-place continuous race rank calculation & gap interval tracking (P1-P12)
+ *   3. Car-to-Car OBB & bumper contact solver via resolveVehicleBumperImpulse
+ *   4. Slipstream Drafting Pocket detection behind rival hypercars
+ *   5. Grand Prix Championship points distribution table
+ */
+
+import * as THREE from 'three';
+import { CONFIG } from '../config/constants.js';
+import { eventBus, Events } from '../core/eventBus.js';
+import { RivalDriver } from './rivalBrain.js';
+import { resolveVehicleBumperImpulse } from '../math/obbCollider.js';
+
+export class GrandPrixGrid {
+  constructor() {
+    this.root = new THREE.Group();
+    this.rivals = [];
+    this.lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS || 2400;
+    this.totalLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS || 3;
+
+    // Pre-allocated Standings Structure (12 Competitors: Player + 11 Rivals)
+    this.competitors = [];
+    this.playerSlot = {
+      isPlayer: true,
+      name: 'YOU',
+      callsign: 'PILOT-01',
+      team: 'CYBER-APEX INDEPENDENT',
+      color: 0x00ffff,
+      s: 0,
+      d: 0,
+      h: 0,
+      speed: CONFIG.PHYSICS.BASE_SPEED,
+      latVel: 0,
+      halfWidth: 1.15,
+      halfLength: 2.25,
+      mass: 1.0,
+      currentLap: 1,
+      totalProgress: 0,
+      rank: 1,
+      gapSeconds: 0
+    };
+
+    this.previousPlayerRank = 1;
+    this.standingsUpdateTimer = 0;
+
+    // Championship Standings (Points accumulated across Cup)
+    this.championshipPoints = new Map();
+
+    this._initRivalDrivers();
+  }
+
+  _initRivalDrivers() {
+    const list = CONFIG.AI_RIVALS || [];
+    for (let i = 0; i < list.length; i++) {
+      const driver = new RivalDriver(list[i], i);
+      this.rivals.push(driver);
+      this.root.add(driver.root);
+
+      this.championshipPoints.set(driver.id, 0);
+    }
+    this.championshipPoints.set('player', 0);
+  }
+
+  /**
+   * Reset grid for a new Grand Prix race
+   * @param {number} playerStartGridSlot 0 = pole (P1), 1 = P2, etc. (Default: P12 for rookie back-of-the-grid charge!)
+   */
+  setupRace(playerStartGridSlot = 11, lapLength = 2400) {
+    this.lapLength = lapLength;
+    this.totalLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS;
+    this.standingsUpdateTimer = 0;
+
+    // Setup Rivals
+    let rivalSlot = 0;
+    for (let slot = 0; slot < 12; slot++) {
+      if (slot === playerStartGridSlot) {
+        // Player's starting grid position
+        const row = Math.floor(slot / 2);
+        const col = slot % 2;
+        this.playerSlot.s = -row * 12.0 - 15.0;
+        this.playerSlot.d = col === 0 ? -4.5 : 4.5;
+        this.playerSlot.currentLap = 1;
+        this.playerSlot.totalProgress = this.playerSlot.s;
+        this.playerSlot.rank = slot + 1;
+      } else if (rivalSlot < this.rivals.length) {
+        const rival = this.rivals[rivalSlot];
+        rival.resetToGrid(slot, lapLength);
+        rivalSlot++;
+      }
+    }
+
+    this.previousPlayerRank = playerStartGridSlot + 1;
+
+    // Populate competitors array for in-place sorting
+    this.competitors.length = 0;
+    this.competitors.push(this.playerSlot);
+    for (let i = 0; i < this.rivals.length; i++) {
+      this.competitors.push(this.rivals[i]);
+    }
+  }
+
+  savePrevState() {
+    for (let i = 0; i < this.rivals.length; i++) {
+      this.rivals[i].savePrevState();
+    }
+  }
+
+  /**
+   * Fixed-Step Update (60 Hz)
+   * @param {number} dt Timestep
+   * @param {object} playerVessel Player vessel reference
+   * @param {Array<object>} obstacles Active track hazards
+   */
+  update(dt, playerVessel, obstacles) {
+    // 1. Sync Player Data
+    this.playerSlot.s = playerVessel.physics.s;
+    this.playerSlot.d = playerVessel.physics.d;
+    this.playerSlot.h = playerVessel.physics.h;
+    this.playerSlot.speed = playerVessel.forwardVelocity;
+    this.playerSlot.latVel = playerVessel.lateralVelocity;
+    this.playerSlot.currentLap = Math.max(1, Math.floor(this.playerSlot.s / this.lapLength) + 1);
+    this.playerSlot.totalProgress = this.playerSlot.s;
+
+    // 2. Update All AI Rivals
+    for (let i = 0; i < this.rivals.length; i++) {
+      const rival = this.rivals[i];
+      rival.update(dt, this.playerSlot.s, obstacles, this.lapLength);
+      rival.totalProgress = rival.s;
+    }
+
+    // 3. Resolve Car-to-Car Bumper & Side-Check Collisions
+    this._resolveGridCollisions(playerVessel);
+
+    // 4. Check Player Slipstream Drafting Pocket
+    this._checkSlipstream(playerVessel, dt);
+
+    // 5. In-Place Standings Sorting & Overtake Evaluation
+    this._updateStandings(playerVessel, dt);
+  }
+
+  _resolveGridCollisions(playerVessel) {
+    // Player vs Rivals
+    for (let i = 0; i < this.rivals.length; i++) {
+      const rival = this.rivals[i];
+      const ds = Math.abs(rival.s - this.playerSlot.s);
+      if (ds > 12.0) continue;
+
+      const contact = resolveVehicleBumperImpulse(this.playerSlot, rival, CONFIG.PHYSICS.CAR_BUMPER_RESTITUTION);
+      if (contact) {
+        // Sync lateral velocity and displacement back to player physics
+        playerVessel.physics.d = this.playerSlot.d;
+        playerVessel.physics.lateralVelocity = this.playerSlot.latVel;
+        playerVessel.forwardVelocity = this.playerSlot.speed;
+
+        eventBus.emit(Events.COLLISION, 'RIVAL_BUMPER');
+        eventBus.emit(Events.SHAKE_CAMERA, 0.42);
+        rival.triggerRadioQuote();
+      }
+    }
+
+    // Rival vs Rival
+    for (let i = 0; i < this.rivals.length; i++) {
+      const rA = this.rivals[i];
+      for (let j = i + 1; j < this.rivals.length; j++) {
+        const rB = this.rivals[j];
+        const ds = Math.abs(rB.s - rA.s);
+        if (ds > 10.0) continue;
+
+        resolveVehicleBumperImpulse(rA, rB, 0.55);
+      }
+    }
+  }
+
+  _checkSlipstream(playerVessel, dt) {
+    let inDraft = false;
+    for (let i = 0; i < this.rivals.length; i++) {
+      const rival = this.rivals[i];
+      const distAhead = rival.s - this.playerSlot.s;
+
+      // Drafting pocket: 4m to 32m directly ahead, within 2.2m lateral lane
+      if (distAhead > 4.0 && distAhead < CONFIG.SCORING.SLIPSTREAM_DISTANCE) {
+        if (Math.abs(rival.d - this.playerSlot.d) < 2.4) {
+          inDraft = true;
+          playerVessel.rechargeBoost(22 * dt);
+          playerVessel.rechargeEmp(16 * dt);
+          break;
+        }
+      }
+    }
+
+    if (inDraft) {
+      eventBus.emit(Events.SLIPSTREAM_ACTIVE, true);
+    }
+  }
+
+  _updateStandings(playerVessel, dt) {
+    // Sort competitors in-place by total progress descending (P1 at index 0)
+    this.competitors.sort((a, b) => b.totalProgress - a.totalProgress);
+
+    // Assign rank positions and calculate time intervals
+    const leaderProgress = this.competitors[0].totalProgress;
+    for (let i = 0; i < this.competitors.length; i++) {
+      const comp = this.competitors[i];
+      comp.rank = i + 1;
+
+      const refSpeed = Math.max(35, comp.speed || 60);
+      comp.gapSeconds = (leaderProgress - comp.totalProgress) / refSpeed;
+    }
+
+    const currentPlayerRank = this.playerSlot.rank;
+
+    // Detect Player Overtakes & Emit Events
+    if (currentPlayerRank < this.previousPlayerRank) {
+      const passedCount = this.previousPlayerRank - currentPlayerRank;
+      eventBus.emit(Events.CAR_OVERTAKEN, passedCount);
+      eventBus.emit(Events.RACE_POSITION_UPDATE, currentPlayerRank, 12);
+      eventBus.emit(
+        Events.FLOATING_TEXT,
+        `P${currentPlayerRank} // OVERTAKE!`,
+        '#00ffff'
+      );
+      this.previousPlayerRank = currentPlayerRank;
+    } else if (currentPlayerRank > this.previousPlayerRank) {
+      eventBus.emit(Events.RACE_POSITION_UPDATE, currentPlayerRank, 12);
+      this.previousPlayerRank = currentPlayerRank;
+    }
+
+    // Periodic Standings Broadcast (4 Hz for smooth UI HUD ticker)
+    this.standingsUpdateTimer += dt;
+    if (this.standingsUpdateTimer >= 0.25) {
+      this.standingsUpdateTimer = 0;
+      eventBus.emit(Events.GRAND_PRIX_STANDINGS, this.competitors);
+    }
+  }
+
+  /**
+   * Finalize Grand Prix Race and Distribute Championship Points
+   * @returns {Array<object>} Final classification
+   */
+  finishRace() {
+    const pointsTable = CONFIG.SCORING.GRAND_PRIX_POINTS_TABLE || [25, 18, 15, 12, 10, 8, 6, 4, 2, 1, 0, 0];
+    const results = [];
+
+    for (let i = 0; i < this.competitors.length; i++) {
+      const c = this.competitors[i];
+      const pts = pointsTable[i] || 0;
+      const key = c.isPlayer ? 'player' : c.id;
+
+      const prevPts = this.championshipPoints.get(key) || 0;
+      this.championshipPoints.set(key, prevPts + pts);
+
+      results.push({
+        rank: i + 1,
+        isPlayer: !!c.isPlayer,
+        name: c.name,
+        callsign: c.callsign,
+        team: c.team,
+        color: c.color,
+        pointsAwarded: pts,
+        totalPoints: prevPts + pts,
+        gapSeconds: Number(c.gapSeconds.toFixed(2))
+      });
+    }
+
+    eventBus.emit(Events.RACE_FINISHED, results);
+    return results;
+  }
+
+  /**
+   * Render Interpolation
+   */
+  interpolate(alpha, rawDt) {
+    for (let i = 0; i < this.rivals.length; i++) {
+      this.rivals[i].interpolate(alpha, rawDt);
+    }
+  }
+}
+
+export const grandPrixGrid = new GrandPrixGrid();

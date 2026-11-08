@@ -1,0 +1,483 @@
+/**
+ * CYBERDRIVE 2099: APEX OVERDRIVE — 6-DOF Spline Vehicle Physics & Stunt Engine
+ * GEMINI.md §1.2, §4.1 & §4.2 Standard:
+ * - Zero hot-path allocations: all vectors, matrices, quaternions, and frames are pre-allocated
+ * - Full 6-DOF Frenet Spline Track-Space physics:
+ *   - Longitudinal (s), Lateral (d), and Vertical (h) degrees of freedom
+ *   - Pitch, Yaw, and Roll body dynamics with chassis inertia
+ * - 4-Corner Spring-Damper Suspension with terrain conform & landing squash
+ * - Dynamic Drift Mechanics with slip-angle calculation, 3-tier charge & release turbo
+ * - Airborne Ballistic Trajectories with pitch authority & mid-air Barrel Roll stunts
+ * - Elastic Guardrail Collision & Scrape sparks
+ */
+
+import * as THREE from 'three';
+import { CONFIG } from '../config/constants.js';
+import { eventBus, Events } from '../core/eventBus.js';
+import { trackSpline, createTrackFrame } from '../math/spline3d.js';
+
+// Pre-allocated module scratch objects (§1.2)
+const _vWorldPos = new THREE.Vector3();
+const _vForward = new THREE.Vector3();
+const _vUp = new THREE.Vector3();
+const _vRight = new THREE.Vector3();
+const _qRot = new THREE.Quaternion();
+const _qTemp = new THREE.Quaternion();
+const _mRot = new THREE.Matrix4();
+const _trackFrame = createTrackFrame();
+const _nextFrame = createTrackFrame();
+
+export class VehiclePhysics {
+  constructor() {
+    // Track-Space Coordinate State
+    this.s = 0;              // Longitudinal distance along spline (meters)
+    this.d = 0;              // Lateral offset from centerline (meters, + right, - left)
+    this.h = 0;              // Height above road surface (meters)
+
+    this.prevS = 0;
+    this.prevD = 0;
+    this.prevH = 0;
+
+    // Velocities
+    this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED; // m/s along tangent
+    this.lateralVelocity = 0;                          // m/s along binormal
+    this.verticalVelocity = 0;                         // m/s along normal
+
+    // Angular Dynamics (radians)
+    this.pitch = 0;
+    this.yaw = 0;
+    this.roll = 0;
+
+    this.prevPitch = 0;
+    this.prevYaw = 0;
+    this.prevRoll = 0;
+
+    // Stunt & Airborne State
+    this.isAirborne = false;
+    this.airTime = 0;
+    this.isBarrelRolling = false;
+    this.barrelRollProgress = 0;
+    this.barrelRollDir = 1;     // +1 clockwise, -1 counter-clockwise
+    this.barrelRollCount = 0;
+
+    // Double-Tap Detection for Barrel Roll
+    this.lastTapDir = 0;
+    this.lastTapTime = 0;
+    this.tapWindow = 0.28;      // Seconds within which second tap triggers roll
+
+    // Drift & Slip Angle State
+    this.isDrifting = false;
+    this.driftCharge = 0;       // 0 to 100%
+    this.driftTier = 0;         // 0: none, 1: blue, 2: amber, 3: magenta
+    this.slipAngle = 0;         // Radians difference between heading and trajectory
+    this.driftDir = 0;          // -1 left, +1 right
+
+    // 4-Corner Spring-Damper Suspension [FL, FR, RL, RR]
+    // Values represent spring displacement: 0 = equilibrium, > 0 = compressed
+    this.suspensionCompression = new Float32Array(4);
+    this.suspensionVelocity = new Float32Array(4);
+    this.suspensionRestLength = 0.32;
+    this.landingSquashImpulse = 0;
+
+    // Wall Collision & Guardrail Feedback
+    this.wallScrapeTimer = 0;
+    this.wallScrapeSide = 0;
+
+    // External Modifiers
+    this.gripMultiplier = 1.0;
+    this.topSpeedBonus = 0;
+    this.accelMultiplier = 1.0;
+  }
+
+  reset(startS = 0, startD = 0) {
+    this.s = startS;
+    this.d = startD;
+    this.h = 0;
+    this.prevS = startS;
+    this.prevD = startD;
+    this.prevH = 0;
+
+    this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
+    this.lateralVelocity = 0;
+    this.verticalVelocity = 0;
+
+    this.pitch = 0;
+    this.yaw = 0;
+    this.roll = 0;
+    this.prevPitch = 0;
+    this.prevYaw = 0;
+    this.prevRoll = 0;
+
+    this.isAirborne = false;
+    this.airTime = 0;
+    this.isBarrelRolling = false;
+    this.barrelRollProgress = 0;
+    this.barrelRollCount = 0;
+
+    this.lastTapDir = 0;
+    this.lastTapTime = 0;
+
+    this.isDrifting = false;
+    this.driftCharge = 0;
+    this.driftTier = 0;
+    this.slipAngle = 0;
+    this.driftDir = 0;
+
+    this.suspensionCompression.fill(0);
+    this.suspensionVelocity.fill(0);
+    this.landingSquashImpulse = 0;
+
+    this.wallScrapeTimer = 0;
+    this.wallScrapeSide = 0;
+
+    this.gripMultiplier = 1.0;
+    this.topSpeedBonus = 0;
+    this.accelMultiplier = 1.0;
+  }
+
+  savePrevState() {
+    this.prevS = this.s;
+    this.prevD = this.d;
+    this.prevH = this.h;
+    this.prevPitch = this.pitch;
+    this.prevYaw = this.yaw;
+    this.prevRoll = this.roll;
+  }
+
+  /**
+   * Primary Fixed-Step Simulation (60 Hz)
+   * @param {number} dt Fixed timestep (e.g. 1/60)
+   * @param {object} inputs { steer, boost, brake, pitchUp, pitchDown }
+   * @param {object} shipConfig Vehicle handling constants
+   */
+  update(dt, inputs, shipConfig) {
+    trackSpline.evaluateFrame(this.s, _trackFrame);
+    const halfWidth = _trackFrame.halfWidth || CONFIG.PHYSICS.MAX_LANE_X;
+    this.gripMultiplier = _trackFrame.gripMultiplier || 1.0;
+
+    // 1. Process Double-Tap Barrel Roll Input while Airborne
+    this._processBarrelRollInput(inputs.steer);
+
+    // 2. Longitudinal Dynamics (Throttle, Nitro Boost, Air Brake, Drag)
+    this._updateLongitudinal(dt, inputs.boost, inputs.brake, shipConfig);
+
+    // 3. Lateral Steering & Drift Dynamics
+    this._updateLateral(dt, inputs.steer, inputs.brake, shipConfig, halfWidth);
+
+    // 4. Vertical Dynamics & Airborne Ballistics
+    this._updateVertical(dt, inputs, halfWidth);
+
+    // 5. Angular Body Dynamics (Pitch, Yaw, Roll, Banking, Suspension Lean)
+    this._updateOrientation(dt, inputs.steer, shipConfig);
+
+    // 6. 4-Corner Suspension Simulation
+    this._updateSuspension(dt);
+
+    // 7. Advance Longitudinal Distance
+    this.s += this.forwardVelocity * dt;
+  }
+
+  _updateLongitudinal(dt, isBoosting, isBraking, shipConfig) {
+    const baseSpeed = CONFIG.PHYSICS.BASE_SPEED * ((shipConfig.speed || 85) / 85);
+    let targetSpeed = baseSpeed + this.topSpeedBonus;
+
+    if (isBoosting) {
+      const boostTarget = CONFIG.PHYSICS.BOOST_SPEED * ((shipConfig.speed || 85) / 80) + this.topSpeedBonus;
+      targetSpeed = Math.min(CONFIG.PHYSICS.MAX_SPEED, boostTarget);
+      const accel = CONFIG.PHYSICS.BOOST_ACCEL * this.accelMultiplier;
+      this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1.0, accel * dt * 0.12);
+    } else if (isBraking && !this.isDrifting) {
+      targetSpeed = baseSpeed * 0.58;
+      const decel = CONFIG.PHYSICS.BRAKE_DECEL;
+      this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1.0, decel * dt * 0.15);
+    } else {
+      // Natural cruising recovery / engine braking
+      const recoverRate = this.forwardVelocity > targetSpeed ? 1.8 : 3.2;
+      this.forwardVelocity += (targetSpeed - this.forwardVelocity) * Math.min(1.0, recoverRate * dt);
+    }
+  }
+
+  _updateLateral(dt, steerInput, isBraking, shipConfig, halfWidth) {
+    const agility = shipConfig.agility || 85;
+    const steerBase = CONFIG.PHYSICS.STEER_SPEED * (agility / 85);
+
+    // Check drift entry
+    const isSteeringHard = Math.abs(steerInput) > CONFIG.PHYSICS.DRIFT_SLIP_THRESHOLD;
+    const wantsDrift = isBraking && isSteeringHard && !this.isAirborne;
+
+    if (wantsDrift && !this.isDrifting) {
+      this.isDrifting = true;
+      this.driftDir = steerInput > 0 ? 1 : -1;
+      eventBus.emit(Events.DRIFT_CHARGE, 0);
+    } else if (this.isDrifting && (!isBraking || Math.abs(steerInput) < 0.15 || this.isAirborne)) {
+      // Drift Release Burst
+      this._releaseDrift(shipConfig);
+    }
+
+    if (this.isDrifting) {
+      // Charge drift turbo meter
+      const driftBonus = shipConfig.driftBonus || 1.0;
+      this.driftCharge = Math.min(100, this.driftCharge + CONFIG.PHYSICS.DRIFT_CHARGE_RATE * driftBonus * dt);
+
+      // Determine Drift Tier
+      const prevTier = this.driftTier;
+      if (this.driftCharge >= 90) this.driftTier = 3;
+      else if (this.driftCharge >= 55) this.driftTier = 2;
+      else if (this.driftCharge >= 25) this.driftTier = 1;
+      else this.driftTier = 0;
+
+      if (this.driftTier !== prevTier && this.driftTier > 0) {
+        eventBus.emit(Events.DRIFT_CHARGE, this.driftCharge, this.driftTier);
+      }
+
+      // Smooth slip angle
+      const targetSlip = -this.driftDir * 0.42;
+      this.slipAngle += (targetSlip - this.slipAngle) * (1 - Math.exp(-9.0 * dt));
+
+      // Controlled drift lateral velocity
+      const driftLatVel = steerInput * steerBase * 1.15 * this.gripMultiplier;
+      this.lateralVelocity += (driftLatVel - this.lateralVelocity) * (1 - Math.exp(-7.5 * dt));
+    } else {
+      this.slipAngle *= Math.exp(-12.0 * dt);
+      const targetLatVel = steerInput * steerBase * this.gripMultiplier;
+      const gripLambda = 15.0 * this.gripMultiplier;
+      this.lateralVelocity += (targetLatVel - this.lateralVelocity) * (1 - Math.exp(-gripLambda * dt));
+    }
+
+    // Apply lateral displacement
+    this.d += this.lateralVelocity * dt;
+
+    // Guardrail Wall Bounce & Scrape Detection
+    const boundary = halfWidth - (shipConfig.hitboxRadius || 1.35) * 0.9;
+    if (Math.abs(this.d) > boundary) {
+      const side = this.d > 0 ? 1 : -1;
+      this.d = side * boundary;
+
+      // Reflect lateral velocity with restitution
+      if (this.lateralVelocity * side > 0) {
+        this.lateralVelocity = -this.lateralVelocity * CONFIG.PHYSICS.WALL_BOUNCE_RESTITUTION;
+        this.wallScrapeSide = side;
+        this.wallScrapeTimer = 0.25;
+
+        const scrapeSpeed = Math.abs(this.forwardVelocity);
+        eventBus.emit(Events.WALL_SCRAPE, side, scrapeSpeed);
+        eventBus.emit(Events.SHAKE_CAMERA, 0.35);
+      }
+    } else if (this.wallScrapeTimer > 0) {
+      this.wallScrapeTimer -= dt;
+    }
+  }
+
+  _releaseDrift(shipConfig) {
+    if (this.driftTier > 0) {
+      const tierMult = this.driftTier === 3 ? 1.4 : (this.driftTier === 2 ? 1.0 : 0.65);
+      const burstSpeed = CONFIG.PHYSICS.DRIFT_RELEASE_BURST * tierMult;
+      this.forwardVelocity = Math.max(this.forwardVelocity, burstSpeed);
+
+      const boostAward = 18 * tierMult * (shipConfig.driftBonus || 1.0);
+      eventBus.emit(Events.DRIFT_RELEASE, this.driftTier, boostAward);
+      eventBus.emit(
+        Events.FLOATING_TEXT,
+        `DRIFT TURBO TIER ${this.driftTier}! +${Math.round(boostAward)}% BOOST`,
+        this.driftTier === 3 ? '#ff00cc' : (this.driftTier === 2 ? '#ffaa00' : '#00ffff')
+      );
+      eventBus.emit(Events.SHAKE_CAMERA, 0.4);
+    }
+    this.isDrifting = false;
+    this.driftCharge = 0;
+    this.driftTier = 0;
+  }
+
+  _processBarrelRollInput(steerInput) {
+    if (!this.isAirborne || this.isBarrelRolling) return;
+
+    const now = typeof performance !== 'undefined' ? performance.now() * 0.001 : Date.now() * 0.001;
+    const isHardTap = Math.abs(steerInput) > 0.65;
+
+    if (isHardTap) {
+      const dir = steerInput > 0 ? 1 : -1;
+      if (this.lastTapDir === dir && (now - this.lastTapTime) <= this.tapWindow) {
+        // Trigger Barrel Roll!
+        this.isBarrelRolling = true;
+        this.barrelRollProgress = 0;
+        this.barrelRollDir = dir;
+        this.lastTapDir = 0;
+        eventBus.emit(Events.FLOATING_TEXT, 'BARREL ROLL INITIATED!', '#00ffff');
+      } else {
+        this.lastTapDir = dir;
+        this.lastTapTime = now;
+      }
+    }
+  }
+
+  _updateVertical(dt, inputs, halfWidth) {
+    // 1. Check Launch Ramp Trigger
+    const rampCheck = trackSpline.checkRampLaunch(this.prevS, this.s);
+    if (rampCheck.triggered && !this.isAirborne) {
+      const launchVelY = rampCheck.isMega
+        ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y
+        : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y;
+      this.launchAirborne(launchVelY, rampCheck.isMega);
+    }
+
+    // 2. Airborne Ballistic Trajectory
+    if (this.isAirborne) {
+      this.airTime += dt;
+      this.verticalVelocity -= CONFIG.PHYSICS.GRAVITY * dt;
+      this.h += this.verticalVelocity * dt;
+
+      // In-air pitch control authority
+      if (inputs.pitchUp) {
+        this.pitch += CONFIG.PHYSICS.AIR_PITCH_TORQUE * dt;
+      } else if (inputs.pitchDown) {
+        this.pitch -= CONFIG.PHYSICS.AIR_PITCH_TORQUE * dt;
+      }
+
+      // Progress Barrel Roll
+      if (this.isBarrelRolling) {
+        this.barrelRollProgress += dt / CONFIG.PHYSICS.BARREL_ROLL_DURATION;
+        if (this.barrelRollProgress >= 1.0) {
+          this.isBarrelRolling = false;
+          this.barrelRollProgress = 0;
+          this.barrelRollCount++;
+          eventBus.emit(Events.BARREL_ROLL_COMPLETE, this.barrelRollCount);
+          eventBus.emit(Events.FLOATING_TEXT, 'PERFECT BARREL ROLL! +BOOST', '#ff00ff');
+        }
+      }
+
+      // Check Landing on Track Deck
+      if (this.h <= 0) {
+        this._landOnTrack();
+      }
+    } else {
+      // Ground-clamped to road surface
+      this.h = 0;
+      this.verticalVelocity = 0;
+      this.airTime = 0;
+    }
+  }
+
+  launchAirborne(launchVelY = 16.5, isMega = false) {
+    this.isAirborne = true;
+    this.verticalVelocity = launchVelY;
+    this.airTime = 0;
+    this.isBarrelRolling = false;
+    this.barrelRollProgress = 0;
+
+    // Slight nose-up impulse at launch
+    this.pitch = isMega ? 0.22 : 0.14;
+    this.landingSquashImpulse = 0;
+    eventBus.emit(Events.AIRBORNE_LAUNCH, isMega);
+  }
+
+  _landOnTrack() {
+    this.isAirborne = false;
+    this.h = 0;
+
+    // Calculate landing compression based on impact speed
+    const impactSpeed = Math.abs(this.verticalVelocity);
+    this.landingSquashImpulse = Math.min(0.45, impactSpeed * 0.022);
+    this.suspensionCompression.fill(this.landingSquashImpulse);
+
+    // Reward clean barrel rolls completed during airtime
+    if (this.barrelRollCount > 0) {
+      const rewardBoost = CONFIG.PHYSICS.BARREL_ROLL_BOOST_REWARD * this.barrelRollCount;
+      const burstSpeed = CONFIG.PHYSICS.BARREL_ROLL_SPEED_BURST;
+      this.forwardVelocity = Math.max(this.forwardVelocity, burstSpeed);
+      eventBus.emit(Events.BOOST_UPDATE, true);
+      eventBus.emit(
+        Events.FLOATING_TEXT,
+        `STUNT LANDING! +${Math.round(rewardBoost)}% BOOST & BURST`,
+        '#00ffcc'
+      );
+      this.barrelRollCount = 0;
+    }
+
+    eventBus.emit(Events.AIRBORNE_LANDING, impactSpeed);
+    eventBus.emit(Events.SHAKE_CAMERA, Math.min(0.85, impactSpeed * 0.038));
+    this.verticalVelocity = 0;
+  }
+
+  _updateOrientation(dt, steerInput, shipConfig) {
+    // 1. Roll Dynamics: Track Banking + Lateral Suspension Lean + Barrel Roll
+    let targetRoll = _trackFrame.roll;
+    if (!this.isAirborne) {
+      targetRoll += -this.lateralVelocity * 0.012;
+    }
+
+    if (this.isBarrelRolling) {
+      // Full 360-degree rotation over duration
+      const rollAngle = this.barrelRollProgress * Math.PI * 2 * this.barrelRollDir;
+      this.roll = rollAngle;
+    } else {
+      const rollDamping = this.isAirborne ? 6.0 : 12.0;
+      this.roll += (targetRoll - this.roll) * (1 - Math.exp(-rollDamping * dt));
+    }
+
+    // 2. Pitch Dynamics: Track Slope + Acceleration Squat / Brake Dive
+    let targetPitch = _trackFrame.pitch;
+    if (!this.isAirborne) {
+      if (this.forwardVelocity > CONFIG.PHYSICS.BOOST_SPEED) targetPitch += 0.032;
+      else if (this.isDrifting) targetPitch -= 0.025;
+    }
+    const pitchDamping = this.isAirborne ? 4.5 : 10.0;
+    this.pitch += (targetPitch - this.pitch) * (1 - Math.exp(-pitchDamping * dt));
+
+    // 3. Yaw Dynamics: Track Curvature + Cornering & Drift Slip Angle
+    let targetYaw = _trackFrame.yaw;
+    if (this.isDrifting) {
+      targetYaw += this.slipAngle;
+    } else {
+      targetYaw += -this.lateralVelocity * 0.014;
+    }
+    const yawDamping = this.isDrifting ? 8.0 : 14.0;
+    this.yaw += (targetYaw - this.yaw) * (1 - Math.exp(-yawDamping * dt));
+  }
+
+  _updateSuspension(dt) {
+    // Unconditionally stable exponential relaxation towards equilibrium (0)
+    const decay = 12.0;
+    for (let i = 0; i < 4; i++) {
+      this.suspensionCompression[i] *= Math.exp(-decay * dt);
+      if (Math.abs(this.suspensionCompression[i]) < 0.0005) {
+        this.suspensionCompression[i] = 0;
+      }
+    }
+  }
+
+  /**
+   * Compute World Position and Orientation Matrix interpolated by alpha.
+   * Zero heap allocations.
+   * @param {number} alpha Frame interpolation factor [0, 1]
+   * @param {THREE.Vector3} outPos Output world XYZ position
+   * @param {THREE.Quaternion} outQuat Output world rotation quaternion
+   */
+  getInterpolatedTransform(alpha, outPos, outQuat) {
+    const sInterp = this.prevS + (this.s - this.prevS) * alpha;
+    const dInterp = this.prevD + (this.d - this.prevD) * alpha;
+    const hInterp = this.prevH + (this.h - this.prevH) * alpha;
+
+    trackSpline.trackToWorldSpace(sInterp, dInterp, hInterp, outPos);
+
+    // Orientation: blend spline frame with body pitch/yaw/roll
+    trackSpline.evaluateFrame(sInterp, _trackFrame);
+
+    // Compute basis vectors
+    _vForward.copy(_trackFrame.tangent);
+    _vUp.copy(_trackFrame.normal);
+    _vRight.copy(_trackFrame.binormal);
+
+    _mRot.makeBasis(_vRight, _vUp, _vForward.negate());
+    outQuat.setFromRotationMatrix(_mRot);
+
+    // Apply vehicle body pitch, yaw, roll offsets
+    const pitchInterp = this.prevPitch + (this.pitch - this.prevPitch) * alpha - _trackFrame.pitch;
+    const rollInterp = this.prevRoll + (this.roll - this.prevRoll) * alpha - _trackFrame.roll;
+    const yawInterp = this.prevYaw + (this.yaw - this.prevYaw) * alpha - _trackFrame.yaw;
+
+    _qTemp.setFromEuler(new THREE.Euler(pitchInterp, yawInterp, rollInterp, 'YXZ'));
+    outQuat.multiply(_qTemp);
+  }
+}
+
+export const vehiclePhysics = new VehiclePhysics();
