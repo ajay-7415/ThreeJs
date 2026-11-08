@@ -1,34 +1,65 @@
 /**
- * CYBERDRIVE 2099 - High-Performance Dynamic Chase Camera System
- * GEMINI.md §1.2 & §3.3 Standard
- * - Zero hot-path vector allocation (pre-allocated module scratches)
- * - Frame-rate independent exponential damping: 1 - Math.exp(-lambda * dt)
- * - Dynamic FOV kick on boost (66° -> 84°)
- * - Lateral banking / roll physics
- * - Multi-axis trauma-based screen shake (trauma^2) with accessibility slider
+ * CYBERDRIVE 2099: APEX OVERDRIVE — 5-Mode Dynamic Camera Rig & Photo Mode Director
+ * GEMINI.md §1.2, §3.3 & §8 Standard:
+ * - Zero hot-path vector allocations (pre-allocated module scratch objects)
+ * - Frame-rate independent exponential damping: `1 - Math.exp(-lambda * dt)`
+ * - 5 Selectable Camera Views (`[C]` key / HUD button):
+ *   1. CHASE_DYNAMIC: Signature low-slung cyber-chase cam with lookahead & banking
+ *   2. CHASE_FAR: Tactical wide-angle view ideal for 12-car Grand Prix pack battles & Bosses
+ *   3. COCKPIT_3D: First-person interior cockpit view inside the hypercar canopy
+ *   4. HOOD_BUMPER: Ultra-low nose-cam delivering visceral 400+ km/h road-rush sensation
+ *   5. PHOTO_ORBIT: Free-orbit cinematic camera for paused Photo Mode screenshots
+ * - Rear-View Look-Back Mirror toggle (`[R]` key)
+ * - Multi-axis trauma² screen shake with accessibility slider & reduced-motion support
  */
 
 import * as THREE from 'three';
-import { CONFIG } from '../config/constants.js';
+import { CONFIG, CameraModeId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
 
-// Pre-allocated scratch objects (§1.2)
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
 const _playerTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
 const _aheadTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
 
-class CameraSystem {
+const PLAYABLE_CAMERA_MODES = [
+  CameraModeId.CHASE_DYNAMIC,
+  CameraModeId.CHASE_FAR,
+  CameraModeId.COCKPIT_3D,
+  CameraModeId.HOOD_BUMPER
+];
+
+const CAMERA_MODE_LABELS = {
+  [CameraModeId.CHASE_DYNAMIC]: 'DYNAMIC CHASE CAM',
+  [CameraModeId.CHASE_FAR]: 'TACTICAL WIDE CAM',
+  [CameraModeId.COCKPIT_3D]: '3D COCKPIT CANOPY',
+  [CameraModeId.HOOD_BUMPER]: 'HYPER-NOSE BUMPER CAM',
+  [CameraModeId.PHOTO_ORBIT]: 'PHOTO DIRECTOR ORBIT'
+};
+
+export class CameraSystem {
   constructor() {
     this.camera = null;
-    this.trauma = 0; // Decays over time; shake = trauma * trauma
+    this.trauma = 0;
     this.shakeIntensitySetting = 0.8;
     this.reducedMotion = false;
     this.isHangarMode = true;
     this.hangarOrbitAngle = 0;
+
+    this.modeIndex = 0;
+    this.mode = CameraModeId.CHASE_DYNAMIC;
+    this.isRearView = false;
+    this.isPhotoMode = false;
+
+    // Photo Mode Orbit Parameters
+    this.photoYaw = 0.65;
+    this.photoPitch = 0.25;
+    this.photoRadius = 7.2;
+    this.photoRoll = 0.0;
+    this.photoFov = 58;
   }
 
   init(aspect) {
@@ -36,20 +67,34 @@ class CameraSystem {
       CONFIG.CAMERA.BASE_FOV,
       aspect,
       0.1,
-      1200
+      1250
     );
     this.camera.position.set(0, 4, 10);
     this.camera.lookAt(0, 0, -10);
 
-    // Load initial accessibility settings (§8)
     this.shakeIntensitySetting = (saveSystem.getSetting('shakeIntensity') ?? 80) / 100;
     this.baseFov = Number(saveSystem.getSetting('baseFov') || CONFIG.CAMERA.BASE_FOV);
-    const osReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const osReducedMotion = typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.reducedMotion = !!(saveSystem.getSetting('reducedMotion') ?? osReducedMotion);
 
-    // Subscribe to shake triggers (§3.3)
+    const savedMode = saveSystem.getSetting('cameraMode');
+    if (savedMode && PLAYABLE_CAMERA_MODES.indexOf(savedMode) !== -1) {
+      this.modeIndex = PLAYABLE_CAMERA_MODES.indexOf(savedMode);
+      this.mode = savedMode;
+    }
+
     eventBus.on(Events.SHAKE_CAMERA, (amount = 0.5) => {
       this.addTrauma(amount);
+    });
+
+    eventBus.on(Events.CAMERA_MODE_CYCLE, () => {
+      this.cycleMode();
+    });
+
+    eventBus.on(Events.REAR_VIEW_TOGGLE, (lookingBack) => {
+      this.isRearView = !!lookingBack;
     });
 
     eventBus.on('SETTINGS_CHANGED', () => {
@@ -59,23 +104,62 @@ class CameraSystem {
     });
   }
 
+  cycleMode() {
+    this.modeIndex = (this.modeIndex + 1) % PLAYABLE_CAMERA_MODES.length;
+    this.mode = PLAYABLE_CAMERA_MODES[this.modeIndex];
+    saveSystem.setSetting('cameraMode', this.mode);
+    const label = CAMERA_MODE_LABELS[this.mode] || this.mode;
+    eventBus.emit(Events.CAMERA_MODE_CHANGED, this.mode, label);
+    eventBus.emit(Events.FLOATING_TEXT, `CAMERA // ${label}`, '#00ffff');
+    return this.mode;
+  }
+
+  setMode(modeId) {
+    const idx = PLAYABLE_CAMERA_MODES.indexOf(modeId);
+    if (idx !== -1) {
+      this.modeIndex = idx;
+      this.mode = modeId;
+      saveSystem.setSetting('cameraMode', this.mode);
+      eventBus.emit(Events.CAMERA_MODE_CHANGED, this.mode, CAMERA_MODE_LABELS[this.mode]);
+    }
+  }
+
+  setPhotoMode(active) {
+    this.isPhotoMode = !!active;
+    if (this.isPhotoMode && this.camera) {
+      this.camera.fov = this.photoFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  adjustPhotoCamera(dYaw = 0, dPitch = 0, dRadius = 0, dRoll = 0, fov = null) {
+    this.photoYaw += dYaw;
+    this.photoPitch = Math.max(-0.15, Math.min(1.25, this.photoPitch + dPitch));
+    this.photoRadius = Math.max(2.6, Math.min(22.0, this.photoRadius + dRadius));
+    this.photoRoll = Math.max(-0.6, Math.min(0.6, this.photoRoll + dRoll));
+    if (fov !== null && this.camera) {
+      this.photoFov = Math.max(30, Math.min(95, fov));
+      this.camera.fov = this.photoFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
   addTrauma(amount) {
     if (this.reducedMotion) return;
     this.trauma = Math.min(1.0, this.trauma + amount * this.shakeIntensitySetting);
   }
 
   setAspect(width, height) {
-    if (this.camera) {
+    if (this.camera && height > 0) {
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
     }
   }
 
-  update(dt, playerPosition, playerLateralVelocity, isBoosting, isBraking) {
+  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false) {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
-      // Smooth showroom turntable orbit framing the 3D Hypercar in the open right viewport area
       this.hangarOrbitAngle += dt * 0.42;
       const radius = 5.6;
       this.camera.position.x = Math.sin(this.hangarOrbitAngle) * radius - 1.15;
@@ -85,25 +169,73 @@ class CameraSystem {
       return;
     }
 
-    // 1. Calculate Target Chase Position
+    if (!playerPosition) return;
     _vTargetPos.copy(playerPosition);
+
+    // Photo Mode Orbit Camera
+    if (this.isPhotoMode) {
+      const cosP = Math.cos(this.photoPitch);
+      this.camera.position.set(
+        _vTargetPos.x + Math.sin(this.photoYaw) * cosP * this.photoRadius,
+        _vTargetPos.y + Math.sin(this.photoPitch) * this.photoRadius + 0.5,
+        _vTargetPos.z + Math.cos(this.photoYaw) * cosP * this.photoRadius
+      );
+      this.camera.lookAt(_vTargetPos.x, _vTargetPos.y + 0.35, _vTargetPos.z);
+      this.camera.rotation.z += this.photoRoll;
+      return;
+    }
+
     const trackInfo = trackManager.getTrackTransform(playerPosition.z, _playerTrackTransform);
 
+    // 1. Mode-Specific Offsets & Look-Ahead
+    let offsetY = CONFIG.CAMERA.CHASE_OFFSET_Y;
+    let offsetZ = CONFIG.CAMERA.CHASE_OFFSET_Z;
+    let lookAheadZ = CONFIG.CAMERA.LOOK_AHEAD_Z;
+    let dampingLambda = CONFIG.CAMERA.DAMPING_LAMBDA;
+    let fovBoostAdd = 18;
+
+    if (this.mode === CameraModeId.CHASE_FAR) {
+      offsetY = CONFIG.CAMERA.FAR_OFFSET_Y;
+      offsetZ = CONFIG.CAMERA.FAR_OFFSET_Z;
+      lookAheadZ = -24;
+      dampingLambda = 11.5;
+    } else if (this.mode === CameraModeId.COCKPIT_3D) {
+      offsetY = CONFIG.CAMERA.COCKPIT_OFFSET_Y;
+      offsetZ = CONFIG.CAMERA.COCKPIT_OFFSET_Z;
+      lookAheadZ = -32;
+      dampingLambda = 36.0; // Tightly coupled to cockpit seat
+      fovBoostAdd = 12;
+    } else if (this.mode === CameraModeId.HOOD_BUMPER) {
+      offsetY = CONFIG.CAMERA.HOOD_OFFSET_Y;
+      offsetZ = CONFIG.CAMERA.HOOD_OFFSET_Z;
+      lookAheadZ = -36;
+      dampingLambda = 42.0;
+      fovBoostAdd = 15;
+    }
+
+    // Rear-View Look-Back Mirror flip (`[R]`)
+    if (this.isRearView) {
+      offsetZ = -Math.abs(offsetZ);
+      lookAheadZ = 24;
+    }
+
     _vDesiredCamPos.set(
-      _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
-      _vTargetPos.y + CONFIG.CAMERA.CHASE_OFFSET_Y + (isBoosting ? 0.35 : 0),
-      _vTargetPos.z + CONFIG.CAMERA.CHASE_OFFSET_Z
+      this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER
+        ? _vTargetPos.x
+        : _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
+      _vTargetPos.y + offsetY + (isBoosting && this.mode === CameraModeId.CHASE_DYNAMIC ? 0.32 : 0),
+      _vTargetPos.z + offsetZ
     );
 
     // 2. Frame-rate independent exponential damping (§12)
-    const factor = 1 - Math.exp(-CONFIG.CAMERA.DAMPING_LAMBDA * dt);
+    const factor = 1 - Math.exp(-dampingLambda * dt);
     this.camera.position.lerp(_vDesiredCamPos, factor);
 
-    // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8 FOV Slider)
+    // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8)
     const baseFov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
     let targetFov = baseFov;
     if (isBoosting) {
-      targetFov = baseFov + 18;
+      targetFov = baseFov + fovBoostAdd;
     } else if (isBraking) {
       targetFov = baseFov - 4;
     }
@@ -112,41 +244,43 @@ class CameraSystem {
     this.camera.updateProjectionMatrix();
 
     // 4. Look-Ahead Point following 3D track curve ahead
-    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + CONFIG.CAMERA.LOOK_AHEAD_Z, _aheadTrackTransform);
+    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + lookAheadZ, _aheadTrackTransform);
     _vLookAt.set(
       aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
-      aheadTrackInfo.y + 0.8,
-      _vTargetPos.z + CONFIG.CAMERA.LOOK_AHEAD_Z
+      aheadTrackInfo.y + (this.mode === CameraModeId.COCKPIT_3D ? 0.65 : 0.8),
+      _vTargetPos.z + lookAheadZ
     );
     this.camera.lookAt(_vLookAt);
 
-    // 5. Dynamic Banking / Roll on Steering & Highway banking curves (§3.3)
+    // 5. Dynamic Banking / Roll on Steering & Highway curves (§3.3)
     if (!this.reducedMotion) {
-      const targetRoll = -playerLateralVelocity * 0.012 + trackInfo.roll * 0.55;
+      const rollScale = (this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER) ? 0.85 : 0.55;
+      const targetRoll = -playerLateralVelocity * 0.012 + trackInfo.roll * rollScale;
       this.camera.rotation.z += (targetRoll - this.camera.rotation.z) * factor;
     }
 
-    // 6. Multi-Axis Trauma Screen Shake (§3.3)
+    // 6. Multi-Axis Trauma² Screen Shake (§3.3)
     if (this.trauma > 0.001) {
       const shake = this.trauma * this.trauma;
       const shakeFreq = performance.now() * 0.035;
       const offsetX = Math.sin(shakeFreq) * shake * 0.45;
-      const offsetY = Math.cos(shakeFreq * 1.3) * shake * 0.45;
+      const offsetYShake = Math.cos(shakeFreq * 1.3) * shake * 0.45;
       const offsetRoll = Math.sin(shakeFreq * 0.7) * shake * 0.04;
 
       this.camera.position.x += offsetX;
-      this.camera.position.y += offsetY;
+      this.camera.position.y += offsetYShake;
       this.camera.rotation.z += offsetRoll;
 
-      // Exponential decay: ~1 second half-life
       this.trauma = Math.max(0, this.trauma - dt * 1.55);
     }
   }
 
   setHangarMode(active) {
     this.isHangarMode = active;
+    this.isPhotoMode = false;
+    this.isRearView = false;
     if (!active && this.camera) {
-      this.camera.fov = CONFIG.CAMERA.BASE_FOV;
+      this.camera.fov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
       this.camera.updateProjectionMatrix();
     }
   }
