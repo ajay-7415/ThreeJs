@@ -350,3 +350,4 @@ export function resolveVehicleBumperImpulse(bodyA, bodyB, restitution = 0.65) {
 export function _getColliderScratch() {
   return { _vDiff, _vAxis, _vClosest };
 }
+

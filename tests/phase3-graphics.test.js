@@ -154,3 +154,4 @@ describe('Phase 3: Graphics, Shaders, Post-Processing & 5-Mode Camera', () => {
     expect(engine.baseExposure).toBeLessThanOrEqual(2.4);
   });
 });
+

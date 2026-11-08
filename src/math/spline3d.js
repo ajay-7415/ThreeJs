@@ -471,3 +471,4 @@ export class FrenetTrackSpline {
 }
 
 export const trackSpline = new FrenetTrackSpline();
+

@@ -281,3 +281,4 @@ export function getCircuitByIndex(index) {
 export function getCircuitById(id) {
   return CIRCUIT_REGISTRY.find((c) => c.id === id) || CIRCUIT_REGISTRY[0];
 }
+

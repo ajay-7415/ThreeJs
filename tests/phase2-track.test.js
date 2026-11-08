@@ -87,3 +87,4 @@ describe('Phase 2 Continuous 3D Spline Track, Features & Weather', () => {
     weather.update(0.05, 0, 1, -120);
   });
 });
+
