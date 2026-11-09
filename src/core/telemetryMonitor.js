@@ -54,6 +54,16 @@ export class TelemetryMonitor {
     this.avgFrameMs = 16.6;
   }
 
+  recordSample(speedKmh, shieldPct, boostPct, combo) {
+    if (this.sampleCount < MAX_TELEMETRY_SAMPLES) {
+      const idx = this.sampleCount++;
+      this.speedSeries[idx] = speedKmh;
+      this.shieldSeries[idx] = shieldPct;
+      this.boostSeries[idx] = boostPct;
+      this.comboSeries[idx] = combo;
+    }
+  }
+
   recordFrameMetrics(dt, speedKmh, shieldPct, boostPct, combo, frameMs) {
     if (speedKmh > this.peakSpeedKmh) {
       this.peakSpeedKmh = speedKmh;

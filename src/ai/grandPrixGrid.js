@@ -71,6 +71,10 @@ export class GrandPrixGrid {
    * Reset grid for a new Grand Prix race
    * @param {number} playerStartGridSlot 0 = pole (P1), 1 = P2, etc. (Default: P12 for rookie back-of-the-grid charge!)
    */
+  reset(playerStartGridSlot = 11, lapLength = 2400) {
+    this.setupRace(playerStartGridSlot, lapLength);
+  }
+
   setupRace(playerStartGridSlot = 11, lapLength = 2400) {
     this.lapLength = lapLength;
     this.totalLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS;

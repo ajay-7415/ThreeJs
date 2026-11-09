@@ -98,6 +98,11 @@
             <button class="ship-pill active" data-ship="0">APEX</button>
             <button class="ship-pill" data-ship="1">VIPER</button>
             <button class="ship-pill" data-ship="2">TITAN</button>
+            <button class="ship-pill" data-ship="3">VALKYRIE</button>
+            <button class="ship-pill" data-ship="4">KITSUNE</button>
+            <button class="ship-pill" data-ship="5">SPECTRE</button>
+            <button class="ship-pill" data-ship="6">JUGGERNAUT</button>
+            <button class="ship-pill" data-ship="7">SERAPHIM</button>
           </div>
           <button id="btn-next-ship" class="cyber-btn icon-btn" title="Next Ship">NEXT ►</button>
         </div>
@@ -127,6 +132,7 @@
             <span class="btn-sub">[SPACE / CLICK]</span>
           </button>
           <div class="secondary-btn-row">
+            <button id="btn-open-garage" class="cyber-btn secondary">GARAGE BAY</button>
             <button id="btn-tech-lab" class="cyber-btn secondary accent-glow">TECH LAB</button>
             <button id="btn-achievements" class="cyber-btn secondary">MEDALS</button>
             <button id="btn-how-to-play" class="cyber-btn secondary">HOW TO PLAY</button>
@@ -169,6 +175,24 @@
         <div class="combo-timer-bar"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
       </div>
     </header>
+
+    <!-- 12-Car Grand Prix Standings Ticker (§6) -->
+    <div id="standings-ticker" class="standings-ticker glass-hud"></div>
+
+    <!-- Comms Radio Broadcast Banner (§6) -->
+    <div id="radio-banner" class="radio-banner glass-hud hidden">
+      <span id="radio-avatar" class="radio-avatar">📻</span>
+      <div class="radio-content">
+        <span id="radio-callsign" class="radio-callsign">RACE CONTROL</span>
+        <span id="radio-message" class="radio-message">SYSTEMS INITIALIZED</span>
+      </div>
+    </div>
+
+    <!-- Sector Delta Split Time Overlay (§6) -->
+    <div id="sector-delta-overlay" class="sector-delta-overlay hidden"></div>
+
+    <!-- Track Split Route Indicator (§6) -->
+    <div id="hud-route-banner" class="hud-route-banner hidden"></div>
 
     <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
     <div id="boss-hud" class="boss-hud-container hidden">
@@ -274,6 +298,21 @@
           <div id="hud-emp-bar" class="gauge-fill emp-fill" style="width: 50%;"></div>
         </div>
       </div>
+
+      <!-- Tactical Weapons Heat & Ordnance Matrix -->
+      <div class="hud-gauge-group glass-hud weapons-gauge-group">
+        <div class="gauge-header">
+          <span>WEAPON HEAT</span>
+          <span id="hud-heat-val">0%</span>
+        </div>
+        <div class="hud-gauge-bar">
+          <div id="hud-heat-bar" class="gauge-fill heat-fill"></div>
+        </div>
+        <div class="gauge-header ammo-header">
+          <span>ORDNANCE AMMO</span>
+          <span id="hud-ammo-val">6 / 6</span>
+        </div>
+      </div>
     </footer>
 
     <!-- Mobile Virtual Controls -->
@@ -351,9 +390,31 @@
           <span id="debrief-drones" class="stat-value">0</span>
         </div>
         <div class="stat-box">
+          <span class="stat-name">ENERGY CELLS HARVESTED</span>
+          <span id="debrief-orbs" class="stat-value neon-accent">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-name">MAX COMBO MULTIPLIER</span>
+          <span id="debrief-maxcombo" class="stat-value">x1.0</span>
+        </div>
+        <div class="stat-box">
           <span class="stat-name">CREDITS EARNED</span>
           <span id="debrief-credits" class="stat-value" style="color: #ff9900;">+0 CR</span>
         </div>
+      </div>
+
+      <!-- Post-Race 2D Canvas Telemetry Graph -->
+      <div class="debrief-chart-container">
+        <div class="chart-header">
+          <span>RACE TELEMETRY DIAGNOSTICS</span>
+          <span class="chart-legend">
+            <span class="leg-item leg-spd">SPEED</span>
+            <span class="leg-item leg-shd">SHIELD</span>
+            <span class="leg-item leg-bst">BOOST</span>
+            <span class="leg-item leg-cmb">COMBO</span>
+          </span>
+        </div>
+        <canvas id="telemetry-canvas" width="680" height="200" class="telemetry-canvas"></canvas>
       </div>
 
       <div class="debrief-actions">
@@ -597,6 +658,72 @@
             <strong>30-Minute Odyssey:</strong> Travel through all 4 sectors as velocity and hazard patterns escalate!
           </p>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Roguelike Augment Draft Modal (§4.3 & §6) -->
+  <div id="augment-draft-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card augment-modal-card">
+      <div class="panel-header">
+        <div>
+          <h2>CYBER-AUGMENT PROTOCOL</h2>
+          <div class="modal-sub">SELECT 1 COMBAT OVERCLOCK FOR NEXT SECTOR</div>
+        </div>
+      </div>
+      <div id="augment-cards-container" class="augment-cards-grid"></div>
+    </div>
+  </div>
+
+  <!-- Photo Mode Free Orbit Studio (§3.3 & §6) -->
+  <div id="photo-mode-overlay" class="screen-overlay hidden photo-mode-studio">
+    <div class="photo-controls glass-hud">
+      <div class="photo-header">
+        <span class="photo-title">HOLO-PHOTO STUDIO</span>
+        <button id="btn-photo-exit" class="close-x-btn">✕ EXIT</button>
+      </div>
+      <div class="photo-section">
+        <span class="photo-label">VISOR OPTICS</span>
+        <div class="photo-filter-row">
+          <button class="cyber-btn photo-filter-btn active" data-filter="0">STD NEON</button>
+          <button class="cyber-btn photo-filter-btn" data-filter="1">NOIR</button>
+          <button class="cyber-btn photo-filter-btn" data-filter="2">THERMAL</button>
+          <button class="cyber-btn photo-filter-btn" data-filter="3">CRT SCAN</button>
+        </div>
+      </div>
+      <div class="photo-section">
+        <span class="photo-label">FIELD OF VIEW: <span id="photo-fov-val">58°</span></span>
+        <input type="range" id="photo-fov-slider" min="30" max="95" value="58" class="cyber-slider" />
+      </div>
+      <div class="photo-section">
+        <span class="photo-label">DISTANCE: <span id="photo-dist-val">7.2M</span></span>
+        <input type="range" id="photo-dist-slider" min="3" max="20" step="0.5" value="7.2" class="cyber-slider" />
+      </div>
+      <button id="btn-photo-capture" class="cyber-btn primary huge glow-pulse">CAPTURE HOLO-SNAPSHOT</button>
+    </div>
+  </div>
+
+  <!-- Garage Bay Customizer Modal (§3.2 & §6) -->
+  <div id="garage-modal" class="screen-overlay hidden">
+    <div class="glass-card modal-card garage-card">
+      <div class="panel-header">
+        <div>
+          <h2>GARAGE BAY // HYPERCAR CUSTOMIZER</h2>
+          <div class="modal-sub">AVAILABLE CREDITS: <span id="garage-credits" class="neon-accent">0</span> CR</div>
+        </div>
+        <button id="btn-close-garage" class="close-x-btn">✕</button>
+      </div>
+      <div class="garage-tabs">
+        <button class="garage-tab-btn active" data-category="wings">AERO WINGS</button>
+        <button class="garage-tab-btn" data-category="rims">WHEEL RIMS</button>
+        <button class="garage-tab-btn" data-category="liveries">LIVERIES</button>
+        <button class="garage-tab-btn" data-category="neon">NEON UNDERGLOW</button>
+      </div>
+      <div class="garage-body">
+        <div id="garage-panel-wings" class="garage-panel"><div id="garage-wings-list" class="parts-grid"></div></div>
+        <div id="garage-panel-rims" class="garage-panel hidden"><div id="garage-rims-list" class="parts-grid"></div></div>
+        <div id="garage-panel-liveries" class="garage-panel hidden"><div id="garage-liveries-list" class="parts-grid"></div></div>
+        <div id="garage-panel-neon" class="garage-panel hidden"><div id="garage-neon-palette" class="neon-palette-row"></div></div>
       </div>
     </div>
   </div>

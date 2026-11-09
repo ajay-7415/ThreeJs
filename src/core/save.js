@@ -204,6 +204,11 @@ export class SaveSystem {
     return this.data.loadout;
   }
 
+  setLoadout(loadout) {
+    this.data.loadout = { ...this.data.loadout, ...loadout };
+    this.save();
+  }
+
   setLoadoutPart(slotKey, value) {
     if (!this.data.loadout) {
       this.data.loadout = { ...DEFAULT_SAVE.loadout };
@@ -226,8 +231,8 @@ export class SaveSystem {
   }
 
   isPartUnlocked(category, partId) {
-    const listKey = category === 'wing' ? 'unlockedWings'
-      : (category === 'rim' ? 'unlockedRims' : 'unlockedLiveries');
+    const listKey = (category === 'wing' || category === 'wings') ? 'unlockedWings'
+      : ((category === 'rim' || category === 'rims') ? 'unlockedRims' : 'unlockedLiveries');
     const arr = this.data[listKey] || [];
     return arr.indexOf(partId) !== -1;
   }
@@ -235,9 +240,10 @@ export class SaveSystem {
   unlockPart(category, partId, cost = 0) {
     if (this.isPartUnlocked(category, partId)) return true;
     if (this.data.credits < cost) return false;
-    const listKey = category === 'wing' ? 'unlockedWings'
-      : (category === 'rim' ? 'unlockedRims' : 'unlockedLiveries');
+    const listKey = (category === 'wing' || category === 'wings') ? 'unlockedWings'
+      : ((category === 'rim' || category === 'rims') ? 'unlockedRims' : 'unlockedLiveries');
     this.data.credits -= cost;
+    if (!this.data[listKey]) this.data[listKey] = [];
     this.data[listKey].push(partId);
     this.save();
     return true;

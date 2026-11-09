@@ -26,8 +26,13 @@ import { bossManager } from './entities/boss.js';
 import { inputSystem } from './systems/input.js';
 import { physicsSystem } from './systems/physics.js';
 import { progressionEngine } from './systems/progression.js';
+import { weaponSystem } from './systems/weaponSystem.js';
+import { grandPrixGrid } from './ai/grandPrixGrid.js';
 import { cockpitHUD } from './ui/hud.js';
 import { menuManager } from './ui/menus.js';
+import { photoModeUI } from './ui/photoMode.js';
+import { raceOverlaysUI } from './ui/raceOverlays.js';
+import { garageUI } from './ui/garageUI.js';
 
 class GameEngine {
   constructor() {
@@ -83,6 +88,13 @@ class GameEngine {
       renderEngine.scene.add(obstacleManager.root);
       renderEngine.scene.add(particleSystem.root);
       renderEngine.scene.add(bossManager.root);
+      renderEngine.scene.add(weaponSystem.root);
+      renderEngine.scene.add(grandPrixGrid.root);
+
+      // Initialize Phase 6 UI Systems
+      photoModeUI.init();
+      raceOverlaysUI.init();
+      garageUI.init();
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
@@ -185,13 +197,35 @@ class GameEngine {
     // Player Blaster Fire Event
     eventBus.on(Events.PLAYER_FIRE, () => {
       if (gameState.is(GameState.PLAYING)) {
-        obstacleManager.spawnLaser(
-          playerVessel.position.x,
-          playerVessel.position.y,
-          playerVessel.position.z,
-          playerVessel.cannonsLevel
-        );
+        weaponSystem.firePrimary(playerVessel);
+        proceduralAudio.playLaserFire();
       }
+    });
+
+    // Player Secondary Ordnance Fire Event
+    eventBus.on(Events.PLAYER_SECONDARY_FIRE, () => {
+      if (gameState.is(GameState.PLAYING)) {
+        if (weaponSystem.fireSecondary(playerVessel)) {
+          proceduralAudio.playLaserFire();
+        }
+      }
+    });
+
+    // Kinetic Shield Parry Trigger
+    eventBus.on(Events.SHIELD_PARRY, () => {
+      if (gameState.is(GameState.PLAYING)) {
+        playerVessel.triggerParry();
+      }
+    });
+
+    // Weapon Selection Switch
+    eventBus.on(Events.WEAPON_SWITCH, (slot, weaponId) => {
+      if (slot === 'primary') {
+        weaponSystem.setPrimaryWeapon(weaponId);
+      } else {
+        weaponSystem.setSecondaryWeapon(weaponId);
+      }
+      proceduralAudio.playUiClick();
     });
 
     // Player EMP Nova Shockwave Event (§4.3)
@@ -235,6 +269,8 @@ class GameEngine {
       playerVessel.reset();
       obstacleManager.reset();
       bossManager.reset();
+      weaponSystem.reset();
+      grandPrixGrid.reset();
       trackManager.setSector(0);
       menuManager.setScreen(GameState.MENU);
       cockpitHUD.setVisible(false);
@@ -248,6 +284,8 @@ class GameEngine {
         playerVessel.reset();
         obstacleManager.reset();
         bossManager.reset();
+        weaponSystem.reset();
+        grandPrixGrid.reset();
         physicsSystem.reset();
         progressionEngine.reset();
         trackManager.setSector(0);

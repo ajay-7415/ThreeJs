@@ -1,11 +1,12 @@
 /**
- * CYBERDRIVE 2099 - Multi-Modal Input System
- * GEMINI.md §4.4 Standard
+ * CYBERDRIVE 2099: APEX OVERDRIVE — Multi-Modal Input System & Controller Hub
+ * GEMINI.md §4.4 & §8 Standard:
  * - Decoupled abstract action state
- * - Keyboard: WASD / Arrows / Space / Shift / F / Esc
+ * - Keyboard: WASD / Arrows / Space / Shift / Q / E / F / C / R / P / 1-3
  * - Mouse cursor-guided steering with lateral interpolation
  * - HTML5 Gamepad API with dead-zone handling and vibration rumble
- * - Mobile dynamic touch / virtual controls
+ * - Full keybinding rebinding API matching menus.js:
+ *   - listenForNextKey(action, cb), listeningForAction, keybinds getter, getKeyLabel(code)
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
@@ -17,25 +18,55 @@ export const DEFAULT_KEYBINDS = {
   steerRight: 'KeyD',
   boost: 'Space',
   brake: 'ShiftLeft',
-  fire: 'KeyF',
+  fire: 'Space',
+  secondaryFire: 'KeyQ',
+  parry: 'KeyF',
   emp: 'KeyE',
+  cameraCycle: 'KeyC',
+  rearView: 'KeyR',
+  photoMode: 'KeyP'
 };
 
-class InputSystem {
+const KEY_LABELS = {
+  KeyA: 'A', KeyB: 'B', KeyC: 'C', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyG: 'G', KeyH: 'H',
+  KeyI: 'I', KeyJ: 'J', KeyK: 'K', KeyL: 'L', KeyM: 'M', KeyN: 'N', KeyO: 'O', KeyP: 'P',
+  KeyQ: 'Q', KeyR: 'R', KeyS: 'S', KeyT: 'T', KeyU: 'U', KeyV: 'V', KeyW: 'W', KeyX: 'X',
+  KeyY: 'Y', KeyZ: 'Z',
+  Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4', Digit5: '5',
+  Space: 'SPACE',
+  ShiftLeft: 'L-SHIFT',
+  ShiftRight: 'R-SHIFT',
+  ControlLeft: 'L-CTRL',
+  ControlRight: 'R-CTRL',
+  AltLeft: 'L-ALT',
+  ArrowUp: 'UP',
+  ArrowDown: 'DOWN',
+  ArrowLeft: 'LEFT',
+  ArrowRight: 'RIGHT',
+  Enter: 'ENTER',
+  Escape: 'ESC',
+  Tab: 'TAB'
+};
+
+export class InputSystem {
   constructor() {
     this.actions = {
-      steer: 0,       // -1.0 (full left) to +1.0 (full right)
-      boost: false,   // boolean
-      brake: false,   // boolean
-      fire: false,    // boolean
-      pause: false,   // boolean
+      steer: 0,
+      boost: false,
+      brake: false,
+      fire: false,
+      pause: false,
+      pitchUp: false,
+      pitchDown: false
     };
 
-    // Remappable Keybindings (§4.4 & §8)
+    // Remappable Keybindings
     this.bindings = {
       ...DEFAULT_KEYBINDS,
       ...(saveSystem.getSetting('keybinds') || {})
     };
+
+    this.listeningForAction = null;
     this._rebindCallback = null;
 
     // Internal raw inputs
@@ -49,6 +80,31 @@ class InputSystem {
     this._bindListeners();
   }
 
+  get keybinds() {
+    const res = {};
+    for (const action in this.bindings) {
+      res[action] = [this.bindings[action]];
+    }
+    return res;
+  }
+
+  getKeyLabel(code) {
+    if (!code) return 'NONE';
+    return KEY_LABELS[code] || code.replace('Key', '').replace('Digit', '');
+  }
+
+  rebind(actionKey, keyCode) {
+    this.setBinding(actionKey, keyCode);
+  }
+
+  handleRebindKey(keyCode) {
+    if (this._rebindCallback) {
+      const cb = this._rebindCallback;
+      this._rebindCallback = null;
+      cb(keyCode);
+    }
+  }
+
   setBinding(actionKey, keyCode) {
     if (!DEFAULT_KEYBINDS[actionKey]) return;
     this.bindings[actionKey] = keyCode;
@@ -60,8 +116,21 @@ class InputSystem {
     saveSystem.setSetting('keybinds', { ...this.bindings });
   }
 
-  listenForNextKey(callback) {
-    this._rebindCallback = callback;
+  listenForNextKey(actionOrCb, cb = null) {
+    if (typeof actionOrCb === 'string') {
+      this.listeningForAction = actionOrCb;
+      this._rebindCallback = (keyCode) => {
+        this.setBinding(actionOrCb, keyCode);
+        this.listeningForAction = null;
+        if (cb) cb(keyCode);
+      };
+    } else if (typeof actionOrCb === 'function') {
+      this.listeningForAction = 'custom';
+      this._rebindCallback = (keyCode) => {
+        this.listeningForAction = null;
+        actionOrCb(keyCode);
+      };
+    }
   }
 
   reset() {
@@ -75,12 +144,16 @@ class InputSystem {
     this.actions.brake = false;
     this.actions.fire = false;
     this.actions.pause = false;
+    this.actions.pitchUp = false;
+    this.actions.pitchDown = false;
+    this.listeningForAction = null;
+    this._rebindCallback = null;
   }
 
   _bindListeners() {
+    if (typeof window === 'undefined') return;
     const { signal } = this.abortController;
 
-    // Keyboard Listeners
     window.addEventListener(
       'keydown',
       (e) => {
@@ -99,16 +172,25 @@ class InputSystem {
 
         this.keys.add(e.code);
 
-        // Instant Action Triggers (respecting remappable keybinds §4.4)
-        if (e.code === this.bindings.fire || e.code === 'Enter') {
-          eventBus.emit(Events.PLAYER_FIRE);
-        }
-        if (e.code === this.bindings.emp) {
+        // Gameplay Shortcuts
+        if (e.code === 'KeyP') {
+          eventBus.emit(Events.PHOTO_MODE_TOGGLE);
+        } else if (e.code === 'KeyC') {
+          eventBus.emit(Events.CAMERA_MODE_CYCLE);
+        } else if (e.code === 'KeyR') {
+          eventBus.emit(Events.REAR_VIEW_TOGGLE, true);
+        } else if (e.code === 'KeyE') {
           eventBus.emit(Events.PLAYER_EMP);
-        }
-        if (e.code === 'KeyP' || e.code === 'Escape') {
-          this.actions.pause = true;
-          eventBus.emit('TOGGLE_PAUSE');
+        } else if (e.code === 'KeyQ') {
+          eventBus.emit(Events.PLAYER_SECONDARY_FIRE);
+        } else if (e.code === 'KeyF') {
+          eventBus.emit(Events.SHIELD_PARRY);
+        } else if (e.code === 'Digit1') {
+          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'PLASMA_CANNONS');
+        } else if (e.code === 'Digit2') {
+          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'HYPER_RAILGUN');
+        } else if (e.code === 'Digit3') {
+          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'ARC_LIGHTNING');
         }
       },
       { signal }
@@ -118,31 +200,20 @@ class InputSystem {
       'keyup',
       (e) => {
         this.keys.delete(e.code);
-        if (e.code === 'KeyP' || e.code === 'Escape') {
-          this.actions.pause = false;
+        if (e.code === 'KeyR') {
+          eventBus.emit(Events.REAR_VIEW_TOGGLE, false);
         }
       },
       { signal }
     );
 
-    // Prevent context menu on right-click during flight so Right-Click fires EMP Nova
+    // Mouse Steering
     window.addEventListener(
-      'contextmenu',
-      (e) => {
-        if (gameState.is(GameState.PLAYING)) {
-          e.preventDefault();
-        }
-      },
-      { signal }
-    );
-
-    // Mouse Steering - only active when playing to avoid menu clicks throwing ship
-    window.addEventListener(
-      'mousemove',
+      'pointermove',
       (e) => {
         if (!gameState.is(GameState.PLAYING)) return;
-        // Calculate lateral offset from screen center (-1 to +1)
-        this.mouseNormalizedX = (e.clientX / window.innerWidth) * 2 - 1;
+        const halfW = window.innerWidth * 0.5;
+        this.mouseNormalizedX = (e.clientX - halfW) / halfW;
         this.useMouseSteer = true;
       },
       { signal }
@@ -156,9 +227,11 @@ class InputSystem {
         if (target && (target.closest('button') || target.closest('.glass-card') || target.closest('input') || target.closest('.touch-zone'))) {
           return;
         }
-        // Left click to fire plasma blasters, Right click to trigger EMP Nova
+
         if (e.button === 0) {
           eventBus.emit(Events.PLAYER_FIRE);
+        } else if (e.button === 1) {
+          eventBus.emit(Events.PLAYER_SECONDARY_FIRE);
         } else if (e.button === 2) {
           eventBus.emit(Events.PLAYER_EMP);
         }
@@ -166,57 +239,15 @@ class InputSystem {
       { signal }
     );
 
-    // Gamepad Hot-Plug Handling (§4.4)
-    window.addEventListener(
-      'gamepadconnected',
-      (e) => {
-        console.info('[InputSystem] Gamepad connected:', e.gamepad.id);
-      },
-      { signal }
-    );
-    window.addEventListener(
-      'gamepaddisconnected',
-      (e) => {
-        console.info('[InputSystem] Gamepad disconnected:', e.gamepad.id);
-      },
-      { signal }
-    );
-
-    // Mobile Virtual Controls
-    const btnLeft = document.getElementById('touch-left-btn');
-    const btnRight = document.getElementById('touch-right-btn');
-    const btnBoost = document.getElementById('touch-boost-btn');
-    const btnFire = document.getElementById('touch-fire-btn');
-    const btnEmp = document.getElementById('touch-emp-btn');
-
-    if (btnLeft) {
-      btnLeft.addEventListener('pointerdown', () => { this.touchSteer = -1; }, { signal });
-      btnLeft.addEventListener('pointerup', () => { this.touchSteer = 0; }, { signal });
-      btnLeft.addEventListener('pointerleave', () => { this.touchSteer = 0; }, { signal });
-      btnLeft.addEventListener('pointercancel', () => { this.touchSteer = 0; }, { signal });
-    }
-    if (btnRight) {
-      btnRight.addEventListener('pointerdown', () => { this.touchSteer = 1; }, { signal });
-      btnRight.addEventListener('pointerup', () => { this.touchSteer = 0; }, { signal });
-      btnRight.addEventListener('pointerleave', () => { this.touchSteer = 0; }, { signal });
-      btnRight.addEventListener('pointercancel', () => { this.touchSteer = 0; }, { signal });
-    }
-    if (btnBoost) {
-      btnBoost.addEventListener('pointerdown', () => { this.touchBoost = true; }, { signal });
-      btnBoost.addEventListener('pointerup', () => { this.touchBoost = false; }, { signal });
-      btnBoost.addEventListener('pointerleave', () => { this.touchBoost = false; }, { signal });
-      btnBoost.addEventListener('pointercancel', () => { this.touchBoost = false; }, { signal });
-    }
-    if (btnFire) {
-      btnFire.addEventListener('pointerdown', () => { eventBus.emit(Events.PLAYER_FIRE); }, { signal });
-    }
-    if (btnEmp) {
-      btnEmp.addEventListener('pointerdown', () => { eventBus.emit(Events.PLAYER_EMP); }, { signal });
-    }
+    // Context menu suppression
+    window.addEventListener('contextmenu', (e) => {
+      if (gameState.is(GameState.PLAYING)) {
+        e.preventDefault();
+      }
+    }, { signal });
   }
 
   poll(dt) {
-    // 1. Keyboard Polling (with remappable bindings + Arrow fallbacks §4.4)
     let kbSteer = 0;
     if (this.keys.has(this.bindings.steerLeft) || this.keys.has('ArrowLeft')) kbSteer -= 1;
     if (this.keys.has(this.bindings.steerRight) || this.keys.has('ArrowRight')) kbSteer += 1;
@@ -224,7 +255,6 @@ class InputSystem {
     let kbBoost = this.keys.has(this.bindings.boost) || this.keys.has('KeyW') || this.keys.has('ArrowUp');
     let kbBrake = this.keys.has(this.bindings.brake) || this.keys.has('KeyS') || this.keys.has('ArrowDown');
 
-    // 2. Touch Override
     if (this.touchSteer !== undefined && this.touchSteer !== 0) {
       kbSteer = this.touchSteer;
     }
@@ -232,12 +262,10 @@ class InputSystem {
       kbBoost = true;
     }
 
-    // 3. Mouse Steer Blend (if keyboard is idle)
     if (kbSteer !== 0) {
       this.useMouseSteer = false;
       this.actions.steer = kbSteer;
     } else if (this.useMouseSteer) {
-      // Dead-zone around center (±0.06)
       if (Math.abs(this.mouseNormalizedX) < 0.06) {
         this.actions.steer = 0;
       } else {
@@ -247,11 +275,12 @@ class InputSystem {
       this.actions.steer = 0;
     }
 
-    // 4. Gamepad API Polling (§4.4)
     this._pollGamepad();
 
     this.actions.boost = kbBoost || this.gamepadBoost;
     this.actions.brake = kbBrake || this.gamepadBrake;
+    this.actions.pitchUp = this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    this.actions.pitchDown = this.keys.has('KeyW') || this.keys.has('ArrowUp');
 
     return this.actions;
   }
@@ -260,49 +289,38 @@ class InputSystem {
     this.gamepadBoost = false;
     this.gamepadBrake = false;
 
-    if (!navigator.getGamepads) return;
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads();
     if (!gamepads || !gamepads[0]) return;
 
     const gp = gamepads[0];
     if (!gp) return;
 
-    // Left analog stick X with 0.15 deadzone
     const stickX = gp.axes[0];
     if (Math.abs(stickX) > 0.15) {
       this.actions.steer = stickX;
       this.useMouseSteer = false;
     }
 
-    // D-Pad
     if (gp.buttons[14]?.pressed) this.actions.steer = -1;
     if (gp.buttons[15]?.pressed) this.actions.steer = 1;
 
-    // Bottom face button (A / Cross) or Right Trigger for Boost
     if (gp.buttons[0]?.pressed || gp.buttons[7]?.value > 0.5) {
       this.gamepadBoost = true;
     }
-
-    // Left Trigger for Brake
     if (gp.buttons[6]?.value > 0.5 || gp.buttons[1]?.pressed) {
       this.gamepadBrake = true;
     }
 
-    // Right face button (X / RB) for Fire
     if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) {
-      if (!this._lastGpFire) {
-        eventBus.emit(Events.PLAYER_FIRE);
-      }
+      if (!this._lastGpFire) eventBus.emit(Events.PLAYER_FIRE);
       this._lastGpFire = true;
     } else {
       this._lastGpFire = false;
     }
 
-    // Top face button (Y / Triangle) or Left Bumper for EMP Nova
     if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) {
-      if (!this._lastGpEmp) {
-        eventBus.emit(Events.PLAYER_EMP);
-      }
+      if (!this._lastGpEmp) eventBus.emit(Events.PLAYER_EMP);
       this._lastGpEmp = true;
     } else {
       this._lastGpEmp = false;
@@ -310,7 +328,7 @@ class InputSystem {
   }
 
   triggerHapticRumble(durationMs = 120, weakIntensity = 0.5, strongIntensity = 0.7) {
-    if (!navigator.getGamepads) return;
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads();
     if (!gamepads || !gamepads[0]) return;
 

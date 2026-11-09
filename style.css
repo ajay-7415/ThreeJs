@@ -1841,4 +1841,548 @@ body[data-colorblind="tritanopia"] {
   filter: saturate(1.15) contrast(1.05);
 }
 
+/* ==========================================================================
+   PHASE 6: NEXT-GEN GLASSMORPHIC RACING OVERLAYS, TELEMETRY & STUDIO
+   ========================================================================== */
+
+/* 1. Live 12-Car Grand Prix Standings Ticker (Top-Left under sector header) */
+.standings-ticker {
+  position: absolute;
+  top: 4.8rem;
+  left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 190px;
+  padding: 6px 10px;
+  background: rgba(4, 9, 20, 0.75);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  border-radius: 6px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  z-index: 12;
+  pointer-events: none;
+}
+
+.standing-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-tech);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.standing-row.is-player {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 6px var(--neon-cyan);
+  font-weight: 900;
+}
+
+.standing-row .st-pos {
+  width: 26px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  color: var(--neon-amber);
+}
+
+.standing-row .st-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 6px;
+}
+
+.standing-row .st-gap {
+  font-family: monospace;
+  font-size: 0.68rem;
+  color: #cbd5e1;
+}
+
+/* 2. Comms Radio Broadcast Banner (Top-Right under score/combo) */
+.radio-banner {
+  position: absolute;
+  top: 5rem;
+  right: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 380px;
+  padding: 8px 14px;
+  background: rgba(6, 12, 28, 0.88);
+  border: 1px solid rgba(0, 255, 255, 0.35);
+  border-left: 4px solid var(--neon-cyan);
+  border-radius: 6px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6), 0 0 16px rgba(0, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 14;
+  pointer-events: none;
+  animation: slideInRight 0.3s ease-out;
+}
+
+.radio-banner.hidden {
+  display: none;
+}
+
+.radio-avatar {
+  font-size: 1.5rem;
+  filter: drop-shadow(0 0 8px rgba(0, 255, 255, 0.6));
+}
+
+.radio-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.radio-callsign {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+}
+
+.radio-message {
+  font-family: var(--font-tech);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  letter-spacing: 0.04em;
+}
+
+/* 3. Sector Delta Split Time Overlay */
+.sector-delta-overlay {
+  position: absolute;
+  top: 8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  padding: 6px 18px;
+  background: rgba(4, 9, 20, 0.85);
+  border: 1px solid rgba(0, 255, 136, 0.5);
+  border-radius: 8px;
+  backdrop-filter: blur(8px);
+  z-index: 18;
+  pointer-events: none;
+  animation: pulseGlow 1.2s infinite alternate;
+}
+
+.sector-delta-overlay.hidden {
+  display: none;
+}
+
+/* 4. Track Split Route Banner */
+.hud-route-banner {
+  position: absolute;
+  top: 11rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--neon-amber);
+  text-shadow: 0 0 12px var(--neon-amber);
+  letter-spacing: 0.22em;
+  background: rgba(10, 16, 32, 0.85);
+  padding: 5px 16px;
+  border: 1px solid var(--neon-amber);
+  border-radius: 6px;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.hud-route-banner.hidden {
+  display: none;
+}
+
+/* 5. Tactical Weapons Gauge Group in Bottom Bar */
+.weapons-gauge-group {
+  min-width: 160px;
+}
+
+.heat-fill {
+  background: linear-gradient(90deg, #3b82f6, #f97316, #ef4444);
+  width: 0%;
+}
+
+.heat-fill.overheated {
+  background: #ff0044 !important;
+  box-shadow: 0 0 12px #ff0044;
+  animation: blinkFast 0.25s infinite alternate;
+}
+
+.ammo-header {
+  margin-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 4px;
+}
+
+/* 6. Post-Race 2D Canvas Telemetry Graph */
+.debrief-chart-container {
+  width: 100%;
+  margin: 14px 0;
+  background: rgba(4, 8, 18, 0.85);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+  margin-bottom: 8px;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 12px;
+  font-family: var(--font-tech);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.leg-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.leg-item::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.leg-spd::before { background: #00f0ff; }
+.leg-shd::before { background: #00ff88; }
+.leg-bst::before { background: #ffaa00; }
+.leg-cmb::before { background: #ff007f; }
+
+.telemetry-canvas {
+  width: 100%;
+  height: 180px;
+  display: block;
+  border-radius: 4px;
+}
+
+/* 7. Roguelike Augment Draft Modal */
+.augment-modal-card {
+  max-width: 840px !important;
+  text-align: center;
+}
+
+.augment-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.augment-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 16px;
+  background: rgba(8, 16, 36, 0.85);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.augment-card:hover {
+  transform: translateY(-6px);
+  border-color: var(--neon-magenta);
+  box-shadow: 0 10px 30px rgba(255, 0, 127, 0.3);
+}
+
+.aug-badge {
+  font-family: var(--font-tech);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--neon-amber);
+  letter-spacing: 0.12em;
+  margin-bottom: 8px;
+}
+
+.aug-icon {
+  font-size: 2.4rem;
+  margin-bottom: 8px;
+}
+
+.aug-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  margin-bottom: 6px;
+}
+
+.aug-desc {
+  font-family: var(--font-tech);
+  font-size: 0.82rem;
+  color: #94a3b8;
+  margin-bottom: 12px;
+  line-height: 1.35;
+}
+
+.aug-stat {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--neon-emerald);
+  margin-bottom: 14px;
+}
+
+.select-aug-btn {
+  width: 100%;
+}
+
+/* 8. Photo Mode Free Orbit Studio */
+.photo-mode-studio {
+  background: transparent !important;
+  pointer-events: none;
+}
+
+.photo-controls {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.5rem;
+  width: 320px;
+  padding: 16px 20px;
+  background: rgba(5, 11, 25, 0.92);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7), 0 0 20px rgba(0, 240, 255, 0.25);
+  pointer-events: auto;
+  z-index: 50;
+}
+
+.photo-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.25);
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+}
+
+.photo-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--neon-cyan);
+}
+
+.photo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.photo-label {
+  font-family: var(--font-tech);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+}
+
+.photo-filter-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.photo-filter-btn {
+  font-size: 0.72rem;
+  padding: 6px;
+}
+
+.photo-filter-btn.active {
+  background: rgba(0, 240, 255, 0.25) !important;
+  border-color: var(--neon-cyan) !important;
+  color: #fff !important;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+}
+
+/* 9. Garage Bay Customizer Modal */
+.garage-card {
+  max-width: 880px !important;
+}
+
+.garage-tabs {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.25);
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+}
+
+.garage-tab-btn {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 8px 16px;
+  background: rgba(0, 240, 255, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 6px;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.garage-tab-btn:hover {
+  background: rgba(0, 240, 255, 0.15);
+  color: #fff;
+}
+
+.garage-tab-btn.active {
+  background: rgba(0, 240, 255, 0.25);
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+}
+
+.garage-body {
+  min-height: 280px;
+}
+
+.parts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.part-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: rgba(6, 12, 28, 0.75);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.part-card.equipped {
+  border-color: var(--neon-emerald);
+  box-shadow: 0 0 16px rgba(0, 255, 136, 0.3);
+}
+
+.part-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.part-title {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #f1f5f9;
+}
+
+.part-badge {
+  font-family: var(--font-tech);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--neon-amber);
+}
+
+.part-badge.equipped {
+  color: var(--neon-emerald);
+}
+
+.part-stats {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.stat-tag {
+  font-family: var(--font-tech);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.1);
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.part-btn {
+  width: 100%;
+  font-size: 0.75rem;
+  padding: 6px;
+}
+
+.part-btn.active {
+  background: var(--neon-emerald) !important;
+  border-color: var(--neon-emerald) !important;
+  color: #030712 !important;
+}
+
+.neon-palette-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 20px;
+  justify-content: center;
+}
+
+.neon-color-swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.neon-color-swatch:hover {
+  transform: scale(1.15);
+}
+
+.neon-color-swatch.active {
+  border-color: #fff;
+  transform: scale(1.22);
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(50px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes pulseGlow {
+  from { box-shadow: 0 0 10px rgba(0, 255, 136, 0.3); }
+  to { box-shadow: 0 0 24px rgba(0, 255, 136, 0.8); }
+}
+
+@keyframes blinkFast {
+  from { opacity: 1; }
+  to { opacity: 0.3; }
+}
+
+
 

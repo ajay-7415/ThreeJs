@@ -15,6 +15,8 @@ import { seededRng } from '../core/rng.js';
 import { playerVessel } from '../entities/player.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
 import { inputSystem } from '../systems/input.js';
+import { TelemetryCharts } from './telemetryCharts.js';
+import { garageUI } from './garageUI.js';
 
 class MenuManager {
   constructor() {
@@ -58,6 +60,8 @@ class MenuManager {
     this.debriefDrones = document.getElementById('debrief-drones');
     this.debriefMaxCombo = document.getElementById('debrief-maxcombo');
     this.debriefCredits = document.getElementById('debrief-credits');
+    this.telemetryCanvas = document.getElementById('telemetry-canvas');
+    this.telemetryCharts = new TelemetryCharts(this.telemetryCanvas);
 
     this.selectedShipIndex = saveSystem.get('selectedShip') || 0;
     this.engineColor = saveSystem.get('engineColor') || '#00ffff';
@@ -157,6 +161,10 @@ class MenuManager {
     const btnCloseSettings = document.getElementById('btn-close-settings');
     if (btnSettings) btnSettings.addEventListener('click', () => this.openSettings());
     if (btnCloseSettings) btnCloseSettings.addEventListener('click', () => this.closeSettings());
+
+    // Garage Customizer Modal Controls
+    const btnGarage = document.getElementById('btn-open-garage');
+    if (btnGarage) btnGarage.addEventListener('click', () => garageUI.open());
 
     // Tech Lab Modal Controls
     const btnTechLab = document.getElementById('btn-tech-lab');
@@ -415,6 +423,11 @@ class MenuManager {
     if (this.debriefDrones) this.debriefDrones.textContent = result.drones;
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
     if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;
+
+    if (this.telemetryCanvas) {
+      this.telemetryCharts.setCanvas(this.telemetryCanvas);
+      this.telemetryCharts.render(680, 200);
+    }
 
     this.gameoverScreen.classList.remove('hidden');
   }

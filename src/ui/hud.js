@@ -34,6 +34,11 @@ class CockpitHUD {
     this.elBoostVal = document.getElementById('hud-boost-val');
     this.elEmpBar = document.getElementById('hud-emp-bar');
     this.elEmpVal = document.getElementById('hud-emp-val');
+    this.elHeatBar = document.getElementById('hud-heat-bar');
+    this.elHeatVal = document.getElementById('hud-heat-val');
+    this.elAmmoVal = document.getElementById('hud-ammo-val');
+    this.elCrosshair = document.getElementById('hud-crosshair');
+    this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elRadarBlips = document.getElementById('radar-blips');
     this.elGrazePopup = document.getElementById('graze-notice');
     this.elHitmarker = document.getElementById('hud-hitmarker');
@@ -232,6 +237,50 @@ class CockpitHUD {
     // EMP Nova Capacitor Update (§4.3)
     eventBus.on(Events.EMP_UPDATE, (empVal) => {
       this.updateEmp(empVal);
+    });
+
+    // Weapon Heat & Lockdown Updates
+    eventBus.on(Events.WEAPON_HEAT_UPDATE, (heat, isOverheated) => {
+      if (this.elHeatBar) {
+        this.elHeatBar.style.width = `${Math.min(100, Math.round(heat))}%`;
+        if (isOverheated) {
+          this.elHeatBar.classList.add('overheated');
+        } else {
+          this.elHeatBar.classList.remove('overheated');
+        }
+      }
+      if (this.elHeatVal) {
+        this.elHeatVal.textContent = isOverheated ? 'LOCKDOWN' : `${Math.round(heat)}%`;
+      }
+    });
+
+    // Secondary Ordnance Ammo Update
+    eventBus.on(Events.SECONDARY_AMMO_UPDATE, (ammo, maxAmmo) => {
+      if (this.elAmmoVal) {
+        this.elAmmoVal.textContent = `${ammo} / ${maxAmmo}`;
+      }
+    });
+
+    // Target Lock-On Reticle Status
+    eventBus.on(Events.TARGET_LOCK_UPDATE, (locked) => {
+      if (this.elCrosshair) {
+        if (locked) {
+          this.elCrosshair.classList.add('target-locked');
+        } else {
+          this.elCrosshair.classList.remove('target-locked');
+        }
+      }
+    });
+
+    // Track Split Route Notice
+    eventBus.on(Events.SPLIT_CHOICE_ENTERED, (route) => {
+      if (this.elRouteBanner) {
+        this.elRouteBanner.textContent = `ROUTE // ${route.name.toUpperCase()}`;
+        this.elRouteBanner.classList.remove('hidden');
+        setTimeout(() => {
+          if (this.elRouteBanner) this.elRouteBanner.classList.add('hidden');
+        }, 2500);
+      }
     });
 
     // Live Race Position & Overtake Counter Update

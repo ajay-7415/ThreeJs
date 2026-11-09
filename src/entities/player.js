@@ -186,6 +186,20 @@ export class PlayerVessel {
     this._initGhostHologram();
   }
 
+  setCustomization(partialLoadout) {
+    const current = saveSystem.getLoadout() || {
+      shipIndex: this.shipIndex,
+      wingId: 'stock_gt',
+      rimId: 'cyber_spoke',
+      liveryId: 'factory',
+      neonColor: '#00ffff'
+    };
+    const updated = Object.assign({}, current, partialLoadout);
+    saveSystem.setLoadout(updated);
+    this._loadGarageSpec();
+    this._initGhostHologram();
+  }
+
   setEngineColor(hexStr) {
     this.engineColor.setStyle(hexStr);
     this.shieldMat.uniforms.uColor.value.copy(this.engineColor);
