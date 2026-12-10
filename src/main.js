@@ -33,6 +33,8 @@ import { menuManager } from './ui/menus.js';
 import { photoModeUI } from './ui/photoMode.js';
 import { raceOverlaysUI } from './ui/raceOverlays.js';
 import { garageUI } from './ui/garageUI.js';
+import { appLifetime } from './core/lifecycle.js';
+import { errorOverlay } from './ui/errorOverlay.js';
 
 class GameEngine {
   constructor() {
@@ -113,15 +115,34 @@ class GameEngine {
   }
 
   _setupGlobalErrorHandling() {
-    window.onerror = (msg, url, line) => {
-      console.error('[GlobalError]', msg, 'at', url, line);
-    };
-    window.onunhandledrejection = (e) => {
-      console.error('[UnhandledPromiseRejection]', e.reason);
-    };
+    // Fail soft (§1.1): pause the race and explain, never freeze silently.
+    errorOverlay.install({
+      pauseGame: () => {
+        if (gameState.is(GameState.PLAYING)) {
+          gameState.transitionTo(GameState.PAUSED);
+          return true;
+        }
+        return false;
+      },
+      resumeGame: () => {
+        if (gameState.is(GameState.PAUSED)) gameState.transitionTo(GameState.PLAYING);
+      },
+      returnToMenu: () => gameState.transitionTo(GameState.MENU),
+      getDiagnostics: () => ({
+        state: gameState.current,
+        transitions: gameState.transitionLog.slice(-8).map((t) => `${t.from}->${t.to}`),
+        tier: this.tiers[this.currentTierIndex],
+        frameMs: Number(this.frameTimeEma.toFixed(2)),
+        drawCalls: renderEngine.renderer?.info?.render?.calls ?? null,
+        geometries: renderEngine.renderer?.info?.memory?.geometries ?? null,
+        textures: renderEngine.renderer?.info?.memory?.textures ?? null,
+        lifetimes: appLifetime.describe()
+      })
+    }, appLifetime);
 
-    // Auto-Pause on Window Blur or Tab Hidden & Prevent Delta Spikes (§4.1)
-    document.addEventListener('visibilitychange', () => {
+    // Auto-Pause on Window Blur or Tab Hidden & Prevent Delta Spikes (§4.1).
+    // All listeners share the app lifetime's AbortSignal (§1.3).
+    appLifetime.listen(document, 'visibilitychange', () => {
       if (document.hidden) {
         if (gameState.is(GameState.PLAYING)) {
           this.isTabPaused = true;
@@ -133,17 +154,27 @@ class GameEngine {
       }
     });
 
-    window.addEventListener('blur', () => {
+    appLifetime.listen(window, 'blur', () => {
       if (gameState.is(GameState.PLAYING)) {
         this.isTabPaused = true;
         gameState.transitionTo(GameState.PAUSED);
       }
     });
 
-    window.addEventListener('focus', () => {
+    appLifetime.listen(window, 'focus', () => {
       // Window regained focus: reset frame timer to prevent delta-time spikes (§4.1)
       this.lastFrameTime = performance.now();
     });
+  }
+
+  /**
+   * Full teardown (§1.3): stop the loop and release every listener and disposer.
+   * Used by hot-module reload and by the soak-test harness.
+   */
+  dispose() {
+    if (renderEngine.renderer) renderEngine.renderer.setAnimationLoop(null);
+    proceduralAudio.stopMusic();
+    appLifetime.dispose();
   }
 
   async _runStartupLoading() {
@@ -346,7 +377,7 @@ class GameEngine {
     // Wire Retry Reinitialization button on error screen
     const btnRecover = document.getElementById('btn-recover');
     if (btnRecover) {
-      btnRecover.addEventListener('click', () => {
+      appLifetime.listen(btnRecover, 'click', () => {
         renderEngine.recoverContext();
       });
     }
@@ -513,4 +544,9 @@ class GameEngine {
 window.addEventListener('DOMContentLoaded', () => {
   const engine = new GameEngine();
   engine.start();
-});
+
+  // Vite HMR: tear the old engine down so listeners and the loop never double up.
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => engine.dispose());
+  }
+}, { once: true });

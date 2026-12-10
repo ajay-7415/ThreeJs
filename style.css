@@ -2386,3 +2386,54 @@ body[data-colorblind="tritanopia"] {
 
 
 
+/* ==========================================================================
+   Runtime error overlay (src/ui/errorOverlay.js) — GEMINI §1.1 fail-soft
+   ========================================================================== */
+.runtime-error-overlay {
+  z-index: 200;
+  background: rgba(2, 4, 12, 0.72);
+}
+
+.runtime-error-card {
+  width: 540px;
+  border-color: rgba(255, 153, 0, 0.55);
+}
+
+.runtime-error-overlay.is-fatal .runtime-error-card {
+  border-color: rgba(255, 0, 127, 0.7);
+  box-shadow: 0 0 32px rgba(255, 0, 127, 0.25);
+}
+
+.runtime-error-card p {
+  color: #dbe7ff;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.runtime-error-detail {
+  display: block;
+  width: 100%;
+  max-height: 7.5rem;
+  overflow: auto;
+  padding: 0.6rem 0.75rem;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.8rem;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--neon-amber);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 153, 0, 0.25);
+  border-radius: 6px;
+}
+
+.runtime-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+}
+
+.runtime-error-actions .cyber-btn[hidden] {
+  display: none;
+}
