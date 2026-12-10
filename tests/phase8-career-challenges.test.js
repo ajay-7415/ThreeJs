@@ -48,7 +48,13 @@ describe('Deterministic challenge sets', () => {
     expect(a).toHaveLength(3);
     expect(a.map((c) => c.id)).toEqual(['daily-20261210-0', 'daily-20261210-1', 'daily-20261210-2']);
     expect(new Set(a.map((c) => c.kind)).size).toBe(3);
-    expect(a).toMatchSnapshot();
+    // Pinned set for 10 Dec 2026: changing the generator changes every player's challenges.
+    expect(a.map((c) => [c.kind, c.target, c.circuitId, c.reward])).toEqual([
+      ['PODIUMS', 3, null, 450],
+      ['OVERTAKES', 12, null, 240],
+      ['RACES_ON_CIRCUIT', 3, 'crimson_forge', 240]
+    ]);
+    expect(a.every((c) => c.expiresAt === Date.UTC(2026, 11, 11))).toBe(true);
   });
 
   it('changes the set from day to day', () => {
