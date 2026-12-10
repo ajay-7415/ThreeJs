@@ -2,15 +2,18 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Versioned Persistence, Loadout & Telemetry Save System
  * GEMINI.md §2 Standard:
  * - Safe try/catch localStorage with fallback in-memory storage
- * - Schema v2 migration preserving v1 saves seamlessly
+ * - Schema v3: a `career` slice (CareerState.toJSON) plus owned weapons; v1/v2
+ *   saves migrate by starting a fresh career that keeps everything already owned
  * - Persists unlocked hypercars, garage parts (wings, rims, liveries), weapon loadouts,
  *   per-circuit best lap times, Grand Prix cup trophies, achievements, and accessibility settings
  */
 
-import { GameModeId, WeaponId } from '../config/constants.js';
+import { CONFIG, GameModeId, WeaponId } from '../config/constants.js';
+import { CareerState } from '../career/careerState.js';
+import { nodeIdForShip, nodeIdForWeapon } from '../career/unlockTree.js';
 
 const STORAGE_KEY = 'CYBERDRIVE_2099_SAVE_DATA';
-const CURRENT_VERSION = 2;
+export const CURRENT_VERSION = 3;
 
 /**
  * Content ids that were renamed after release. Saved data that still uses an
@@ -82,6 +85,7 @@ export const DEFAULT_SAVE = {
   unlockedWings: ['stock_gt'],
   unlockedRims: ['cyber_spoke'],
   unlockedLiveries: ['factory'],
+  unlockedWeapons: [WeaponId.PLASMA_CANNONS, WeaponId.SWARM_MISSILES],
 
   loadout: {
     wingId: 'stock_gt',
@@ -121,12 +125,34 @@ export const DEFAULT_SAVE = {
     cameraMode: 'CHASE_DYNAMIC',
     hudScale: 100,
     keybinds: null
-  }
+  },
+
+  // Career (CareerState.toJSON()); filled in on load, null only in DEFAULT_SAVE.
+  career: null
 };
+
+/**
+ * A fresh career seed (A-Z0-9, so it passes CareerState seed validation).
+ * @returns {string}
+ */
+export function createCareerSeed() {
+  let t = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  let s = '';
+  for (let i = 0; i < 8; i++) {
+    t = Math.imul(t ^ (t >>> 15), t | 1) >>> 0;
+    s += '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ'[t % 34];
+  }
+  return `C-${s}`;
+}
 
 export class SaveSystem {
   constructor() {
+    /** @type {CareerState|null} live career, kept in step with data.career */
+    this.career = null;
+    this._migrated = false;
     this.data = this._load();
+    this._initCareer();
+    if (this._migrated) this.save();
   }
 
   _cloneDefaults() {
@@ -160,7 +186,7 @@ export class SaveSystem {
   _mergeWithDefaults(parsed) {
     remapLegacySaveIds(parsed);
     const base = this._cloneDefaults();
-    return {
+    const merged = {
       ...base,
       ...parsed,
       unlockedShips: Array.isArray(parsed.unlockedShips) && parsed.unlockedShips.length > 0
@@ -175,6 +201,9 @@ export class SaveSystem {
       unlockedLiveries: Array.isArray(parsed.unlockedLiveries)
         ? Array.from(new Set([...base.unlockedLiveries, ...parsed.unlockedLiveries]))
         : base.unlockedLiveries,
+      unlockedWeapons: Array.isArray(parsed.unlockedWeapons)
+        ? Array.from(new Set([...base.unlockedWeapons, ...parsed.unlockedWeapons]))
+        : base.unlockedWeapons,
       loadout: {
         ...base.loadout,
         ...(parsed.loadout || {})
@@ -200,19 +229,145 @@ export class SaveSystem {
         ...(parsed.settings || {})
       }
     };
+    merged.version = CURRENT_VERSION;
+    return merged;
   }
 
+  /**
+   * v1/v2 -> v3: merge with defaults with no career slice, so _initCareer
+   * starts a fresh career that keeps everything the player already owns.
+   * The migrated save is written back once the career is attached.
+   */
   _migrate(oldData) {
     const merged = this._mergeWithDefaults(oldData);
-    merged.version = CURRENT_VERSION;
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-      }
-    } catch {
-      // Ignore write failures in private browsing
-    }
+    // Only pre-career saves start over; a newer save keeps (and repairs) its career.
+    if (!(typeof oldData.version === 'number' && oldData.version >= 3)) merged.career = null;
+    this._migrated = true;
     return merged;
+  }
+
+  /**
+   * Attach the live career and union unlocks both ways: owned items stay
+   * owned (and count as unlocked in the career); career unlocks are added
+   * to the owned lists.
+   * @param {number} [now]
+   */
+  _initCareer(now = Date.now()) {
+    const d = this.data;
+    d.unlockedShips = (Array.isArray(d.unlockedShips) ? d.unlockedShips : [])
+      .filter((id) => CONFIG.SHIPS.some((ship) => ship.id === id));
+    d.unlockedWeapons = (Array.isArray(d.unlockedWeapons) ? d.unlockedWeapons : [])
+      .filter((id) => nodeIdForWeapon(id) !== null);
+    const owned = [
+      ...d.unlockedShips.map(nodeIdForShip),
+      ...d.unlockedWeapons.map(nodeIdForWeapon)
+    ].filter((id) => id !== null);
+
+    if (d.career && typeof d.career === 'object' && !Array.isArray(d.career)) {
+      this.career = CareerState.fromJSON(d.career, now, { owned });
+      if (this.career.repairs.length > 0) {
+        console.warn('[SaveSystem] Career data repaired:', this.career.repairs);
+      }
+    } else {
+      if (d.career != null) console.warn('[SaveSystem] Career data unreadable, starting a new career.');
+      this.career = new CareerState(createCareerSeed());
+      this.career.grantOwned(owned);
+    }
+    this._syncOwnedFromCareer();
+  }
+
+  /** Copy career unlocks into the owned lists and serialise the career. */
+  _syncOwnedFromCareer() {
+    const d = this.data;
+    const career = /** @type {CareerState} */ (this.career);
+    d.unlockedShips = Array.from(new Set([...d.unlockedShips, ...career.unlockedShipIds()])).sort((a, b) => a - b);
+    d.unlockedWeapons = Array.from(new Set([...d.unlockedWeapons, ...career.unlockedWeaponIds()]));
+    d.career = career.toJSON();
+  }
+
+  // ------------------------------------------------------------------ career
+
+  /** @returns {CareerState} the live career */
+  getCareer() {
+    return /** @type {CareerState} */ (this.career);
+  }
+
+  /**
+   * Store a career (after any mutation) and persist.
+   * @param {CareerState} careerState
+   */
+  commitCareer(careerState) {
+    if (!(careerState instanceof CareerState)) {
+      throw new TypeError('[SaveSystem] commitCareer expects a CareerState');
+    }
+    this.career = careerState;
+    this._syncOwnedFromCareer();
+    this.save();
+  }
+
+  /**
+   * Run a finished race through the career, pay the credits it earned and persist.
+   * @param {unknown} raceResult  RaceResult (see careerState.js)
+   * @param {number} [now]
+   * @returns {import('../career/careerState.js').RaceSummary}
+   */
+  applyCareerRace(raceResult, now = Date.now()) {
+    const career = this.getCareer();
+    const summary = career.applyRaceResult(raceResult, now);
+    this.data.credits = Math.max(0, (this.data.credits || 0) + Math.floor(summary.creditsEarned));
+    this.data.totalRacesRun = (this.data.totalRacesRun || 0) + 1;
+    this.commitCareer(career);
+    return summary;
+  }
+
+  /**
+   * Store a licence test result and persist.
+   * @param {import('../career/licenceTests.js').LicenceEvaluation} evaluation
+   */
+  recordLicenceResult(evaluation) {
+    const career = this.getCareer();
+    const res = career.recordLicenceResult(evaluation);
+    if (res.improved) this.commitCareer(career);
+    return res;
+  }
+
+  /**
+   * Why an unlock-tree node cannot be bought with the current wallet ([] = it can).
+   * @param {string} nodeId
+   */
+  whyLocked(nodeId) {
+    return this.getCareer().whyLocked(nodeId, this.data.credits || 0);
+  }
+
+  /**
+   * Buy an unlock-tree node (car, weapon, circuit): checks whyLocked first,
+   * charges the price and records ownership.
+   * @param {string} nodeId
+   * @returns {{ ok: boolean, cost: number, reasons: Array<{ code: string, message: string }> }}
+   */
+  purchaseUnlock(nodeId) {
+    const career = this.getCareer();
+    const res = career.unlock(nodeId, this.data.credits || 0);
+    if (!res.ok) return res;
+    this.data.credits = Math.max(0, (this.data.credits || 0) - res.cost);
+    this.commitCareer(career);
+    return res;
+  }
+
+  /**
+   * Garage purchase of a hypercar, gated by the career unlock tree.
+   * @param {number} shipIndex
+   */
+  purchaseShip(shipIndex) {
+    const nodeId = nodeIdForShip(shipIndex);
+    if (nodeId === null) return { ok: false, cost: 0, reasons: [{ code: 'UNKNOWN', message: `unknown ship ${shipIndex}` }] };
+    if (this.isShipUnlocked(shipIndex)) return { ok: true, cost: 0, reasons: [] };
+    return this.purchaseUnlock(nodeId);
+  }
+
+  /** @param {string} weaponId */
+  isWeaponUnlocked(weaponId) {
+    return (this.data.unlockedWeapons || []).indexOf(weaponId) !== -1;
   }
 
   save() {
@@ -227,6 +382,7 @@ export class SaveSystem {
 
   resetAll() {
     this.data = this._cloneDefaults();
+    this._initCareer();
     this.save();
   }
 
@@ -269,11 +425,20 @@ export class SaveSystem {
     return this.data.unlockedShips.indexOf(shipIndex) !== -1;
   }
 
+  /**
+   * Legacy ungated ownership grant (prefer purchaseShip, which checks the
+   * career unlock tree). Keeps the career's unlock list in step.
+   */
   unlockShip(shipIndex, cost = 0) {
     if (this.isShipUnlocked(shipIndex)) return true;
     if (this.data.credits < cost) return false;
     this.data.credits -= cost;
     this.data.unlockedShips.push(shipIndex);
+    const nodeId = nodeIdForShip(shipIndex);
+    if (this.career && nodeId) {
+      this.career.grantOwned([nodeId]);
+      this.data.career = this.career.toJSON();
+    }
     this.save();
     return true;
   }
