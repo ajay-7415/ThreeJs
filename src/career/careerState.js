@@ -200,6 +200,63 @@ export function normalizeRaceResult(raw) {
 }
 
 /**
+ * What the race session (src/race/raceSession.js) reports at the finish.
+ * Required: eventId ('' for a free race), circuitId, modeId, position (or dnf).
+ * Everything else is optional; missing counters read as 0.
+ * @typedef {Object} RaceSessionSnapshot
+ * @property {string} eventId
+ * @property {string} circuitId
+ * @property {string} modeId
+ * @property {number} position                 1-based; ignored when dnf.
+ * @property {boolean} [dnf]
+ * @property {string[]} [finishOrder]          Driver ids, winner first, PLAYER_ID for the player.
+ *                                             Include every rival for a real grid; leave it out for solo modes.
+ * @property {number} [finishMs]               Player's total race time.
+ * @property {number[]} [lapTimesMs]           Player's completed laps.
+ * @property {number} [bestLapMs]              Player's best lap (defaults to min of lapTimesMs).
+ * @property {string} [fastestLapId]           Driver with the fastest lap of the race (championship bonus point).
+ * @property {number} [nearMisses]
+ * @property {number} [cleanLaps]
+ * @property {number} [bossDamage]
+ * @property {number} [bossesDefeated]
+ * @property {Record<string, number>} [rams]       Rival id -> rams by the player.
+ * @property {Record<string, number>} [overtakes]  Rival id -> times the player passed them.
+ * @property {number} [shipId]                 CONFIG.SHIPS id the player drove.
+ */
+
+/**
+ * Adapter from a race-session snapshot to a normalised RaceResult.
+ * @param {RaceSessionSnapshot|unknown} snapshot
+ * @returns {RaceResult}
+ */
+export function buildRaceResultFromSession(snapshot) {
+  const s = isPlainObject(snapshot) ? snapshot : {};
+  const laps = Array.isArray(s.lapTimesMs)
+    ? s.lapTimesMs.slice(0, 1000).filter((ms) => typeof ms === 'number' && Number.isFinite(ms) && ms > 0)
+    : [];
+  const bestMs = typeof s.bestLapMs === 'number' && s.bestLapMs > 0 ? s.bestLapMs : laps.length > 0 ? Math.min(...laps) : 0;
+  return normalizeRaceResult({
+    eventId: s.eventId,
+    circuitId: s.circuitId,
+    modeId: s.modeId,
+    position: s.position,
+    dnf: s.dnf === true,
+    timeSec: typeof s.finishMs === 'number' ? s.finishMs / 1000 : 0,
+    laps: laps.length,
+    bestLapSec: bestMs / 1000,
+    nearMisses: s.nearMisses,
+    cleanLaps: s.cleanLaps,
+    bossDamage: s.bossDamage,
+    bossesDefeated: s.bossesDefeated,
+    ramsByRival: s.rams,
+    overtakesByRival: s.overtakes,
+    finishOrder: s.finishOrder,
+    fastestLapId: s.fastestLapId,
+    shipId: s.shipId
+  });
+}
+
+/**
  * Make finishOrder, position and dnf agree. A finish order that contains
  * every rival is authoritative; otherwise the field is simulated around the
  * reported position.
@@ -416,6 +473,26 @@ export class CareerState {
     return /** @type {string[]} */ (this.unlockedRefs('weapon'));
   }
 
+  /**
+   * Mark nodes the player already owns (bought in the garage before the
+   * career existed, or granted by the save) as unlocked, without checking
+   * requirements. Unknown ids are ignored.
+   * @param {Iterable<string>} nodeIds
+   * @returns {string[]} ids that were added
+   */
+  grantOwned(nodeIds) {
+    /** @type {string[]} */
+    const added = [];
+    for (const id of nodeIds) {
+      if (typeof id === 'string' && getUnlockNode(id) && !this.unlocks.includes(id)) {
+        this.unlocks.push(id);
+        added.push(id);
+      }
+    }
+    if (added.length > 0) this._applyFreeUnlocks();
+    return added;
+  }
+
   /** @returns {string[]} newly unlocked free nodes */
   _applyFreeUnlocks() {
     const added = freeUnlocksAvailable(this.unlockContext(0));
@@ -575,11 +652,15 @@ export class CareerState {
    * Never throws; `state.repairs` lists what was changed.
    * @param {unknown} raw
    * @param {Date|number} [now]  For pruning expired challenge progress.
+   * @param {{ owned?: Iterable<string> }} [options]  `owned`: node ids the
+   *   player owns outside the career (garage purchases); they are always kept.
    * @returns {CareerState}
    */
-  static fromJSON(raw, now = Date.now()) {
+  static fromJSON(raw, now = Date.now(), options = {}) {
+    const owned = options && options.owned ? [...options.owned] : [];
     if (!isPlainObject(raw)) {
       const fresh = new CareerState();
+      fresh.grantOwned(owned);
       fresh.repairs.push('save was not an object; started a new career');
       return fresh;
     }
@@ -644,6 +725,7 @@ export class CareerState {
     // Unlocks: keep known nodes whose progress requirements hold (prices are
     // assumed paid), applied to a fixed point so prerequisite order is irrelevant.
     const wanted = new Set(Array.isArray(raw.unlocks) ? raw.unlocks.filter((id) => typeof id === 'string') : []);
+    s.grantOwned(owned);
     const kept = new Set(s.unlocks);
     let changed = true;
     while (changed) {

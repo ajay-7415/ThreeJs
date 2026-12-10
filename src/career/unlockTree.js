@@ -121,6 +121,27 @@ export function getUnlockNode(id, nodes = UNLOCK_NODES) {
 }
 
 /**
+ * Unlock-node id for a CONFIG.SHIPS id (null for an unknown ship).
+ * @param {number} shipId
+ * @returns {string|null}
+ */
+export function nodeIdForShip(shipId) {
+  const ship = CONFIG.SHIPS.find((s) => s.id === shipId);
+  return ship ? `car:${ship.key}` : null;
+}
+
+/**
+ * Unlock-node id for a WeaponId (null for an unknown weapon).
+ * @param {string} weaponId
+ * @returns {string|null}
+ */
+export function nodeIdForWeapon(weaponId) {
+  return typeof weaponId === 'string' && Object.prototype.hasOwnProperty.call(CONFIG.WEAPONS, weaponId)
+    ? `weapon:${weaponId.toLowerCase()}`
+    : null;
+}
+
+/**
  * @param {UnlockRequirements} r
  * @returns {boolean}
  */

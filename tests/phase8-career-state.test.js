@@ -4,11 +4,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CareerState, CAREER_SAVE_VERSION, normalizeRaceResult, PLAYER_ID } from '../src/career/careerState.js';
+import { CareerState, CAREER_SAVE_VERSION, normalizeRaceResult, buildRaceResultFromSession, PLAYER_ID } from '../src/career/careerState.js';
 import { LEAGUES, EVENTS_PER_LEAGUE, GRID_SIZE, RIVAL_IDS, pointsForPosition, eventPayout } from '../src/career/championshipCalendar.js';
 import { CONTRACT_TUNING } from '../src/career/sponsorContracts.js';
 import { getDailyChallenges } from '../src/career/challenges.js';
-import { startingUnlocks } from '../src/career/unlockTree.js';
+import { startingUnlocks, nodeIdForShip, nodeIdForWeapon } from '../src/career/unlockTree.js';
 import { SeededRNG } from '../src/core/rng.js';
 import { GameModeId } from '../src/config/constants.js';
 
@@ -333,5 +333,60 @@ describe('Race result normalisation', () => {
     expect(r.bestLapSec).toBe(null);
     expect(r.shipId).toBe(-1);
     expect(normalizeRaceResult(null)).toMatchObject({ position: 0, dnf: true, eventId: '' });
+  });
+});
+
+describe('Race session adapter', () => {
+  it('maps a session snapshot onto RaceResult', () => {
+    const order = [...RIVAL_IDS.slice(0, 2), PLAYER_ID, ...RIVAL_IDS.slice(2)];
+    const r = buildRaceResultFromSession({
+      eventId: 'rookie-1',
+      circuitId: 'neo_tokyo',
+      modeId: GameModeId.GRAND_PRIX,
+      position: 3,
+      finishOrder: order,
+      finishMs: 101500,
+      lapTimesMs: [52000, 49500],
+      nearMisses: 7,
+      cleanLaps: 1,
+      bossDamage: 0,
+      rams: { ai_04: 2 },
+      overtakes: { ai_01: 1, ai_02: 3 },
+      dnf: false
+    });
+    expect(r).toMatchObject({
+      eventId: 'rookie-1',
+      position: 3,
+      timeSec: 101.5,
+      laps: 2,
+      bestLapSec: 49.5,
+      nearMisses: 7,
+      rams: 2,
+      ramsByRival: { ai_04: 2 },
+      overtakes: 4,
+      finishOrder: order
+    });
+    const s = new CareerState('SNAP');
+    expect(s.applyRaceResult(r, NOW).pointsEarned).toBe(pointsForPosition(3));
+  });
+
+  it('tolerates garbage snapshots', () => {
+    expect(buildRaceResultFromSession(null)).toMatchObject({ dnf: true, laps: 0, bestLapSec: null });
+    expect(buildRaceResultFromSession({ lapTimesMs: 'x', finishMs: 'y', rams: 4 })).toMatchObject({ laps: 0, timeSec: 0, rams: 0 });
+  });
+});
+
+describe('Owned unlocks', () => {
+  it('keeps garage-owned items even when career progress would not allow them', () => {
+    const owned = [nodeIdForShip(7), nodeIdForWeapon('PHASE_LANCE'), 'nonsense'];
+    const s = CareerState.fromJSON({ unlocks: [] }, NOW, { owned });
+    expect(s.unlockedShipIds()).toContain(7);
+    expect(s.unlockedWeaponIds()).toContain('PHASE_LANCE');
+    expect(s.unlocks).not.toContain('nonsense');
+    expect(CareerState.fromJSON('junk', NOW, { owned }).unlockedShipIds()).toContain(7);
+    const round = CareerState.fromJSON(JSON.parse(JSON.stringify(s)), NOW, { owned });
+    expect(round.repairs).toEqual([]);
+    expect(nodeIdForShip(99)).toBe(null);
+    expect(nodeIdForWeapon('NOPE')).toBe(null);
   });
 });
