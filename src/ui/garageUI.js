@@ -145,7 +145,7 @@ export class GarageUI {
         }
         playerVessel.setCustomization({ wingId: wing.id });
         this.render();
-        proceduralAudio.playLaserFire();
+        proceduralAudio.playUiConfirm();
         eventBus.emit(Events.FLOATING_TEXT, `${wing.name} INSTALLED`, '#00ff88');
       });
 
@@ -191,7 +191,7 @@ export class GarageUI {
         }
         playerVessel.setCustomization({ rimId: rim.id });
         this.render();
-        proceduralAudio.playLaserFire();
+        proceduralAudio.playUiConfirm();
         eventBus.emit(Events.FLOATING_TEXT, `${rim.name} MOUNTED`, '#00ff88');
       });
 
@@ -236,7 +236,7 @@ export class GarageUI {
         }
         playerVessel.setCustomization({ liveryId: liv.id });
         this.render();
-        proceduralAudio.playLaserFire();
+        proceduralAudio.playUiConfirm();
         eventBus.emit(Events.FLOATING_TEXT, `${liv.name} APPLIED`, '#00ff88');
       });
 

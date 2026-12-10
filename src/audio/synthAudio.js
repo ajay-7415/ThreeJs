@@ -225,7 +225,6 @@ class ProceduralAudioEngine {
   }
 
   _bindEvents() {
-    eventBus.on(Events.PLAYER_FIRE, () => this.playBlaster());
     eventBus.on(Events.ORB_COLLECTED, () => this.playOrbChime());
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
@@ -290,6 +289,105 @@ class ProceduralAudioEngine {
       this._lastAdaptiveFlags = flags;
       this.sequencer.setAdaptiveVelocity(speedNorm, this.isOverdrive, this.isBossActive);
     }
+  }
+
+  /** Heavy secondary ordnance: detuned saw thump with a falling pitch and a noise tail. */
+  playOrdnanceLaunch() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES - 1) return;
+    this.activeVoiceCount++;
+    const now = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const oscGain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(220 * (0.95 + Math.random() * 0.1), now);
+    osc.frequency.exponentialRampToValueAtTime(55, now + 0.35);
+    oscGain.gain.setValueAtTime(0.32, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, now);
+    filter.frequency.exponentialRampToValueAtTime(300, now + 0.45);
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.22, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+    osc.connect(oscGain);
+    oscGain.connect(this.sfxGain);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.sfxGain);
+
+    osc.start(now);
+    noise.start(now);
+    osc.stop(now + 0.42);
+    noise.stop(now + 0.47);
+    noise.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      oscGain.disconnect();
+      noise.disconnect();
+      filter.disconnect();
+      noiseGain.disconnect();
+    };
+  }
+
+  /** Band-passed squelch blip that opens a rival radio transmission. */
+  playRadioChirp() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+    const now = this.ctx.currentTime;
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(1800, now);
+    band.Q.setValueAtTime(9, now);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.18, now + 0.01);
+    gain.gain.setValueAtTime(0.18, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+    noise.connect(band);
+    band.connect(gain);
+    gain.connect(this.sfxGain);
+    noise.start(now);
+    noise.stop(now + 0.13);
+    noise.onended = () => {
+      this.activeVoiceCount--;
+      noise.disconnect();
+      band.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /** Positive two-tone confirmation for purchases, installs and selections. */
+  playUiConfirm() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.setValueAtTime(990, now + 0.07);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.21);
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      gain.disconnect();
+    };
   }
 
   // --- Adaptive Synthwave Soundtrack (§5.2) ---

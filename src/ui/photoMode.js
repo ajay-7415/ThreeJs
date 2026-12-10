@@ -193,7 +193,7 @@ export class PhotoModeUI {
       link.click();
 
       eventBus.emit(Events.FLOATING_TEXT, 'SNAPSHOT SAVED TO DISK', '#00ff88');
-      proceduralAudio.playLaserFire();
+      proceduralAudio.playUiConfirm();
     } catch (e) {
       console.warn('[PhotoMode] Capture failed:', e);
       eventBus.emit(Events.FLOATING_TEXT, 'CAPTURE FAILED', '#ef4444');

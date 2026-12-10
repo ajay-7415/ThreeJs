@@ -10,6 +10,25 @@
 import { eventBus, Events } from '../core/eventBus.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
 import { gameState, GameState } from '../core/state.js';
+import { raceDirector } from '../systems/raceDirector.js';
+
+/**
+ * Team colours are stored as Three.js hex numbers (0x00ffff); CSS needs '#00ffff'.
+ * @param {number|string} c
+ */
+function cssColor(c) {
+  return typeof c === 'number' ? `#${(c >>> 0).toString(16).padStart(6, '0').slice(-6)}` : String(c);
+}
+
+/**
+ * Gap to the leader in seconds. Grid competitors carry `gapSeconds`;
+ * older callers passed `gap`.
+ * @param {{ gapSeconds?: number, gap?: number }} entry
+ */
+function gapOf(entry) {
+  const g = entry.gapSeconds ?? entry.gap ?? 0;
+  return Number.isFinite(g) ? g : 0;
+}
 
 export class RaceOverlaysUI {
   constructor() {
@@ -70,22 +89,32 @@ export class RaceOverlaysUI {
 
   _bindEvents() {
     // 1. Radio Comms Broadcast
-    eventBus.on(Events.RADIO_MESSAGE, (data) => {
-      this.showRadioTransmission(data.callsign, data.message, data.avatar, data.color);
+    // Rival radio (ai/rivalBrain.js emits { sender, name, team, quote, color })
+    eventBus.on(Events.RADIO_COMMS, (data) => {
+      if (!data) return;
+      this.showRadioTransmission(
+        data.sender || data.name || 'UNKNOWN',
+        data.quote || '',
+        data.avatar || '📻',
+        data.color !== undefined ? cssColor(data.color) : '#00ffff'
+      );
     });
 
     // 2. Augment Draft Trigger
-    eventBus.on(Events.AUGMENT_DRAFT_START, (augments, onSelectCallback) => {
-      this.openAugmentDraft(augments, onSelectCallback);
+    // (systems/raceDirector.js emits the three draft cards)
+    eventBus.on(Events.AUGMENT_DRAFT_OPEN, (augments) => {
+      this.openAugmentDraft(augments, (aug) => raceDirector.selectAugment(aug.id));
     });
 
     // 3. Sector Delta Split
-    eventBus.on(Events.SECTOR_SPLIT_RECORDED, (data) => {
-      this.showSectorSplit(data.sectorIndex, data.deltaSeconds);
+    // (raceDirector.recordSectorSplit emits splitNumber (1-based), splitTime, deltaSeconds)
+    eventBus.on(Events.SECTOR_SPLIT_TIME, (splitNumber, splitTime, deltaSeconds) => {
+      this.showSectorSplit(Math.max(0, (splitNumber | 0) - 1), deltaSeconds);
     });
 
     // 4. Live Grid Standings Update
-    eventBus.on(Events.GRID_STANDINGS_UPDATE, (standings) => {
+    // (ai/grandPrixGrid.js emits the competitor list, sorted P1 first, every 0.25 s)
+    eventBus.on(Events.GRAND_PRIX_STANDINGS, (standings) => {
       this.updateStandings(standings);
     });
   }
@@ -97,7 +126,7 @@ export class RaceOverlaysUI {
     let hash = '';
     const maxEntries = Math.min(this._standingRows.length, standings.length);
     for (let i = 0; i < maxEntries; i++) {
-      hash += `${standings[i].id}:${Math.round(standings[i].gap * 10)}|`;
+      hash += `${standings[i].id}:${Math.round(gapOf(standings[i]) * 10)}|`;
     }
     if (hash === this._lastPositionsHash) return;
     this._lastPositionsHash = hash;
@@ -115,12 +144,13 @@ export class RaceOverlaysUI {
           row.gapEl.textContent = 'YOU';
         } else {
           row.el.classList.remove('is-player');
-          const gapStr = entry.gap >= 0 ? `+${entry.gap.toFixed(1)}s` : `${entry.gap.toFixed(1)}s`;
+          const gap = gapOf(entry);
+          const gapStr = gap >= 0 ? `+${gap.toFixed(1)}s` : `${gap.toFixed(1)}s`;
           row.gapEl.textContent = gapStr;
         }
 
-        if (entry.color) {
-          row.nameEl.style.color = entry.color;
+        if (entry.color !== undefined && entry.color !== null) {
+          row.nameEl.style.color = cssColor(entry.color);
         }
       } else {
         row.el.style.display = 'none';
@@ -139,7 +169,7 @@ export class RaceOverlaysUI {
     if (this.radioMessage) this.radioMessage.textContent = message;
 
     this.radioBanner.classList.remove('hidden');
-    proceduralAudio.playLaserFire();
+    proceduralAudio.playRadioChirp();
 
     if (this._radioTimeout) clearTimeout(this._radioTimeout);
     this._radioTimeout = setTimeout(() => {
@@ -202,7 +232,7 @@ export class RaceOverlaysUI {
     });
 
     this.draftModal.classList.remove('hidden');
-    proceduralAudio.playLaserFire();
+    proceduralAudio.playUiConfirm();
   }
 
   closeAugmentDraft() {

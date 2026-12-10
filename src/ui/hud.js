@@ -273,9 +273,10 @@ class CockpitHUD {
     });
 
     // Track Split Route Notice
-    eventBus.on(Events.SPLIT_CHOICE_ENTERED, (route) => {
+    // (track/trackFeatures.js emits the running count of upper-skyway entries)
+    eventBus.on(Events.SPLIT_ROUTE_ENTER, () => {
       if (this.elRouteBanner) {
-        this.elRouteBanner.textContent = `ROUTE // ${route.name.toUpperCase()}`;
+        this.elRouteBanner.textContent = 'ROUTE // UPPER SKYWAY EXPRESS';
         this.elRouteBanner.classList.remove('hidden');
         setTimeout(() => {
           if (this.elRouteBanner) this.elRouteBanner.classList.add('hidden');

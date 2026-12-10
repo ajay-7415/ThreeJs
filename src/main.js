@@ -229,8 +229,10 @@ class GameEngine {
     // Player Blaster Fire Event
     eventBus.on(Events.PLAYER_FIRE, () => {
       if (gameState.is(GameState.PLAYING)) {
-        weaponSystem.firePrimary(playerVessel);
-        proceduralAudio.playLaserFire();
+        // Sound only when a bolt actually leaves the barrel (not on cooldown/overheat)
+        if (weaponSystem.firePrimary(playerVessel)) {
+          proceduralAudio.playBlaster();
+        }
       }
     });
 
@@ -238,7 +240,7 @@ class GameEngine {
     eventBus.on(Events.PLAYER_SECONDARY_FIRE, () => {
       if (gameState.is(GameState.PLAYING)) {
         if (weaponSystem.fireSecondary(playerVessel)) {
-          proceduralAudio.playLaserFire();
+          proceduralAudio.playOrdnanceLaunch();
         }
       }
     });

@@ -27,6 +27,7 @@ export class GrandPrixGrid {
     // Pre-allocated Standings Structure (12 Competitors: Player + 11 Rivals)
     this.competitors = [];
     this.playerSlot = {
+      id: 'player',
       isPlayer: true,
       name: 'YOU',
       callsign: 'PILOT-01',
