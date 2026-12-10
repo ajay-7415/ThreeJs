@@ -99,7 +99,7 @@ export const CONFIG = {
       'QUANTUM MATRIX',
       'CYBER OVERDRIVE',
       'SHIBUYA RAINSTORM',
-      'ARASAKA ORBITAL RING',
+      'HELIOS ORBITAL RING',
       'CRYO-VAULT TUNDRA',
       'OMEGA SINGULARITY CORE'
     ],
@@ -235,8 +235,8 @@ export const CONFIG = {
         leadNotes: [277.18, 329.63, 415.30, 493.88, 554.37, 493.88, 415.30, 329.63]
       },
       {
-        id: 'arasaka_orbital',
-        name: 'ARASAKA ORBITAL RING',
+        id: 'helios_orbital',
+        name: 'HELIOS ORBITAL RING',
         fog: 0x080716,
         ambient: 0x1a163b,
         sun: 0xffaa00,
@@ -487,7 +487,7 @@ export const CONFIG = {
       key: 'seraphim_omega',
       name: 'SERAPHIM OMEGA',
       className: 'TIER-S ANTIMATTER HYPERCAR',
-      manufacturer: 'ARASAKA SINGULARITY LABS',
+      manufacturer: 'HELIOS SINGULARITY LABS',
       lore: 'Pinnacle quantum hypercar powered by a suspended antimatter core with floating aero blades.',
       speed: 100,
       accel: 99,
@@ -527,7 +527,7 @@ export const CONFIG = {
     LIVERIES: [
       { id: 'factory', name: 'FACTORY SPEC', primaryOverride: null, stripeColor: 0xffffff, cost: 0 },
       { id: 'carbon_stealth', name: 'MATTE CARBON STEALTH', primaryOverride: 0x111827, stripeColor: 0x00ffff, cost: 200 },
-      { id: 'arasaka_corp', name: 'ARASAKA REDLINE', primaryOverride: 0x990022, stripeColor: 0xff0044, cost: 300 },
+      { id: 'helios_redline', name: 'HELIOS REDLINE', primaryOverride: 0x990022, stripeColor: 0xff0044, cost: 300 },
       { id: 'shibuya_neon', name: 'SHIBUYA ELECTRIC', primaryOverride: 0x0044ff, stripeColor: 0xff00cc, cost: 400 },
       { id: 'quantum_gold', name: 'VALKYRIE GOLD LEAF', primaryOverride: 0xd97706, stripeColor: 0xfef08a, cost: 600 },
       { id: 'matrix_code', name: 'ZERO-DAY EMERALD', primaryOverride: 0x064e3b, stripeColor: 0x00ff88, cost: 750 },
@@ -632,7 +632,7 @@ export const CONFIG = {
       id: 'ai_01',
       name: 'KAELEN "ZERO" VANCE',
       callsign: 'ZERO-01',
-      team: 'ARASAKA FACTORY RACING',
+      team: 'HELIOS FACTORY RACING',
       shipIndex: 7,
       color: 0xff0055,
       skill: 0.96,
@@ -640,7 +640,7 @@ export const CONFIG = {
       draftPreference: 0.90,
       hazardAvoidance: 0.95,
       quotes: [
-        'Arasaka telemetry says you are 0.4 seconds too slow, rookie.',
+        'Helios telemetry says you are 0.4 seconds too slow, rookie.',
         'Watch my antimatter wake—that is as close as you get to P1.'
       ]
     },
@@ -900,7 +900,7 @@ export const CONFIG = {
       id: 'singularity_cup',
       name: 'OMEGA SINGULARITY CUP',
       difficulty: 1.75,
-      circuits: [5, 3, 7], // Arasaka Orbital, Cyber Overdrive, Omega Singularity
+      circuits: [5, 3, 7], // Helios Orbital, Cyber Overdrive, Omega Singularity
       trophyReward: 4500,
       desc: 'Ultimate orbital mag-lev championship culminating at the Singularity Core.'
     }

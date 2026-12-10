@@ -176,9 +176,9 @@ export const CIRCUIT_REGISTRY = [
   },
   {
     index: 5,
-    id: 'arasaka_orbital',
+    id: 'helios_orbital',
     code: 'SEC-06',
-    name: 'ARASAKA ORBITAL RING',
+    name: 'HELIOS ORBITAL RING',
     subtitle: 'LOW-EARTH ORBITAL ELEVATOR // VACUUM MAG-LEV TUBE',
     lengthMeters: 2400,
     recommendedClass: 'HIGH TOP SPEED',

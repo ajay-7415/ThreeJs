@@ -12,6 +12,53 @@ import { GameModeId, WeaponId } from '../config/constants.js';
 const STORAGE_KEY = 'CYBERDRIVE_2099_SAVE_DATA';
 const CURRENT_VERSION = 2;
 
+/**
+ * Content ids that were renamed after release. Saved data that still uses an
+ * old id is remapped on load so records, unlocks and loadouts survive.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const LEGACY_ID_MAP = Object.freeze({
+  arasaka_orbital: 'helios_orbital',
+  arasaka_corp: 'helios_redline'
+});
+
+/**
+ * @param {unknown} id
+ * @returns {unknown}
+ */
+function remapLegacyId(id) {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(LEGACY_ID_MAP, id)
+    ? LEGACY_ID_MAP[id]
+    : id;
+}
+
+/**
+ * Remap legacy ids in-place on a freshly parsed save object (never on live state).
+ * @param {any} parsed
+ * @returns {any}
+ */
+export function remapLegacySaveIds(parsed) {
+  if (!parsed || typeof parsed !== 'object') return parsed;
+  for (const key of ['unlockedLiveries', 'unlockedShips', 'unlockedWings', 'unlockedRims']) {
+    if (Array.isArray(parsed[key])) parsed[key] = parsed[key].map(remapLegacyId);
+  }
+  if (parsed.loadout && typeof parsed.loadout === 'object') {
+    for (const k of Object.keys(parsed.loadout)) parsed.loadout[k] = remapLegacyId(parsed.loadout[k]);
+  }
+  for (const key of ['circuitRecords', 'cupTrophies']) {
+    const table = parsed[key];
+    if (!table || typeof table !== 'object') continue;
+    for (const oldId of Object.keys(LEGACY_ID_MAP)) {
+      if (Object.prototype.hasOwnProperty.call(table, oldId)) {
+        const newId = LEGACY_ID_MAP[oldId];
+        if (!Object.prototype.hasOwnProperty.call(table, newId)) table[newId] = table[oldId];
+        delete table[oldId];
+      }
+    }
+  }
+  return parsed;
+}
+
 export const DEFAULT_SAVE = {
   version: CURRENT_VERSION,
   highScore: 0,
@@ -111,6 +158,7 @@ export class SaveSystem {
   }
 
   _mergeWithDefaults(parsed) {
+    remapLegacySaveIds(parsed);
     const base = this._cloneDefaults();
     return {
       ...base,
