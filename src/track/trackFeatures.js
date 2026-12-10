@@ -2,10 +2,11 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Interactive Track Features, Jump Ramps, Tunnels & Pit Lanes
  * GEMINI.md §1.2 & §4.3 Standard:
  * - Evaluates player & rival interactions with continuous spline track features:
- *   1. Launch Ramps & Mega Skyway Jumps (triggers airborne trajectory + mid-air stunts)
- *   2. Enclosed Neon Tunnels (triggers audio acoustics & HUD tunnel indicator)
- *   3. Split-Route Skyways (tracks upper vs lower deck elevation & awards skyway explorer progress)
- *   4. Pit-Lane Shield Repair & Weapon Cooling Strips (restores hull shield & cools weapons)
+ *   1. Enclosed Neon Tunnels (triggers audio acoustics & HUD tunnel indicator)
+ *   2. Split-Route Skyways (tracks upper vs lower deck elevation & awards skyway explorer progress)
+ *   3. Pit-Lane Shield Repair & Weapon Cooling Strips (restores hull shield & cools weapons)
+ * - Launch ramps are owned by VehiclePhysics._updateVertical (single source of truth),
+ *   so this system never triggers airborne launches itself.
  */
 
 import { CONFIG } from '../config/constants.js';
@@ -19,15 +20,16 @@ export class TrackFeatureSystem {
     this.wasInTunnel = false;
     this.wasOnSplitUpper = false;
     this.pitSoundCooldown = 0;
-    this.lastRampTriggerS = -999;
     this.skywayEntriesCount = 0;
   }
 
   reset() {
+    // Close an open tunnel so listeners (audio reverb, HUD) don't stay stuck "inside".
+    if (this.wasInTunnel) eventBus.emit(Events.TUNNEL_STATE_CHANGE, false);
     this.wasInTunnel = false;
     this.wasOnSplitUpper = false;
     this.pitSoundCooldown = 0;
-    this.lastRampTriggerS = -999;
+    this.skywayEntriesCount = 0;
   }
 
   /**
@@ -55,27 +57,7 @@ export class TrackFeatureSystem {
       eventBus.emit(Events.TUNNEL_STATE_CHANGE, inTunnel);
     }
 
-    // 2. Launch Ramp Lip Detection -> Airborne Trajectory
-    if (currS - this.lastRampTriggerS > 35) {
-      const rampCheck = spline.checkRampLaunch(prevS, currS);
-      if (rampCheck.triggered && !playerVessel.isAirborne) {
-        this.lastRampTriggerS = currS;
-        const launchVelY = rampCheck.isMega
-          ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y
-          : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y;
-        if (typeof playerVessel.launchAirborne === 'function') {
-          playerVessel.launchAirborne(launchVelY, rampCheck.isMega);
-        }
-        eventBus.emit(Events.AIRBORNE_LAUNCH, rampCheck.isMega);
-        eventBus.emit(
-          Events.FLOATING_TEXT,
-          rampCheck.isMega ? 'MEGA SKYWAY LAUNCH! [DOUBLE-TAP A/D TO ROLL]' : 'RAMP LAUNCH!',
-          '#00ffff'
-        );
-      }
-    }
-
-    // 3. Split-Route Upper Skyway Deck Support
+    // 2. Split-Route Upper Skyway Deck Support
     if (_featFrame.splitFactor > 0.25) {
       const onUpper = heightH >= (_featFrame.splitUpperY - 1.8) && Math.abs(lateralD) <= 5.4;
       if (onUpper && !this.wasOnSplitUpper) {
@@ -91,7 +73,7 @@ export class TrackFeatureSystem {
       this.wasOnSplitUpper = false;
     }
 
-    // 4. Pit-Lane Shield Repair & Weapon Heatsink Strip
+    // 3. Pit-Lane Shield Repair & Weapon Heatsink Strip
     if (_featFrame.pitLaneSide !== 0 && !playerVessel.isAirborne) {
       const pitCenterD = _featFrame.pitLaneSide * (_featFrame.halfWidth - 2.4);
       if (Math.abs(lateralD - pitCenterD) <= 2.4) {

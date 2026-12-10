@@ -29,6 +29,8 @@ import {
   shaderRegistry
 } from '../graphics/shaders/shaderLibrary.js';
 import { ghostRecorder } from '../core/ghostRecorder.js';
+import { trackFeatureSystem } from '../track/trackFeatures.js';
+import { trackSpline } from '../math/spline3d.js';
 import { telemetryMonitor } from '../core/telemetryMonitor.js';
 
 // Pre-allocated scratch vectors and quaternions (§1.2)
@@ -270,6 +272,7 @@ export class PlayerVessel {
     this.isParrying = false;
     this.parryTimer = 0;
     this.isAirborne = false;
+    trackFeatureSystem.reset();
 
     eventBus.emit(Events.SHIELD_UPDATE, 100);
     eventBus.emit(Events.BOOST_UPDATE, false);
@@ -354,6 +357,17 @@ export class PlayerVessel {
     this.verticalVelocity = this.physics.verticalVelocity;
     this.isAirborne = this.physics.isAirborne;
     this.steerAngle = -inputSteer * 0.38;
+
+    // Tunnels, split skyways and pit-repair strips (ramps stay in VehiclePhysics)
+    trackFeatureSystem.updatePlayerFeatures(
+      dt,
+      this.physics.prevS,
+      this.physics.s,
+      this.physics.d,
+      this.physics.h,
+      trackSpline,
+      this
+    );
 
     // Update World Position from Physics Track-Space (s, d, h)
     this.physics.getInterpolatedTransform(1.0, this.position, _qInterpRot);

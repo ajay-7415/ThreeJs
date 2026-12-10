@@ -42,7 +42,7 @@ describe('Phase 2 Continuous 3D Spline Track, Features & Weather', () => {
     expect(chunk.endS).toBe(550);
   });
 
-  it('triggers airborne ramp launches and pit-lane shield repair via TrackFeatureSystem', () => {
+  it('detects ramp lips on the spline but leaves launching to VehiclePhysics, and repairs in pit lanes', () => {
     const spline = new FrenetTrackSpline();
     const circuit = getCircuitByIndex(0);
     spline.configureCircuit(0, null, circuit.featureZones);
@@ -63,10 +63,12 @@ describe('Phase 2 Continuous 3D Spline Track, Features & Weather', () => {
       rechargeBoost() {}
     };
 
-    // Cross ramp lip at s = 575 on Neo-Tokyo
+    // Cross ramp lip at s = 575 on Neo-Tokyo: the spline reports it (VehiclePhysics launches)...
+    expect(spline.checkRampLaunch(570, 576).triggered).toBe(true);
+    // ...and TrackFeatureSystem must not launch a second time.
     features.updatePlayerFeatures(0.016, 570, 576, 0, 0.45, spline, mockPlayer);
-    expect(mockPlayer.isAirborne).toBe(true);
-    expect(launchedVelY).toBeGreaterThan(14);
+    expect(mockPlayer.isAirborne).toBe(false);
+    expect(launchedVelY).toBe(0);
 
     // Land and enter Pit Repair lane at s = 1180 (right side)
     mockPlayer.isAirborne = false;
