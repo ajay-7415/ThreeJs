@@ -30,6 +30,7 @@ import {
 } from '../graphics/shaders/shaderLibrary.js';
 import { ghostRecorder } from '../core/ghostRecorder.js';
 import { trackFeatureSystem } from '../track/trackFeatures.js';
+import { stepBoost, addBoost } from '../systems/boostModel.js';
 import { trackSpline } from '../math/spline3d.js';
 import { telemetryMonitor } from '../core/telemetryMonitor.js';
 
@@ -309,18 +310,9 @@ export class PlayerVessel {
     }
 
     // 2. Boost Energy & Overdrive Cooling
-    this.isBoosting = inputBoost && this.boostEnergy > 4;
-    this.isBraking = inputBrake && !this.isBoosting;
-
-    if (this.isBoosting) {
-      const drainMult = Math.max(0.65, 1 - (this.overdriveLevel - 1) * 0.15);
-      this.boostEnergy = Math.max(0, this.boostEnergy - dt * 26 * drainMult);
-      eventBus.emit(Events.BOOST_UPDATE, true);
-    } else {
-      const rechargeMult = 1 + (this.overdriveLevel - 1) * 0.25;
-      this.boostEnergy = Math.min(100, this.boostEnergy + dt * 14 * rechargeMult);
-      eventBus.emit(Events.BOOST_UPDATE, false);
-    }
+    // Shared with the headless replay simulation (systems/boostModel.js)
+    stepBoost(this, inputBoost, inputBrake, dt, this.overdriveLevel);
+    eventBus.emit(Events.BOOST_UPDATE, this.isBoosting);
 
     // Passive EMP Capacitor trickle
     if (this.empCharge < 100) {
@@ -350,6 +342,12 @@ export class PlayerVessel {
     );
 
     this.physics.update(dt, physicsInputs, effectiveStats);
+
+    // Boost earned by the physics this step (drift turbo release, stunt landing)
+    if (this.physics.pendingBoostAward > 0) {
+      addBoost(this, this.physics.pendingBoostAward);
+      this.physics.pendingBoostAward = 0;
+    }
 
     // Sync Properties back from Physics
     this.forwardVelocity = this.physics.forwardVelocity;
@@ -547,7 +545,7 @@ export class PlayerVessel {
   }
 
   rechargeBoost(amount) {
-    this.boostEnergy = Math.min(100, this.boostEnergy + amount);
+    addBoost(this, amount);
   }
 
   rechargeEmp(amount) {

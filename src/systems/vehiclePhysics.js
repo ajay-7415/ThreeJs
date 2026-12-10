@@ -59,6 +59,7 @@ export class VehiclePhysics {
     this.barrelRollProgress = 0;
     this.barrelRollDir = 1;     // +1 clockwise, -1 counter-clockwise
     this.barrelRollCount = 0;
+    this.pendingBoostAward = 0; // boost % earned this step (drift turbo, barrel roll); consumed by the owner
 
     // Double-Tap Detection for Barrel Roll
     this.lastTapDir = 0;
@@ -115,6 +116,7 @@ export class VehiclePhysics {
     this.isBarrelRolling = false;
     this.barrelRollProgress = 0;
     this.barrelRollCount = 0;
+    this.pendingBoostAward = 0; // boost % earned this step (drift turbo, barrel roll); consumed by the owner
 
     this.lastTapDir = 0;
     this.lastTapTime = -1;
@@ -280,6 +282,7 @@ export class VehiclePhysics {
       this.forwardVelocity = Math.max(this.forwardVelocity, burstSpeed);
 
       const boostAward = 18 * tierMult * (shipConfig.driftBonus || 1.0);
+      this.pendingBoostAward += boostAward;
       eventBus.emit(Events.DRIFT_RELEASE, this.driftTier, boostAward);
       eventBus.emit(
         Events.FLOATING_TEXT,
@@ -350,7 +353,7 @@ export class VehiclePhysics {
           this.barrelRollProgress = 0;
           this.barrelRollCount++;
           eventBus.emit(Events.BARREL_ROLL_COMPLETE, this.barrelRollCount);
-          eventBus.emit(Events.FLOATING_TEXT, 'PERFECT BARREL ROLL! +BOOST', '#ff00ff');
+          eventBus.emit(Events.FLOATING_TEXT, 'PERFECT BARREL ROLL! LAND IT FOR BOOST', '#ff00ff');
         }
       }
 
@@ -393,7 +396,7 @@ export class VehiclePhysics {
       const rewardBoost = CONFIG.PHYSICS.BARREL_ROLL_BOOST_REWARD * this.barrelRollCount;
       const burstSpeed = CONFIG.PHYSICS.BARREL_ROLL_SPEED_BURST;
       this.forwardVelocity = Math.max(this.forwardVelocity, burstSpeed);
-      eventBus.emit(Events.BOOST_UPDATE, true);
+      this.pendingBoostAward += rewardBoost;
       eventBus.emit(
         Events.FLOATING_TEXT,
         `STUNT LANDING! +${Math.round(rewardBoost)}% BOOST & BURST`,
