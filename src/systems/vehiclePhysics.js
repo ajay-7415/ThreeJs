@@ -62,7 +62,9 @@ export class VehiclePhysics {
 
     // Double-Tap Detection for Barrel Roll
     this.lastTapDir = 0;
-    this.lastTapTime = 0;
+    this.lastTapTime = -1;
+    this.wasHardSteer = false;  // edge detection: a tap is a press, not a held key
+    this.simTime = 0;           // seconds of simulated time (deterministic, replay-safe)
     this.tapWindow = 0.28;      // Seconds within which second tap triggers roll
 
     // Drift & Slip Angle State
@@ -115,7 +117,9 @@ export class VehiclePhysics {
     this.barrelRollCount = 0;
 
     this.lastTapDir = 0;
-    this.lastTapTime = 0;
+    this.lastTapTime = -1;
+    this.wasHardSteer = false;
+    this.simTime = 0;
 
     this.isDrifting = false;
     this.driftCharge = 0;
@@ -151,6 +155,7 @@ export class VehiclePhysics {
    * @param {object} shipConfig Vehicle handling constants
    */
   update(dt, inputs, shipConfig) {
+    this.simTime += dt;
     trackSpline.evaluateFrame(this.s, _trackFrame);
     const halfWidth = _trackFrame.halfWidth || CONFIG.PHYSICS.MAX_LANE_X;
     this.gripMultiplier = _trackFrame.gripMultiplier || 1.0;
@@ -289,24 +294,28 @@ export class VehiclePhysics {
   }
 
   _processBarrelRollInput(steerInput) {
-    if (!this.isAirborne || this.isBarrelRolling) return;
+    // Edge-detect hard steer presses so a held key is one tap, not a stream of taps.
+    // Uses simulated time, never the wall clock, so replays and server verification
+    // reproduce the same rolls.
+    const isHardSteer = Math.abs(steerInput) > 0.65;
+    const pressed = isHardSteer && !this.wasHardSteer;
+    this.wasHardSteer = isHardSteer;
 
-    const now = typeof performance !== 'undefined' ? performance.now() * 0.001 : Date.now() * 0.001;
-    const isHardTap = Math.abs(steerInput) > 0.65;
+    if (!pressed || !this.isAirborne || this.isBarrelRolling) return;
 
-    if (isHardTap) {
-      const dir = steerInput > 0 ? 1 : -1;
-      if (this.lastTapDir === dir && (now - this.lastTapTime) <= this.tapWindow) {
-        // Trigger Barrel Roll!
-        this.isBarrelRolling = true;
-        this.barrelRollProgress = 0;
-        this.barrelRollDir = dir;
-        this.lastTapDir = 0;
-        eventBus.emit(Events.FLOATING_TEXT, 'BARREL ROLL INITIATED!', '#00ffff');
-      } else {
-        this.lastTapDir = dir;
-        this.lastTapTime = now;
-      }
+    const now = this.simTime;
+    const dir = steerInput > 0 ? 1 : -1;
+    if (this.lastTapDir === dir && this.lastTapTime >= 0 && (now - this.lastTapTime) <= this.tapWindow) {
+      // Trigger Barrel Roll!
+      this.isBarrelRolling = true;
+      this.barrelRollProgress = 0;
+      this.barrelRollDir = dir;
+      this.lastTapDir = 0;
+      this.lastTapTime = -1;
+      eventBus.emit(Events.FLOATING_TEXT, 'BARREL ROLL INITIATED!', '#00ffff');
+    } else {
+      this.lastTapDir = dir;
+      this.lastTapTime = now;
     }
   }
 

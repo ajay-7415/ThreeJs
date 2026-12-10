@@ -132,7 +132,8 @@ class PhysicsSystem {
       dt,
       inputActions.steer,
       inputActions.boost,
-      inputActions.brake
+      inputActions.brake,
+      inputActions // carries pitchUp / pitchDown for in-air pitch control
     );
 
     // 2. Update Obstacle & Collectible Simulation

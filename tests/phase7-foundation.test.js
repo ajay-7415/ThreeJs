@@ -4,7 +4,7 @@
  * error-overlay, scene-router and track-feature wiring tests.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { remapLegacySaveIds, LEGACY_ID_MAP } from '../src/core/save.js';
 import { getCircuitById, getCircuitByIndex } from '../src/track/circuitRegistry.js';
 import { SynthwaveSequencer, SYNTHWAVE_TRACKS } from '../src/audio/synthwaveSequencer.js';
@@ -12,6 +12,13 @@ import { TrackFeatureSystem } from '../src/track/trackFeatures.js';
 import { FrenetTrackSpline } from '../src/math/spline3d.js';
 import { Events, eventBus } from '../src/core/eventBus.js';
 import { FakeAudioContext } from './helpers/fakeAudio.js';
+import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
+import { CONFIG } from '../src/config/constants.js';
+import { physicsSystem } from '../src/systems/physics.js';
+import { playerVessel } from '../src/entities/player.js';
+import { weaponSystem } from '../src/systems/weaponSystem.js';
+import { raceDirector } from '../src/systems/raceDirector.js';
+import { obstacleManager } from '../src/entities/obstacles.js';
 
 describe('Legacy content id remapping', () => {
   it('maps renamed circuit and livery ids inside a parsed save', () => {
@@ -130,5 +137,76 @@ describe('TrackFeatureSystem wiring', () => {
     sys.reset();
     expect(seen).toEqual([true, false]);
     off();
+  });
+});
+
+describe('VehiclePhysics barrel-roll taps (deterministic, edge-detected)', () => {
+  const SHIP = CONFIG.SHIPS[0];
+  const air = () => {
+    const p = new VehiclePhysics();
+    p.reset(500, 0);
+    p.launchAirborne(30.0, true);
+    return p;
+  };
+  const steer = (p, v, dt = 1 / 60) => p.update(dt, { steer: v, boost: false, brake: false }, SHIP);
+
+  it('a held steer key is a single tap and never rolls', () => {
+    const p = air();
+    for (let i = 0; i < 30; i++) steer(p, 1.0);
+    expect(p.isBarrelRolling).toBe(false);
+  });
+
+  it('two presses inside the window roll; outside the window they do not', () => {
+    const quick = air();
+    steer(quick, 1.0); steer(quick, 0); steer(quick, 0); steer(quick, 1.0);
+    expect(quick.isBarrelRolling).toBe(true);
+
+    const slow = air();
+    steer(slow, 1.0);
+    for (let i = 0; i < 30; i++) steer(slow, 0); // 0.5 s > 0.28 s window
+    steer(slow, 1.0);
+    expect(slow.isBarrelRolling).toBe(false);
+  });
+
+  it('uses simulated time, so wall-clock stalls do not change the outcome', () => {
+    const run = () => {
+      const p = air();
+      steer(p, -1.0); steer(p, 0, 0.1); steer(p, -1.0);
+      return p.isBarrelRolling;
+    };
+    const realNow = performance.now;
+    let fake = 0;
+    performance.now = () => (fake += 5000); // 5 s of "lag" between every call
+    try {
+      expect(run()).toBe(true);
+    } finally {
+      performance.now = realNow;
+    }
+  });
+
+  it('the fixed step forwards pitch inputs to the player (was dropped before)', () => {
+    const stubs = [
+      vi.spyOn(weaponSystem, 'update').mockImplementation(() => {}),
+      vi.spyOn(raceDirector, 'update').mockImplementation(() => {}),
+      vi.spyOn(obstacleManager, 'update').mockImplementation(() => {}),
+      vi.spyOn(physicsSystem, '_checkCollisions').mockImplementation(() => {})
+    ];
+    const spy = vi.spyOn(playerVessel, 'update').mockImplementation(() => {});
+    const actions = { steer: 0, boost: false, brake: false, pitchUp: true, pitchDown: false };
+    physicsSystem._fixedUpdate(1 / 60, actions, 0);
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy.mock.calls[0][4]).toBe(actions);
+    spy.mockRestore();
+    stubs.forEach((s) => s.mockRestore());
+  });
+
+  it('pitch inputs reach the physics (in-air pitch authority)', () => {
+    const up = air();
+    const flat = air();
+    for (let i = 0; i < 10; i++) {
+      up.update(1 / 60, { steer: 0, boost: false, brake: false, pitchUp: true }, SHIP);
+      flat.update(1 / 60, { steer: 0, boost: false, brake: false }, SHIP);
+    }
+    expect(up.pitch).toBeGreaterThan(flat.pitch);
   });
 });

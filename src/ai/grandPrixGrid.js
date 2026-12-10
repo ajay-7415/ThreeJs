@@ -204,6 +204,9 @@ export class GrandPrixGrid {
   }
 
   _updateStandings(playerVessel, dt) {
+    // Grid not populated yet (update before reset, or a mode without a field)
+    if (this.competitors.length === 0) return;
+
     // Sort competitors in-place by total progress descending (P1 at index 0)
     this.competitors.sort((a, b) => b.totalProgress - a.totalProgress);
 
