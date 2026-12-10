@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'expansion/**']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Lint (incl. hot-path allocation rule)
+        run: npm run lint
+      - name: Typecheck (@ts-check files)
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Bundle budget (GEMINI §7)
+        run: npm run budget
+      - name: Lines of code
+        run: npm run loc

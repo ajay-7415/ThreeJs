@@ -8,14 +8,26 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "lint": "eslint .",
+    "typecheck": "tsc -p .",
+    "loc": "node scripts/loc.mjs",
+    "budget": "node scripts/bundle-budget.mjs",
+    "ci": "npm run lint && npm run typecheck && npm test && npm run build && npm run budget"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
     "jsdom": "^29.1.1",
+    "typescript": "^5.9.3",
     "vite": "^6.0.0",
     "vitest": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

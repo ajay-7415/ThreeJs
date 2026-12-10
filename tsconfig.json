@@ -1,0 +1,19 @@
+{
+  // Type-checks JS files that opt in with `// @ts-check` (GEMINI §2: JSDoc-typed JS).
+  // Legacy files are not checked until they add the pragma, so adoption is incremental.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*.js", "shared/**/*.js"]
+}

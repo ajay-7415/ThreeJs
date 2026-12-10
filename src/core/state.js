@@ -108,7 +108,7 @@ export class StateMachine {
    * Register a callback invoked when entering `state`.
    * @param {string} state
    * @param {Function} callback
-   * @returns {Function} Unsubscribe function
+   * @returns {() => void} Unsubscribe function
    */
   on(state, callback) {
     if (!this._enterListeners.has(state)) {
@@ -128,7 +128,7 @@ export class StateMachine {
    * Register a callback invoked when exiting `state`.
    * @param {string} state
    * @param {Function} callback
-   * @returns {Function} Unsubscribe function
+   * @returns {() => void} Unsubscribe function
    */
   onExit(state, callback) {
     if (!this._exitListeners.has(state)) {
@@ -146,8 +146,8 @@ export class StateMachine {
 
   /**
    * Subscribe to any state transition across the machine.
-   * @param {Function} callback (nextState, fromState, payload) => void
-   * @returns {Function}
+   * @param {(nextState: string, fromState: string, payload: any) => void} callback
+   * @returns {() => void} Unsubscribe function
    */
   onTransition(callback) {
     this._anyTransitionListeners.push(callback);
