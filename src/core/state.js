@@ -16,7 +16,12 @@ export const GameState = {
   AUGMENT_DRAFT: 'AUGMENT_DRAFT',
   PHOTO_MODE: 'PHOTO_MODE',
   STAGE_CLEAR: 'STAGE_CLEAR',
-  GAMEOVER: 'GAMEOVER'
+  GAMEOVER: 'GAMEOVER',
+  // Expansion scenes (mounted by core/sceneRouter.js with their own Lifetime)
+  CAREER_HUB: 'CAREER_HUB',
+  TRACK_EDITOR: 'TRACK_EDITOR',
+  LOBBY: 'LOBBY',
+  ONLINE_RACE: 'ONLINE_RACE'
 };
 
 export const PlaySubState = {
@@ -30,7 +35,13 @@ export const PlaySubState = {
 const VALID_TRANSITIONS = {
   [GameState.BOOT]: [GameState.LOADING, GameState.MENU],
   [GameState.LOADING]: [GameState.MENU, GameState.PLAYING],
-  [GameState.MENU]: [GameState.PLAYING, GameState.LOADING],
+  [GameState.MENU]: [
+    GameState.PLAYING,
+    GameState.LOADING,
+    GameState.CAREER_HUB,
+    GameState.TRACK_EDITOR,
+    GameState.LOBBY
+  ],
   [GameState.PLAYING]: [
     GameState.PAUSED,
     GameState.AUGMENT_DRAFT,
@@ -42,6 +53,7 @@ const VALID_TRANSITIONS = {
   ],
   [GameState.PAUSED]: [
     GameState.PLAYING,
+    GameState.ONLINE_RACE,
     GameState.PHOTO_MODE,
     GameState.MENU,
     GameState.GAMEOVER
@@ -63,8 +75,14 @@ const VALID_TRANSITIONS = {
   ],
   [GameState.GAMEOVER]: [
     GameState.PLAYING,
-    GameState.MENU
-  ]
+    GameState.MENU,
+    GameState.CAREER_HUB,
+    GameState.LOBBY
+  ],
+  [GameState.CAREER_HUB]: [GameState.MENU, GameState.PLAYING],
+  [GameState.TRACK_EDITOR]: [GameState.MENU, GameState.PLAYING],
+  [GameState.LOBBY]: [GameState.MENU, GameState.ONLINE_RACE],
+  [GameState.ONLINE_RACE]: [GameState.PAUSED, GameState.LOBBY, GameState.MENU, GameState.GAMEOVER]
 };
 
 export class StateMachine {

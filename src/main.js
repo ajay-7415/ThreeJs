@@ -35,6 +35,7 @@ import { raceOverlaysUI } from './ui/raceOverlays.js';
 import { garageUI } from './ui/garageUI.js';
 import { appLifetime } from './core/lifecycle.js';
 import { errorOverlay } from './ui/errorOverlay.js';
+import { sceneRouter } from './core/sceneRouter.js';
 
 class GameEngine {
   constructor() {
@@ -454,6 +455,9 @@ class GameEngine {
       particleSystem.update(rawDt, 0, false);
       playerVessel.updateHangar(rawDt);
     }
+
+    // Expansion scenes (career hub, editor, lobby, online race) tick here.
+    sceneRouter.update(rawDt);
 
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
     postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
