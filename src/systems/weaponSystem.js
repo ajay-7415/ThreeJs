@@ -21,6 +21,8 @@ const _vPos = new THREE.Vector3();
 const _vPrevPos = new THREE.Vector3();
 const _vTarget = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
+/** Model-space forward axis of projectile meshes (read-only). */
+const _V_FORWARD = Object.freeze(new THREE.Vector3(0, 0, -1));
 const _trackFrame = createTrackFrame();
 
 const MAX_PRIMARY_BOLTS = 48;
@@ -483,7 +485,7 @@ export class WeaponSystem {
       // Orient forward along tangent
       trackSpline.evaluateFrame(b.s, _trackFrame);
       _vDir.copy(_trackFrame.tangent);
-      b.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), _vDir);
+      b.mesh.quaternion.setFromUnitVectors(_V_FORWARD, _vDir);
     }
   }
 
@@ -513,7 +515,7 @@ export class WeaponSystem {
 
       trackSpline.evaluateFrame(m.s, _trackFrame);
       _vDir.copy(_trackFrame.tangent);
-      m.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), _vDir);
+      m.mesh.quaternion.setFromUnitVectors(_V_FORWARD, _vDir);
     }
   }
 
