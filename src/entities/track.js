@@ -15,6 +15,7 @@ import { SplineRibbonBuilder } from '../track/splineRibbonBuilder.js';
 import { MegacityInstancer } from '../track/megacityInstancer.js';
 import { getCircuitByIndex } from '../track/circuitRegistry.js';
 import { weatherSystem } from '../graphics/weatherSystem.js';
+import { eventBus, Events } from '../core/eventBus.js';
 
 // Pre-allocated module scratch objects (§1.2 Zero Hot-Path Allocation)
 const _defaultTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
@@ -345,6 +346,8 @@ export class TrackManager {
     if (rebuildImmediately) {
       this.resetChunksAt(0);
     }
+
+    eventBus.emit(Events.CIRCUIT_CHANGED, safeIdx, circuitDef.id);
   }
 
   resetChunksAt(playerS = 0) {

@@ -5,13 +5,16 @@
  * - Safe user-gesture unlocking
  * - Master DynamicsCompressorNode limiter to prevent clipping
  * - Voice cap (max 24) with node cleanup to prevent memory leaks
- * - Dynamic BPM & layer intensity scaling with vehicle speed
+ * - 4-stem adaptive synthwave soundtrack (SynthwaveSequencer): layers and filters open
+ *   with speed, overdrive and boss encounters; one composition per circuit
+ * - Tunnel acoustics: feedback-delay send on the SFX bus while inside enclosed tunnels
  * - Dedicated procedural SFX: Engine, Blaster, Explosions, Orbs, Boost, Graze
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { CONFIG } from '../config/constants.js';
+import { SynthwaveSequencer, SYNTHWAVE_TRACKS } from './synthwaveSequencer.js';
 
 class ProceduralAudioEngine {
   constructor() {
@@ -24,13 +27,21 @@ class ProceduralAudioEngine {
     this.sfxGain = null;
     this.compressor = null;
 
-    // Music Sequencer State
-    this.isPlayingMusic = false;
-    this.currentBpm = CONFIG.AUDIO.BASE_BPM;
-    this.targetBpm = CONFIG.AUDIO.BASE_BPM;
-    this.stepIndex = 0;
-    this.nextNoteTime = 0;
-    this.timerHandle = null;
+    // Adaptive Synthwave Soundtrack (created once the AudioContext unlocks)
+    /** @type {SynthwaveSequencer|null} */
+    this.sequencer = null;
+    this.musicTrackIndex = 0;
+    this.musicWanted = false;
+    this.isBossActive = false;
+    this.isOverdrive = false;
+    this._lastAdaptiveSpeed = -1;
+    this._lastAdaptiveFlags = -1;
+
+    // Tunnel acoustics send (SFX bus -> feedback delay -> master)
+    this.tunnelDelay = null;
+    this.tunnelFeedback = null;
+    this.tunnelWet = null;
+    this.isInTunnel = false;
 
     // Engine Hum Voice
     this.engineOsc = null;
@@ -85,6 +96,22 @@ class ProceduralAudioEngine {
         this.sfxGain.gain.setValueAtTime(sfxVol * CONFIG.AUDIO.SFX_GAIN, this.ctx.currentTime);
         this.sfxGain.connect(this.masterGain);
 
+        // 3b. Tunnel acoustics send (silent until a tunnel is entered)
+        this._initTunnelSend();
+
+        // 3c. Adaptive 4-stem soundtrack shares the SFX voice cap (§5.1)
+        this.sequencer = new SynthwaveSequencer(this.ctx, this.musicGain, {
+          acquire: () => {
+            if (this.activeVoiceCount >= this.MAX_VOICES - 4) return false; // keep headroom for SFX
+            this.activeVoiceCount++;
+            return true;
+          },
+          release: () => {
+            this.activeVoiceCount = Math.max(0, this.activeVoiceCount - 1);
+          }
+        });
+        this.sequencer.setTrack(this.musicTrackIndex);
+
         // 4. Pre-generate reusable noise buffer (1 second)
         this._buildNoiseBuffer();
 
@@ -93,6 +120,9 @@ class ProceduralAudioEngine {
 
         this.isUnlocked = true;
         console.info('[AudioEngine] Web Audio context unlocked and limiter active.');
+
+        // A race may have started before the first gesture unlocked audio.
+        if (this.musicWanted) this.startMusic();
       } catch (e) {
         console.warn('[AudioEngine] Web Audio initialization deferred:', e);
       }
@@ -139,6 +169,41 @@ class ProceduralAudioEngine {
     }
   }
 
+  _initTunnelSend() {
+    const now = this.ctx.currentTime;
+    this.tunnelDelay = this.ctx.createDelay(0.5);
+    this.tunnelDelay.delayTime.setValueAtTime(0.085, now);
+
+    this.tunnelFeedback = this.ctx.createGain();
+    this.tunnelFeedback.gain.setValueAtTime(0.0, now);
+
+    const tone = this.ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.setValueAtTime(2400, now);
+
+    this.tunnelWet = this.ctx.createGain();
+    this.tunnelWet.gain.setValueAtTime(0.0, now);
+
+    this.sfxGain.connect(this.tunnelDelay);
+    this.tunnelDelay.connect(tone);
+    tone.connect(this.tunnelFeedback);
+    this.tunnelFeedback.connect(this.tunnelDelay);
+    tone.connect(this.tunnelWet);
+    this.tunnelWet.connect(this.masterGain);
+  }
+
+  /**
+   * Fade the tunnel slap-back echo in or out.
+   * @param {boolean} inTunnel
+   */
+  setTunnelAcoustics(inTunnel) {
+    this.isInTunnel = !!inTunnel;
+    if (!this.ctx || !this.isUnlocked || !this.tunnelWet) return;
+    const now = this.ctx.currentTime;
+    this.tunnelWet.gain.setTargetAtTime(this.isInTunnel ? 0.42 : 0.0, now, 0.15);
+    this.tunnelFeedback.gain.setTargetAtTime(this.isInTunnel ? 0.38 : 0.0, now, 0.15);
+  }
+
   _initEngineHum() {
     this.engineOsc = this.ctx.createOscillator();
     this.engineGain = this.ctx.createGain();
@@ -174,6 +239,16 @@ class ProceduralAudioEngine {
     eventBus.on(Events.VOLUME_CHANGE, () => {
       this.updateVolumes();
     });
+
+    // Track features (src/track/trackFeatures.js)
+    eventBus.on(Events.TUNNEL_STATE_CHANGE, (inTunnel) => this.setTunnelAcoustics(inTunnel));
+    eventBus.on(Events.PIT_REPAIR_TICK, () => this.playPitRepairTick());
+    eventBus.on(Events.SPLIT_ROUTE_ENTER, () => this.playOrbChime());
+
+    // Soundtrack reacts to the circuit and to boss encounters
+    eventBus.on(Events.CIRCUIT_CHANGED, (circuitIndex) => this.setMusicTrack(circuitIndex));
+    eventBus.on(Events.BOSS_SPAWN, () => { this.isBossActive = true; });
+    eventBus.on(Events.BOSS_DEFEATED, () => { this.isBossActive = false; });
   }
 
   setMenuDucking(isDucked) {
@@ -206,148 +281,75 @@ class ProceduralAudioEngine {
     this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.08);
     this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
 
-    // Dynamic BPM Scaling with velocity (§5.2)
-    this.targetBpm = CONFIG.AUDIO.BASE_BPM + speedNorm * (CONFIG.AUDIO.MAX_BPM - CONFIG.AUDIO.BASE_BPM);
+    // Adaptive stem layering (§5.2). Only push automation when the input really changed,
+    // so the AudioParam event queue does not grow every frame.
+    this.isOverdrive = speedNorm > 0.92 || this._wasBoosting === true;
+    const flags = (this.isOverdrive ? 1 : 0) | (this.isBossActive ? 2 : 0);
+    if (this.sequencer && (Math.abs(speedNorm - this._lastAdaptiveSpeed) > 0.02 || flags !== this._lastAdaptiveFlags)) {
+      this._lastAdaptiveSpeed = speedNorm;
+      this._lastAdaptiveFlags = flags;
+      this.sequencer.setAdaptiveVelocity(speedNorm, this.isOverdrive, this.isBossActive);
+    }
   }
 
-  // --- Dynamic Synthwave Music Sequencer (§5.2) ---
-  startMusic() {
-    if (!this.ctx || !this.isUnlocked) return;
-    if (this.isPlayingMusic) return;
+  // --- Adaptive Synthwave Soundtrack (§5.2) ---
+  /**
+   * Choose the composition for a circuit. Circuits beyond the track list wrap around.
+   * @param {number} circuitIndex
+   */
+  setMusicTrack(circuitIndex) {
+    const n = SYNTHWAVE_TRACKS.length;
+    this.musicTrackIndex = ((circuitIndex % n) + n) % n;
+    if (this.sequencer) this.sequencer.setTrack(this.musicTrackIndex);
+  }
 
-    this.isPlayingMusic = true;
-    this.stepIndex = 0;
-    this.nextNoteTime = this.ctx.currentTime + 0.1;
-    this._scheduler();
+  /** @returns {{id: string, title: string, bpm: number}} the composition that is (or will be) playing */
+  getCurrentMusicTrack() {
+    return SYNTHWAVE_TRACKS[this.musicTrackIndex];
+  }
+
+  get isPlayingMusic() {
+    return !!(this.sequencer && this.sequencer.isPlaying);
+  }
+
+  startMusic() {
+    this.musicWanted = true;
+    if (!this.ctx || !this.isUnlocked || !this.sequencer) return;
+    this._lastAdaptiveSpeed = -1;
+    this.sequencer.start();
   }
 
   stopMusic() {
-    this.isPlayingMusic = false;
-    if (this.timerHandle) {
-      clearTimeout(this.timerHandle);
-      this.timerHandle = null;
-    }
+    this.musicWanted = false;
+    if (this.sequencer) this.sequencer.stop();
+    this.isBossActive = false;
+    this.setTunnelAcoustics(false);
     if (this.engineGain && this.ctx) {
       this.engineGain.gain.setTargetAtTime(0.001, this.ctx.currentTime, 0.1);
     }
   }
 
-  _scheduler() {
-    if (!this.isPlayingMusic) return;
-
-    // Smoothly adapt BPM
-    this.currentBpm += (this.targetBpm - this.currentBpm) * 0.1;
-    const secondsPer16th = 60 / this.currentBpm / 4;
-
-    // Schedule 16th-notes with Web Audio clock look-ahead (0.1s lookahead window)
-    while (this.nextNoteTime < this.ctx.currentTime + 0.12) {
-      this._playStep(this.stepIndex, this.nextNoteTime);
-      this.stepIndex = (this.stepIndex + 1) % 16;
-      this.nextNoteTime += secondsPer16th;
-    }
-
-    this.timerHandle = setTimeout(() => this._scheduler(), 45);
-  }
-
-  _playStep(step, time) {
-    // 1. Driving 4-on-the-Floor Kick Drum (steps 0, 4, 8, 12)
-    if (step % 4 === 0) {
-      this._triggerKick(time);
-    }
-
-    // 2. Rolling 16th Synth Bass Arpeggio in D Minor
-    // Bass notes: D1 (36.7Hz), F1 (43.6Hz), G1 (49.0Hz), A1 (55.0Hz)
-    const bassScale = [36.7, 36.7, 73.4, 36.7, 43.6, 36.7, 49.0, 55.0];
-    const bassFreq = bassScale[step % bassScale.length];
-    this._triggerBass(bassFreq, time);
-
-    // 3. Cyber Lead Arp / Pad Chords (steps 2, 6, 10, 14)
-    if (step % 2 === 0) {
-      const leadNotes = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23]; // D4, F4, A4, C5
-      const note = leadNotes[(step / 2) % leadNotes.length];
-      this._triggerLead(note, time);
-    }
-  }
-
-  _triggerKick(time) {
-    if (this.activeVoiceCount >= this.MAX_VOICES) return;
+  /** Short metallic double-blip played while the pit strip repairs the hull. */
+  playPitRepairTick() {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
     this.activeVoiceCount++;
 
+    const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    const base = 1320 * (0.97 + Math.random() * 0.06);
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.setValueAtTime(base * 1.26, now + 0.06);
 
-    osc.frequency.setValueAtTime(140, time);
-    osc.frequency.exponentialRampToValueAtTime(38, time + 0.08);
-
-    gain.gain.setValueAtTime(0.7, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
 
     osc.connect(gain);
-    gain.connect(this.musicGain);
-
-    osc.start(time);
-    osc.stop(time + 0.2);
-
-    osc.onended = () => {
-      this.activeVoiceCount--;
-      osc.disconnect();
-      gain.disconnect();
-    };
-  }
-
-  _triggerBass(freq, time) {
-    if (this.activeVoiceCount >= this.MAX_VOICES) return;
-    this.activeVoiceCount++;
-
-    const osc = this.ctx.createOscillator();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(freq, time);
-
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(450, time);
-    filter.frequency.exponentialRampToValueAtTime(120, time + 0.1);
-    filter.Q.setValueAtTime(4, time);
-
-    gain.gain.setValueAtTime(0.28, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.musicGain);
-
-    osc.start(time);
-    osc.stop(time + 0.16);
-
-    osc.onended = () => {
-      this.activeVoiceCount--;
-      osc.disconnect();
-      filter.disconnect();
-      gain.disconnect();
-    };
-  }
-
-  _triggerLead(freq, time) {
-    if (this.activeVoiceCount >= this.MAX_VOICES) return;
-    this.activeVoiceCount++;
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(freq, time);
-
-    gain.gain.setValueAtTime(0.08, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
-
-    osc.connect(gain);
-    gain.connect(this.musicGain);
-
-    osc.start(time);
-    osc.stop(time + 0.25);
-
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
     osc.onended = () => {
       this.activeVoiceCount--;
       osc.disconnect();
