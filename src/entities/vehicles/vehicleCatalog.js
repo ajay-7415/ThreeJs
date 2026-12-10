@@ -347,7 +347,7 @@ function attachAeroWing(group, mount, wingId, mats, drsFlapsOut) {
     const lip = new THREE.Mesh(new THREE.BoxGeometry(wSpan * 1.03, 0.025, 0.04), mats.neonMat);
     lip.position.z = 0.11;
     drsPivot.add(lip);
-  } else if (wingId === 'twin_fin_lemans') {
+  } else if (wingId === 'twin_fin_endurance') {
     const finShape = [
       [-0.45, 0.0],
       [-0.30, 0.36],
@@ -774,7 +774,7 @@ function buildValkyrieZero(group, mats, out, options) {
   group.add(tailBlade);
 
   attachExhaustCluster(group, [[0, 0.02, 2.18]], 0.22, mats, out.thrusterFlames);
-  attachAeroWing(group, { y: 0.42, z: 2.02, span: 2.22 }, options.wingId || 'twin_fin_lemans', mats, out.drsFlaps);
+  attachAeroWing(group, { y: 0.42, z: 2.02, span: 2.22 }, options.wingId || 'twin_fin_endurance', mats, out.drsFlaps);
   attachAxleWheels(
     group,
     [

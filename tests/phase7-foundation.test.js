@@ -24,13 +24,15 @@ describe('Legacy content id remapping', () => {
   it('maps renamed circuit and livery ids inside a parsed save', () => {
     const parsed = {
       unlockedLiveries: ['factory', 'arasaka_corp'],
-      loadout: { liveryId: 'arasaka_corp', wingId: 'stock_gt' },
+      loadout: { liveryId: 'arasaka_corp', wingId: 'twin_fin_lemans' },
+      unlockedWings: ['stock_gt', 'twin_fin_lemans'],
       circuitRecords: { arasaka_orbital: 61.2, neo_tokyo: 48.0 }
     };
     remapLegacySaveIds(parsed);
     expect(parsed.unlockedLiveries).toEqual(['factory', 'helios_redline']);
     expect(parsed.loadout.liveryId).toBe('helios_redline');
-    expect(parsed.loadout.wingId).toBe('stock_gt');
+    expect(parsed.loadout.wingId).toBe('twin_fin_endurance');
+    expect(parsed.unlockedWings).toEqual(['stock_gt', 'twin_fin_endurance']);
     expect(parsed.circuitRecords).toEqual({ helios_orbital: 61.2, neo_tokyo: 48.0 });
   });
 

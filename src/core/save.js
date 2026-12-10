@@ -19,7 +19,8 @@ const CURRENT_VERSION = 2;
  */
 export const LEGACY_ID_MAP = Object.freeze({
   arasaka_orbital: 'helios_orbital',
-  arasaka_corp: 'helios_redline'
+  arasaka_corp: 'helios_redline',
+  twin_fin_lemans: 'twin_fin_endurance'
 });
 
 /**

@@ -41,7 +41,7 @@ describe('Phase 4: 8 Hypercars, 3D Cockpit, 6-DOF Physics & 12-Car Grand Prix AI
 
     it('supports 5 modular rim styles and 6 aero wing styles', () => {
       const rims = ['cyber_spoke', 'turbo_fan', 'deep_dish_hex', 'formula_carbon', 'plasma_orbital'];
-      const wings = ['stock_gt', 'swan_neck_drs', 'twin_fin_lemans', 'bosozoku_high', 'stealth_delta', 'antimatter_halo'];
+      const wings = ['stock_gt', 'swan_neck_drs', 'twin_fin_endurance', 'bosozoku_high', 'stealth_delta', 'antimatter_halo'];
 
       for (const rim of rims) {
         expect(getRimSpec(rim).id).toBe(rim);
