@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../../config/constants.js';
 import { createGhostMaterial, createExhaustFlameMaterial, shaderRegistry } from '../../graphics/shaders/shaderLibrary.js';
+import { batchStaticMeshes } from '../../graphics/meshBatcher.js';
 
 // ============================================================================
 // PART & LIVERY LOOKUP HELPERS
@@ -1107,6 +1108,15 @@ export function createHypercarMesh(shipIndex = 0, options = {}) {
     default:
       buildSeraphimOmega(group, mats, out, opts);
       break;
+  }
+
+  // Draw-call budget: merge the static body parts per material (animated parts stay
+  // separate and keep animating). Pass batch: false for the raw part hierarchy.
+  if (options.batch !== false) {
+    batchStaticMeshes(group, {
+      keep: [...out.wheels, ...out.frontPivots, ...out.drsFlaps],
+      exclude: [out.underglowMesh, ...out.thrusterFlames]
+    });
   }
 
   return out;
