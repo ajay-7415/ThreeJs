@@ -8,7 +8,7 @@
  *   and hazard zones
  */
 
-import { CONFIG, BossId, WeatherType } from '../config/constants.js';
+import { BossId, WeatherType } from '../config/constants.js';
 
 export const CIRCUIT_REGISTRY = [
   {

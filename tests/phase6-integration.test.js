@@ -1,13 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import * as THREE from 'three';
 import { inputSystem } from '../src/systems/input.js';
 import { TelemetryCharts } from '../src/ui/telemetryCharts.js';
 import { PhotoModeUI, VisorFilters } from '../src/ui/photoMode.js';
 import { RaceOverlaysUI } from '../src/ui/raceOverlays.js';
 import { telemetryMonitor } from '../src/core/telemetryMonitor.js';
 import { cameraSystem } from '../src/graphics/camera.js';
-import { postProcessing } from '../src/graphics/postprocessing.js';
-import { eventBus, Events } from '../src/core/eventBus.js';
+import { eventBus } from '../src/core/eventBus.js';
 import { gameState, GameState } from '../src/core/state.js';
 import { physicsSystem } from '../src/systems/physics.js';
 import { playerVessel } from '../src/entities/player.js';
@@ -167,7 +165,7 @@ describe('Phase 6: Input System, Telemetry Charts, Photo Mode & Full Loop Integr
       expect(() => overlays.updateStandings(mockStandings)).not.toThrow();
     });
 
-    it('triggers roguelike 3-card augment selection and applies perks', () => {
+    it('opening the 3-card augment draft without its modal is a safe no-op', () => {
       const overlays = new RaceOverlaysUI();
       let selectedPerk = null;
       const testAugments = [
@@ -181,6 +179,7 @@ describe('Phase 6: Input System, Telemetry Charts, Photo Mode & Full Loop Integr
       });
 
       expect(testAugments.length).toBe(3);
+      expect(selectedPerk).toBeNull(); // no modal in this headless test: nothing is auto-picked
     });
   });
 

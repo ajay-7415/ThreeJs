@@ -8,7 +8,7 @@
  *   4. TIME_TRIAL: Ghost Car Pacemaker Racing with Live Delta Telemetry
  */
 
-import { GameModeId, CONFIG, BossId } from '../config/constants.js';
+import { GameModeId, BossId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 
 /**

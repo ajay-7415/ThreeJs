@@ -15,7 +15,6 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
-import { trackManager } from './track.js';
 import {
   createHypercarMesh,
   createGhostHypercarMesh,
@@ -24,7 +23,6 @@ import {
 import { CockpitInterior } from './vehicles/cockpitBuilder.js';
 import { VehiclePhysics } from '../systems/vehiclePhysics.js';
 import {
-  HexShieldShader,
   createHexShieldMaterial,
   shaderRegistry
 } from '../graphics/shaders/shaderLibrary.js';

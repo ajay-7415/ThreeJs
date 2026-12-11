@@ -1,6 +1,12 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  test: {
+    // Cold jsdom/three imports can take several seconds on synced (OneDrive) folders
+    // and slow CI runners; generous limits stop the first test of a file timing out.
+    testTimeout: 20000,
+    hookTimeout: 30000
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 600,

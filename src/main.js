@@ -8,7 +8,6 @@
  * - Complete state machine transitions (Boot -> Loading -> Menu -> Playing -> Paused -> GameOver)
  */
 
-import * as THREE from 'three';
 import { CONFIG } from './config/constants.js';
 import { gameState, GameState } from './core/state.js';
 import { eventBus, Events } from './core/eventBus.js';

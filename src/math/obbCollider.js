@@ -247,8 +247,8 @@ export function segmentToSegmentDistSq(
   const e = vx * wx + vy * wy + vz * wz;
   const D = a * c - b * b;
 
-  let sc, sN, sD = D;
-  let tc, tN, tD = D;
+  let sN, sD = D;
+  let tN, tD = D;
 
   if (D < 1e-7) {
     sN = 0.0;
@@ -287,8 +287,8 @@ export function segmentToSegmentDistSq(
     }
   }
 
-  sc = Math.abs(sN) < 1e-7 ? 0.0 : sN / sD;
-  tc = Math.abs(tN) < 1e-7 ? 0.0 : tN / tD;
+  const sc = Math.abs(sN) < 1e-7 ? 0.0 : sN / sD;
+  const tc = Math.abs(tN) < 1e-7 ? 0.0 : tN / tD;
 
   const dPx = wx + sc * ux - tc * vx;
   const dPy = wy + sc * uy - tc * vy;

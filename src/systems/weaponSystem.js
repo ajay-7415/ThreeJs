@@ -13,7 +13,6 @@ import * as THREE from 'three';
 import { CONFIG, WeaponId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
-import { testSweptSegmentSphere } from '../math/obbCollider.js';
 import { createEnergyBeamMaterial, shaderRegistry } from '../graphics/shaders/shaderLibrary.js';
 
 // Pre-allocated scratch vectors (§1.2)

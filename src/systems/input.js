@@ -253,7 +253,7 @@ export class InputSystem {
     if (this.keys.has(this.bindings.steerRight) || this.keys.has('ArrowRight')) kbSteer += 1;
 
     let kbBoost = this.keys.has(this.bindings.boost) || this.keys.has('KeyW') || this.keys.has('ArrowUp');
-    let kbBrake = this.keys.has(this.bindings.brake) || this.keys.has('KeyS') || this.keys.has('ArrowDown');
+    const kbBrake = this.keys.has(this.bindings.brake) || this.keys.has('KeyS') || this.keys.has('ArrowDown');
 
     if (this.touchSteer !== undefined && this.touchSteer !== 0) {
       kbSteer = this.touchSteer;

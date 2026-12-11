@@ -627,7 +627,7 @@ export function importTrackJson(text) {
   if (typeof parsed.version !== 'number') {
     return fail(CODEC_ERRORS.BAD_VERSION, 'JSON "version" is missing');
   }
-  const { format, ...def } = parsed;
+  const { format: _format, ...def } = parsed; // the format tag is checked above, not part of a TrackDef
   const clean = sanitizeTrackDef(def);
   if (!clean.ok) return asRangeError(clean.error);
   return clean;

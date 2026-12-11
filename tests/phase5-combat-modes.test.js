@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { WeaponSystem } from '../src/systems/weaponSystem.js';
 import { BossManager, BossState } from '../src/entities/boss.js';
 import { BossFleetFactory } from '../src/entities/bosses/bossFleet.js';
-import { GameModeDirector, GAME_MODE_SPECS } from '../src/modes/gameModes.js';
+import { GameModeDirector } from '../src/modes/gameModes.js';
 import { RaceDirector } from '../src/systems/raceDirector.js';
-import { CONFIG, WeaponId, BossId, GameModeId } from '../src/config/constants.js';
-import { eventBus, Events } from '../src/core/eventBus.js';
+import { WeaponId, BossId, GameModeId } from '../src/config/constants.js';
+import { eventBus } from '../src/core/eventBus.js';
 
 describe('Phase 5: Tactical Weapons, 4 Mega-Bosses & Game Mode Systems', () => {
   beforeEach(() => {

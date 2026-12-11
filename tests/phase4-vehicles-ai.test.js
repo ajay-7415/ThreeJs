@@ -5,8 +5,7 @@ import {
   createGhostHypercarMesh,
   computeEffectiveShipStats,
   getWingSpec,
-  getRimSpec,
-  getLiverySpec
+  getRimSpec
 } from '../src/entities/vehicles/vehicleCatalog.js';
 import { CockpitInterior } from '../src/entities/vehicles/cockpitBuilder.js';
 import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';

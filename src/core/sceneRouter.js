@@ -13,12 +13,12 @@
  * through their existing `gameState.on(...)` hooks.
  */
 
-import { Lifetime, appLifetime } from './lifecycle.js';
+import { appLifetime } from './lifecycle.js';
 import { gameState } from './state.js';
 
 /**
  * @typedef {object} SceneContext
- * @property {Lifetime} lifetime   Disposed automatically when the scene exits.
+ * @property {import('./lifecycle.js').Lifetime} lifetime   Disposed automatically when the scene exits.
  * @property {any} payload         Payload passed to `transitionTo`.
  * @property {string|null} from    Previous top-level state.
  * @property {SceneRouter} router
@@ -39,7 +39,7 @@ const OVERLAY_STATES = new Set(['PAUSED', 'PHOTO_MODE']);
 export class SceneRouter {
   /**
    * @param {{ current: string, onTransition: (cb: (next: string, from: string, payload: any) => void) => (() => void) }} stateMachine
-   * @param {Lifetime} [rootLifetime]
+   * @param {import('./lifecycle.js').Lifetime} [rootLifetime]
    */
   constructor(stateMachine, rootLifetime = appLifetime) {
     this.stateMachine = stateMachine;

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { CONFIG, BossId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackManager } from './track.js';
-import { trackSpline, createTrackFrame } from '../math/spline3d.js';
+import { createTrackFrame } from '../math/spline3d.js';
 import { particleSystem } from './particles.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
 import { BossFleetFactory } from './bosses/bossFleet.js';
