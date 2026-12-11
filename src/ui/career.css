@@ -1,0 +1,363 @@
+/* ==========================================================================
+   CYBERDRIVE 2099 — Career Hub
+   Builds on the glass tokens in style.css :root (--glass-*, --neon-*, --font-*)
+   and the shared .glass-card / .cyber-btn classes. Imported from careerHub.js
+   so Vite bundles it with the scene.
+   ========================================================================== */
+
+.career-hub {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  overflow-y: auto;
+  background: radial-gradient(ellipse at top, rgba(0, 255, 255, 0.08), transparent 60%), rgba(3, 7, 18, 0.82);
+  color: #e2e8f0;
+  font-family: var(--font-tech);
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.career-hub.has-dialog > :not(.career-summary-backdrop) {
+  filter: blur(2px);
+}
+
+/* Header ------------------------------------------------------------------ */
+.career-header {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1rem 1.25rem;
+  overflow: visible;
+}
+
+.career-header-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.career-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 2.4vw, 1.7rem);
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+}
+
+.career-subtitle,
+.career-progress-line {
+  font-size: 0.95rem;
+  opacity: 0.85;
+}
+
+.career-header-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.2rem 0.75rem;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+}
+
+.career-header-stats dt {
+  opacity: 0.7;
+}
+
+.career-header-stats dd {
+  color: var(--neon-amber);
+  text-align: right;
+}
+
+/* Grid of panels ------------------------------------------------------------ */
+.career-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.career-panel {
+  padding: 1rem 1.1rem;
+  max-height: 46vh;
+}
+
+#career-event {
+  max-height: none;
+}
+
+.career-panel-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.16em;
+  color: var(--neon-cyan);
+  margin-bottom: 0.6rem;
+}
+
+.career-panel h3 {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.career-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.career-list > li {
+  padding: 0.5rem 0.6rem;
+  border-left: 2px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.muted {
+  opacity: 0.65;
+}
+
+.career-tag {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  color: var(--neon-amber);
+}
+
+/* Buttons --------------------------------------------------------------------- */
+.career-btn {
+  margin-top: 0.4rem;
+  padding: 0.55rem 1rem;
+  font-size: 0.8rem;
+}
+
+.career-btn.huge {
+  width: 100%;
+  margin-top: 0.8rem;
+  padding: 0.9rem 1.4rem;
+  font-size: 1.05rem;
+}
+
+.career-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  border-style: dashed;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.career-btn:focus-visible,
+.career-hub [data-nav]:focus-visible {
+  outline: 3px solid var(--neon-amber);
+  outline-offset: 3px;
+  box-shadow: 0 0 22px rgba(255, 153, 0, 0.55);
+}
+
+/* Event card ------------------------------------------------------------------- */
+.career-event-name {
+  font-size: 1.2rem;
+  color: #fff;
+}
+
+.career-event-meta,
+.career-event-arc {
+  font-size: 0.95rem;
+  opacity: 0.85;
+}
+
+.career-reqs,
+.career-rewards {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin-top: 0.5rem;
+}
+
+.career-reqs .met {
+  color: var(--neon-emerald);
+}
+
+.career-reqs .unmet,
+.career-warning {
+  color: var(--neon-magenta);
+}
+
+.career-rewards .trophy {
+  color: var(--neon-amber);
+}
+
+/* Standings ----------------------------------------------------------------------- */
+.career-standings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.career-standings caption {
+  text-align: left;
+  font-size: 0.8rem;
+  opacity: 0.7;
+  padding-bottom: 0.4rem;
+}
+
+.career-standings th,
+.career-standings td {
+  padding: 0.25rem 0.4rem;
+  text-align: left;
+}
+
+.career-standings thead th {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+
+.career-standings .num {
+  text-align: right;
+}
+
+.career-standings .callsign {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  color: var(--neon-cyan);
+}
+
+.career-standing.is-promotion .career-zone-mark {
+  color: var(--neon-emerald);
+}
+
+.career-standing.is-player {
+  background: rgba(0, 255, 255, 0.12);
+  font-weight: 700;
+}
+
+/* Progress, medals, unlocks ---------------------------------------------------------- */
+.career-progress {
+  height: 6px;
+  margin: 0.4rem 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.career-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-emerald));
+}
+
+.career-challenge.complete .career-progress-fill {
+  background: var(--neon-emerald);
+}
+
+.career-medal {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.career-medal.medal-gold { color: #facc15; }
+.career-medal.medal-silver { color: #cbd5e1; }
+.career-medal.medal-bronze { color: #f59e0b; }
+.career-medal.medal-none { color: #64748b; }
+
+.career-unlock.unlocked {
+  border-left-color: var(--neon-emerald);
+}
+
+.career-why {
+  font-size: 0.85rem;
+  color: var(--neon-magenta);
+}
+
+/* Comms ------------------------------------------------------------------------------- */
+.career-comms-feed {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.career-comm .callsign {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  color: var(--neon-magenta);
+}
+
+.career-comm q {
+  font-style: italic;
+}
+
+.career-nemesis {
+  margin-bottom: 0.5rem;
+  color: var(--neon-magenta);
+}
+
+.career-grudges {
+  list-style: none;
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+/* Status line and summary dialog ------------------------------------------------------- */
+.career-status {
+  min-height: 1.4em;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: var(--neon-amber);
+}
+
+.career-summary-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 7, 18, 0.7);
+}
+
+.career-summary {
+  width: min(560px, 92vw);
+  max-height: 86vh;
+  padding: 1.4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.career-summary-points {
+  font-family: var(--font-display);
+  color: var(--neon-emerald);
+}
+
+.career-summary .total {
+  color: var(--neon-amber);
+  font-weight: 700;
+}
+
+.career-season-end h3 {
+  color: var(--neon-amber);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .career-hub *,
+  .career-hub *::before,
+  .career-hub *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .career-hub.has-dialog > :not(.career-summary-backdrop) {
+    filter: none;
+  }
+}
