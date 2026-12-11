@@ -14,6 +14,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { eventBus, Events } from '../core/eventBus.js';
 import { CONFIG } from '../config/constants.js';
 
+/** Brightest allowed RoomEnvironment light panel (linear) for the PMREM reflections. */
+const ENV_PANEL_MAX = 2;
+
 const _vTemp = new THREE.Vector3();
 const _cFlash = new THREE.Color(0x88ccff);
 const _cSavedFog = new THREE.Color();
@@ -249,6 +252,13 @@ export class RenderEngine {
       const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
       pmremGenerator.compileEquirectangularShader();
       const roomEnv = new RoomEnvironment();
+      // RoomEnvironment's area-light panels run at 17-100x white. Mirrored in glossy paint and
+      // the metallic road they exceed the bloom threshold by 20-100x and flare into a white
+      // blob that hides the car; clamped, they still read as studio highlights.
+      roomEnv.traverse((o) => {
+        const m = /** @type {any} */ (o).material;
+        if (m && m.isMeshBasicMaterial && m.color.r > ENV_PANEL_MAX) m.color.setScalar(ENV_PANEL_MAX);
+      });
       const renderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
       this.envMap = renderTarget.texture;
       this.scene.environment = this.envMap;
