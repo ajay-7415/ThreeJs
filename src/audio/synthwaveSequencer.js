@@ -19,6 +19,8 @@
  *   and disconnects its nodes in `onended`, so the audio graph never grows.
  */
 
+import { strike } from './envelope.js';
+
 /**
  * @typedef {object} VoiceGate
  * @property {() => boolean} acquire  Reserve a voice; false means drop the note.
@@ -148,17 +150,17 @@ export class SynthwaveSequencer {
 
     // 1. Drum Stem Bus
     this.drumGain = this.ctx.createGain();
-    this.drumGain.gain.setValueAtTime(0.85, this.ctx.currentTime);
+    this.drumGain.gain.setValueAtTime(0.7, this.ctx.currentTime);
     this.drumGain.connect(this.outputNode);
 
     // 2. TB-303 Acid Bass Stem Bus
     this.bassFilter = this.ctx.createBiquadFilter();
     this.bassFilter.type = 'lowpass';
     this.bassFilter.frequency.setValueAtTime(800, this.ctx.currentTime);
-    this.bassFilter.Q.setValueAtTime(8.5, this.ctx.currentTime);
+    this.bassFilter.Q.setValueAtTime(5, this.ctx.currentTime);
 
     this.bassGain = this.ctx.createGain();
-    this.bassGain.gain.setValueAtTime(0.80, this.ctx.currentTime);
+    this.bassGain.gain.setValueAtTime(0.6, this.ctx.currentTime);
     this.bassFilter.connect(this.bassGain);
     this.bassGain.connect(this.outputNode);
 
@@ -190,7 +192,7 @@ export class SynthwaveSequencer {
     this.padFilter.frequency.setValueAtTime(1200, this.ctx.currentTime);
 
     this.padGain = this.ctx.createGain();
-    this.padGain.gain.setValueAtTime(0.40, this.ctx.currentTime);
+    this.padGain.gain.setValueAtTime(0.3, this.ctx.currentTime);
     this.padFilter.connect(this.padGain);
     this.padGain.connect(this.outputNode);
   }
@@ -297,8 +299,7 @@ export class SynthwaveSequencer {
     osc.frequency.setValueAtTime(160, time);
     osc.frequency.exponentialRampToValueAtTime(42, time + 0.08);
 
-    gain.gain.setValueAtTime(1.0, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.28);
+    strike(gain.gain, time, 1.0, time + 0.28);
 
     osc.connect(gain);
     gain.connect(this.drumGain);
@@ -320,8 +321,7 @@ export class SynthwaveSequencer {
     noiseFilter.frequency.setValueAtTime(1100, time);
 
     const noiseGain = this.ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.75, time);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    strike(noiseGain.gain, time, 0.75, time + 0.18);
 
     noise.connect(noiseFilter);
     noiseFilter.connect(noiseGain);
@@ -345,8 +345,7 @@ export class SynthwaveSequencer {
 
     const gain = this.ctx.createGain();
     const vol = isAccent ? 0.35 : 0.18;
-    gain.gain.setValueAtTime(vol, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + (isAccent ? 0.07 : 0.035));
+    strike(gain.gain, time, vol, time + (isAccent ? 0.07 : 0.035));
 
     noise.connect(filter);
     filter.connect(gain);
@@ -375,8 +374,7 @@ export class SynthwaveSequencer {
     this.bassFilter.frequency.setValueAtTime(peakCutoff, time);
     this.bassFilter.frequency.exponentialRampToValueAtTime(baseCutoff, time + 0.15);
 
-    gain.gain.setValueAtTime(isAccent ? 0.95 : 0.65, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    strike(gain.gain, time, isAccent ? 0.95 : 0.65, time + 0.18);
 
     osc.connect(gain);
     gain.connect(this.bassFilter);
@@ -403,8 +401,7 @@ export class SynthwaveSequencer {
     osc1.frequency.setValueAtTime(freq * 1.004, time);
     osc2.frequency.setValueAtTime(freq * 0.996, time);
 
-    gain.gain.setValueAtTime(0.35, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
+    strike(gain.gain, time, 0.22, time + 0.25);
 
     osc1.connect(gain);
     osc2.connect(gain);
@@ -434,7 +431,10 @@ export class SynthwaveSequencer {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, this.ctx.currentTime);
 
-      gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+      // fade in: a pad starting at full level clicks
+      const t0 = this.ctx.currentTime;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.2, t0 + 0.6);
       osc.connect(gain);
       gain.connect(this.padFilter);
 
@@ -446,9 +446,16 @@ export class SynthwaveSequencer {
   _stopPadDrone() {
     this.padOscs.forEach((p) => {
       try {
-        p.osc.stop();
-        p.osc.disconnect();
-        p.gain.disconnect();
+        // fade out before stopping (a hard stop clicks), then free the nodes
+        const t = this.ctx.currentTime;
+        p.gain.gain.cancelScheduledValues(t);
+        p.gain.gain.setValueAtTime(p.gain.gain.value, t);
+        p.gain.gain.linearRampToValueAtTime(0.0001, t + 0.08);
+        p.osc.stop(t + 0.1);
+        p.osc.onended = () => {
+          p.osc.disconnect();
+          p.gain.disconnect();
+        };
       } catch (e) {}
     });
     this.padOscs.length = 0;

@@ -1008,8 +1008,8 @@ export const CONFIG = {
   // ============================================================================
   AUDIO: {
     MASTER_GAIN: 0.85,
-    MUSIC_GAIN: 0.75,
-    SFX_GAIN: 0.90,
+    MUSIC_GAIN: 0.55,
+    SFX_GAIN: 0.8,
     VOICE_GAIN: 0.85,
     BASE_BPM: 128,
     MAX_BPM: 168
