@@ -120,7 +120,10 @@ class GameEngine {
       };
       raceHud.init();
       raceResultsPanel.init();
-      this.quickRace = new QuickRaceUI(raceSession).init();
+      // Circuits follow the career unlock tree (circuits outside the tree stay open).
+      this.quickRace = new QuickRaceUI(raceSession, {
+        isCircuitLocked: (circuitId) => saveSystem.getCareer().isCircuitLocked(circuitId)
+      }).init();
       this._initCareer();
 
       // 3. Bind State Transitions & Events

@@ -361,3 +361,48 @@
     filter: none;
   }
 }
+
+/* Hangar car ownership (src/ui/shipLockPanel.js) ---------------------------------------- */
+.ship-lock {
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--neon-magenta);
+  border-radius: 6px;
+  background: rgba(255, 0, 85, 0.06);
+  font-family: var(--font-tech);
+}
+
+.ship-lock.hidden {
+  display: none;
+}
+
+.ship-lock-title {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
+  color: var(--neon-magenta);
+}
+
+.ship-lock-reasons {
+  margin: 0.35rem 0 0.5rem 1.1rem;
+  font-size: 0.9rem;
+}
+
+.ship-lock-buy[aria-disabled='true'] {
+  opacity: 0.45;
+  border-style: dashed;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.ship-lock-status {
+  min-height: 1.2em;
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--neon-amber);
+}
+
+.ship-pill.locked::after {
+  content: ' 🔒';
+  font-size: 0.75em;
+}

@@ -468,6 +468,16 @@ export class CareerState {
     return /** @type {string[]} */ (this.unlockedRefs('circuit'));
   }
 
+  /**
+   * Whether a circuit is still locked in the career unlock tree. Circuits the
+   * tree does not gate are always open.
+   * @param {string} circuitId
+   */
+  isCircuitLocked(circuitId) {
+    const nodeId = `circuit:${circuitId}`;
+    return getUnlockNode(nodeId) !== null && !this.unlocks.includes(nodeId);
+  }
+
   /** @returns {string[]} WeaponId values */
   unlockedWeaponIds() {
     return /** @type {string[]} */ (this.unlockedRefs('weapon'));

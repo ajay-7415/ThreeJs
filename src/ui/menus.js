@@ -17,6 +17,7 @@ import { proceduralAudio } from '../audio/synthAudio.js';
 import { inputSystem } from '../systems/input.js';
 import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
+import { ShipLockPanel } from './shipLockPanel.js';
 
 class MenuManager {
   constructor() {
@@ -64,7 +65,23 @@ class MenuManager {
     this.telemetryCharts = new TelemetryCharts(this.telemetryCanvas);
 
     this.selectedShipIndex = saveSystem.get('selectedShip') || 0;
+    // Last car the player owns: races always run in an owned car (career gating).
+    this.ownedShipIndex = saveSystem.isShipUnlocked(this.selectedShipIndex) ? this.selectedShipIndex : 0;
     this.engineColor = saveSystem.get('engineColor') || '#00ffff';
+
+    this.shipLock = new ShipLockPanel({
+      doc: document,
+      save: saveSystem,
+      onPurchased: (index) => {
+        proceduralAudio.playUiClick?.();
+        this.updateHangarShip(index, { keepStatus: true });
+      }
+    }).mount(this.shipClass);
+    // Leaving the hangar (race, career hub) while previewing a locked car
+    // puts the player back in their last owned car.
+    gameState.onExit(GameState.MENU, () => {
+      if (!saveSystem.isShipUnlocked(this.selectedShipIndex)) this.updateHangarShip(this.ownedShipIndex);
+    });
 
     this._bindUI();
     this.updateHangarShip(this.selectedShipIndex);
@@ -76,7 +93,7 @@ class MenuManager {
     const btnLaunch = document.getElementById('btn-launch');
     const launchFlight = (e) => {
       if (e) e.stopPropagation();
-      gameState.transitionTo(GameState.PLAYING);
+      this.tryLaunch();
     };
     if (btnLaunch) {
       btnLaunch.addEventListener('click', launchFlight);
@@ -311,7 +328,7 @@ class MenuManager {
       }
 
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
-        gameState.transitionTo(GameState.PLAYING);
+        this.tryLaunch();
       } else if (gameState.is(GameState.GAMEOVER) && (e.code === 'Space' || e.code === 'Enter')) {
         gameState.transitionTo(GameState.PLAYING, { restart: true });
       }
@@ -353,9 +370,30 @@ class MenuManager {
     }
   }
 
-  updateHangarShip(index) {
+  /** Launch from the hangar, unless the previewed car is locked. */
+  tryLaunch() {
+    if (!saveSystem.isShipUnlocked(this.selectedShipIndex)) {
+      this.shipLock.announceLocked();
+      return false;
+    }
+    gameState.transitionTo(GameState.PLAYING);
+    return true;
+  }
+
+  /**
+   * Preview a car. Locked cars can be previewed but are not saved as the
+   * selected car; the lock panel shows why and offers BUY.
+   * @param {number} index
+   * @param {{ keepStatus?: boolean }} [opts]
+   */
+  updateHangarShip(index, opts = {}) {
     this.selectedShipIndex = index;
-    saveSystem.set('selectedShip', index);
+    const owned = saveSystem.isShipUnlocked(index);
+    if (owned) {
+      this.ownedShipIndex = index;
+      saveSystem.set('selectedShip', index);
+    }
+    if (this.shipLock) this.shipLock.show(index, opts);
 
     const ship = CONFIG.SHIPS[index];
     playerVessel.setShip(index);
@@ -381,6 +419,11 @@ class MenuManager {
     pills.forEach((p, i) => {
       if (i === index) p.classList.add('active');
       else p.classList.remove('active');
+      const locked = !saveSystem.isShipUnlocked(i);
+      p.classList.toggle('locked', locked);
+      const label = CONFIG.SHIPS[i] ? CONFIG.SHIPS[i].name : p.textContent;
+      p.setAttribute('aria-label', locked ? `${label} (locked)` : label);
+      p.setAttribute('aria-pressed', i === index ? 'true' : 'false');
     });
 
     this.refreshHangarStats();
