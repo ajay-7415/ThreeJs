@@ -101,6 +101,11 @@ export class EditorDocument {
       const len = sel.kind === 'point' ? this.def.controlPoints.length : this.def.featureZones.length;
       if (sel.index >= len) this.selection = len > 0 ? { kind: sel.kind, index: len - 1 } : null;
     }
+    this._notify(reason);
+  }
+
+  /** @param {string} reason */
+  _notify(reason) {
     for (const fn of this._listeners) {
       try {
         fn(this, reason);
@@ -182,7 +187,7 @@ export class EditorDocument {
   /** @param {Selection} sel */
   select(sel) {
     this.selection = sel;
-    for (const fn of this._listeners) fn(this, 'select');
+    this._notify('select');
   }
 
   // --- control points ----------------------------------------------------------
@@ -241,11 +246,13 @@ export class EditorDocument {
   }
 
   /**
-   * Insert a point on the curve halfway between point i and the next one.
+   * Insert a point after point i: on the curve halfway to the next point, or at `at`
+   * (plan position; height and bank still come from the curve).
    * @param {number} i
+   * @param {{ x: number, z: number }} [at]
    * @returns {number} index of the new point, or -1 when full
    */
-  insertPointAfter(i) {
+  insertPointAfter(i, at) {
     const pts = this.def.controlPoints;
     if (pts.length >= LIMITS.MAX_POINTS || !pts[i]) return -1;
     const n = pts.length;
@@ -257,10 +264,12 @@ export class EditorDocument {
     sampler.pointAt(last ? s1 : (s0 + s1) / 2, mid);
     const nb = last ? pts[i].bank || 0 : ((pts[i].bank || 0) + (pts[(i + 1) % n].bank || 0)) / 2;
     const next = clonePoints(pts);
-    next.splice(i + 1, 0, { x: clampCoord(mid.x), y: clampCoord(mid.y), z: clampCoord(mid.z), bank: clampBank(nb) });
+    const px = at ? at.x : mid.x;
+    const pz = at ? at.z : mid.z;
+    next.splice(i + 1, 0, { x: clampCoord(px), y: clampCoord(mid.y), z: clampCoord(pz), bank: clampBank(nb) });
     // Feature zones are in metres along the track, so they keep their place.
     this._setPoints(`Insert point ${i + 2}`, next);
-    this.selection = { kind: 'point', index: i + 1 };
+    this.select({ kind: 'point', index: i + 1 });
     return i + 1;
   }
 
@@ -275,9 +284,24 @@ export class EditorDocument {
     next.splice(i, 1);
     this._setPoints(`Delete point ${i + 1}`, next);
     if (this.selection?.kind === 'point') {
-      this.selection = { kind: 'point', index: Math.min(i, next.length - 1) };
+      this.select({ kind: 'point', index: Math.min(i, next.length - 1) });
     }
     return true;
+  }
+
+  /**
+   * Index of the control point at or before arc position s (the segment containing s).
+   * @param {number} s
+   */
+  segmentAt(s) {
+    const n = this.def.controlPoints.length;
+    const sampler = this.sampler;
+    let seg = 0;
+    for (let i = 1; i < n; i++) {
+      if (sampler.sAtControlPoint(i) <= s) seg = i;
+      else break;
+    }
+    return seg;
   }
 
   // --- feature zones -------------------------------------------------------------
@@ -320,7 +344,7 @@ export class EditorDocument {
     next.sort((a, b) => a.startS - b.startS);
     const index = next.indexOf(snap.zone);
     this._setZones(`Add ${type}`, next);
-    this.selection = { kind: 'feature', index };
+    this.select({ kind: 'feature', index });
     return { ok: true, index, moved: !!snap.moved, message: snap.moved ? `Placed ${type}, moved to a legal spot.` : `Placed ${type}.` };
   }
 
@@ -351,7 +375,7 @@ export class EditorDocument {
     const next = cloneZones(zones);
     const [gone] = next.splice(i, 1);
     this._setZones(`Delete ${gone.type}`, next);
-    this.selection = null;
+    this.select(null);
   }
 
   // --- track settings -------------------------------------------------------------

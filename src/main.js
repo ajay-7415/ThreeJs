@@ -8,7 +8,7 @@
  * - Complete state machine transitions (Boot -> Loading -> Menu -> Playing -> Paused -> GameOver)
  */
 
-import { CONFIG } from './config/constants.js';
+import { CONFIG, GameModeId } from './config/constants.js';
 import { gameState, GameState } from './core/state.js';
 import { eventBus, Events } from './core/eventBus.js';
 import { saveSystem } from './core/save.js';
@@ -49,7 +49,8 @@ import { LICENCE_MODE_ID } from './modes/gameModes.js';
 import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
 import { registerCareerScene } from './ui/careerHub.js';
 import { buildRaceResultFromSession } from './career/careerState.js';
-import { toSplineTrack } from './race/customTrack.js';
+import { toSplineTrack, prepareCustomTrack } from './race/customTrack.js';
+import { registerEditorScene } from './ui/editorUI.js';
 
 class GameEngine {
   constructor() {
@@ -127,6 +128,7 @@ class GameEngine {
         isCircuitLocked: (circuitId) => saveSystem.getCareer().isCircuitLocked(circuitId)
       }).init();
       this._initCareer();
+      this._initEditor();
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
@@ -240,6 +242,89 @@ class GameEngine {
       });
     }
     gameState.transitionTo(GameState.PLAYING, { restart: true });
+  }
+
+  /**
+   * Track editor (GameState.TRACK_EDITOR): build, share and test-drive custom circuits.
+   * A test drive is a Time Trial on the edited track; leaving its debrief or pause menu
+   * goes back to the editor instead of the hangar.
+   */
+  _initEditor() {
+    this.editorTestDrive = false;
+    this.editorScene = registerEditorScene(sceneRouter, {
+      onTestDrive: (def) => this._startTestDrive(def),
+      onExit: () => gameState.transitionTo(GameState.MENU)
+    });
+
+    const openEditor = () => {
+      if (gameState.is(GameState.MENU)) gameState.transitionTo(GameState.TRACK_EDITOR);
+    };
+    const btnEditor = document.getElementById('btn-editor');
+    if (btnEditor) appLifetime.listen(btnEditor, 'click', openEditor);
+    appLifetime.listen(window, 'keydown', (e) => {
+      const ev = /** @type {KeyboardEvent} */ (e);
+      const tag = /** @type {HTMLElement|null} */ (document.activeElement)?.tagName;
+      if (ev.code === 'KeyT' && !ev.ctrlKey && !ev.metaKey && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openEditor();
+    });
+
+    // "Return to hangar" from a test drive goes back to the editor. Capture phase on the
+    // document runs before the buttons' own handlers, which then never see the click.
+    const backToEditor = (e) => {
+      if (!this.editorTestDrive) return;
+      const target = /** @type {Element|null} */ (e.target instanceof Element ? e.target : null);
+      if (!target || !target.closest('#btn-debrief-hangar, #btn-quit-hangar')) return;
+      e.stopPropagation();
+      e.preventDefault();
+      raceSession.abandon();
+      gameState.transitionTo(GameState.TRACK_EDITOR);
+    };
+    appLifetime.listen(document, 'click', backToEditor, { capture: true });
+
+    const relabel = () => {
+      const label = this.editorTestDrive ? 'BACK TO EDITOR' : 'RETURN TO HANGAR';
+      for (const id of ['btn-debrief-hangar', 'btn-quit-hangar']) {
+        const b = document.getElementById(id);
+        if (b) b.textContent = label;
+      }
+    };
+    gameState.on(GameState.GAMEOVER, relabel);
+    gameState.on(GameState.PAUSED, relabel);
+    gameState.on(GameState.MENU, () => {
+      this.editorTestDrive = false;
+      relabel();
+    });
+    gameState.on(GameState.TRACK_EDITOR, () => {
+      this.editorTestDrive = false;
+      relabel();
+      licenceRun.stop();
+      grandPrixGrid.clearCareerTuning();
+      menuManager.setScreen(GameState.TRACK_EDITOR);
+      raceResultsPanel.hide();
+      cockpitHUD.setVisible(false);
+      cameraSystem.setHangarMode(true);
+      proceduralAudio.setMenuDucking(true);
+      proceduralAudio.stopMusic();
+    });
+  }
+
+  /**
+   * Race the edited track as a two-lap Time Trial.
+   * @param {unknown} def
+   * @returns {{ ok: boolean, error?: string }}
+   */
+  _startTestDrive(def) {
+    const prepared = prepareCustomTrack(def);
+    if (!prepared.ok) return { ok: false, error: prepared.error };
+    this.careerLaunch = null;
+    this.pendingCareerSummary = null;
+    this.editorTestDrive = true;
+    raceSession.configure({
+      modeId: GameModeId.TIME_TRIAL,
+      laps: 2,
+      customTrack: { id: prepared.id, def: prepared.def }
+    });
+    gameState.transitionTo(GameState.PLAYING, { restart: true });
+    return { ok: true };
   }
 
   /** After a career event ends, go back to the hub with its summary. */
@@ -463,7 +548,8 @@ class GameEngine {
     gameState.on(GameState.PLAYING, (payload) => {
       const fromScene = gameState.previous === GameState.GAMEOVER
         || gameState.previous === GameState.MENU
-        || gameState.previous === GameState.CAREER_HUB;
+        || gameState.previous === GameState.CAREER_HUB
+        || gameState.previous === GameState.TRACK_EDITOR;
       if (payload?.restart || fromScene) {
         const race = raceSession.config;
         const spec = GAME_MODE_SPECS[race.modeId];
@@ -654,7 +740,10 @@ class GameEngine {
     sceneRouter.update(rawDt);
 
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
-    postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
+    // The track editor is an opaque 2D screen: skip the 3D frame while it is open.
+    if (!gameState.is(GameState.TRACK_EDITOR)) {
+      postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
+    }
 
     // 5. Dev Stats Overlay Instrumentation (§9)
     this._updateDevStats(rawDt, currentTime);

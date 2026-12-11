@@ -58,7 +58,8 @@ const VALID_TRANSITIONS = {
     GameState.PHOTO_MODE,
     GameState.MENU,
     GameState.GAMEOVER,
-    GameState.CAREER_HUB
+    GameState.CAREER_HUB,
+    GameState.TRACK_EDITOR
   ],
   [GameState.AUGMENT_DRAFT]: [
     GameState.PLAYING,
@@ -79,6 +80,7 @@ const VALID_TRANSITIONS = {
     GameState.PLAYING,
     GameState.MENU,
     GameState.CAREER_HUB,
+    GameState.TRACK_EDITOR,
     GameState.LOBBY
   ],
   [GameState.CAREER_HUB]: [GameState.MENU, GameState.PLAYING],

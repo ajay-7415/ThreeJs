@@ -42,6 +42,7 @@ export class PlanView {
     }
     this.width = canvas ? canvas.width || 800 : 800;
     this.height = canvas ? canvas.height || 600 : 600;
+    this.pixelRatio = 1; // device pixels per CSS pixel; all view maths is in CSS pixels
     this.scale = 1; // pixels per metre
     this.offsetX = this.width / 2; // screen x of world x = 0
     this.offsetY = this.height / 2; // screen y of world z = 0
@@ -49,8 +50,8 @@ export class PlanView {
     this._out = { x: 0, y: 0 };
   }
 
-  /** @param {number} width @param {number} height */
-  resize(width, height) {
+  /** @param {number} width @param {number} height @param {number} [pixelRatio] */
+  resize(width, height, pixelRatio = 1) {
     const w = Math.max(1, Math.floor(width));
     const h = Math.max(1, Math.floor(height));
     const cx = this.width / 2;
@@ -60,9 +61,10 @@ export class PlanView {
     const wz = (cy - this.offsetY) / this.scale;
     this.width = w;
     this.height = h;
+    this.pixelRatio = Math.max(1, Math.min(3, pixelRatio || 1));
     if (this.canvas) {
-      this.canvas.width = w;
-      this.canvas.height = h;
+      this.canvas.width = Math.round(w * this.pixelRatio);
+      this.canvas.height = Math.round(h * this.pixelRatio);
     }
     this.offsetX = w / 2 - wx * this.scale;
     this.offsetY = h / 2 - wz * this.scale;
@@ -135,6 +137,15 @@ export class PlanView {
     this.scale = next;
     this.offsetX = px - wx * next;
     this.offsetY = py - wz * next;
+  }
+
+  /**
+   * Scroll so world (x, z) is in the middle of the view.
+   * @param {number} x @param {number} z
+   */
+  centreOn(x, z) {
+    this.offsetX = this.width / 2 - x * this.scale;
+    this.offsetY = this.height / 2 - z * this.scale;
   }
 
   /** @param {number} dx @param {number} dy */
@@ -211,6 +222,7 @@ export class PlanView {
     if (!ctx) return;
     const { width, height } = this;
     ctx.save();
+    ctx.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
     ctx.fillStyle = '#030712';
     ctx.fillRect(0, 0, width, height);
     this._drawGrid(ctx);
@@ -374,6 +386,86 @@ export class PlanView {
     ctx.lineTo(o.x, o.y);
     ctx.stroke();
   }
+}
+
+/**
+ * Elevation profile: height along the track, with feature zones underneath and the
+ * selected point or feature highlighted.
+ * @param {CanvasRenderingContext2D|null} ctx
+ * @param {EditorDocument} doc
+ * @param {number} width CSS pixels
+ * @param {number} height CSS pixels
+ * @param {number} [pixelRatio]
+ */
+export function drawProfile(ctx, doc, width, height, pixelRatio = 1) {
+  if (!ctx) return;
+  const sampler = doc.sampler;
+  const L = sampler.totalLength;
+  const p = { x: 0, y: 0, z: 0 };
+  const cols = Math.max(2, Math.floor(width / 2));
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let c = 0; c <= cols; c++) {
+    sampler.pointAt((c / cols) * L, p);
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  if (maxY - minY < 10) {
+    const mid = (maxY + minY) / 2;
+    minY = mid - 5;
+    maxY = mid + 5;
+  }
+  const top = 8;
+  const bottom = height - 14;
+  const yOf = (/** @type {number} */ y) => bottom - ((y - minY) / (maxY - minY)) * (bottom - top);
+  const xOf = (/** @type {number} */ s) => (s / L) * width;
+
+  ctx.save();
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  ctx.fillStyle = '#050b18';
+  ctx.fillRect(0, 0, width, height);
+
+  // feature bands along the bottom
+  const sel = doc.selection;
+  doc.def.featureZones.forEach((z, i) => {
+    ctx.fillStyle = FEATURE_COLORS[z.type] || '#ffffff';
+    ctx.globalAlpha = sel && sel.kind === 'feature' && sel.index === i ? 0.9 : 0.5;
+    ctx.fillRect(xOf(z.startS), height - 10, Math.max(2, xOf(z.endS) - xOf(z.startS)), 8);
+  });
+  ctx.globalAlpha = 1;
+
+  // height curve
+  ctx.beginPath();
+  for (let c = 0; c <= cols; c++) {
+    const s = (c / cols) * L;
+    sampler.pointAt(s, p);
+    if (c === 0) ctx.moveTo(xOf(s), yOf(p.y));
+    else ctx.lineTo(xOf(s), yOf(p.y));
+  }
+  ctx.strokeStyle = '#00ffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // control point ticks
+  const n = doc.def.controlPoints.length;
+  for (let i = 0; i < n; i++) {
+    const s = sampler.sAtControlPoint(i);
+    sampler.pointAt(s, p);
+    const selected = sel && sel.kind === 'point' && sel.index === i;
+    ctx.fillStyle = selected ? '#ffffff' : '#0891b2';
+    ctx.beginPath();
+    ctx.arc(xOf(s), yOf(p.y), selected ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`${Math.round(maxY)} m`, 4, 0);
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(`${Math.round(minY)} m`, 4, bottom);
+  ctx.restore();
 }
 
 /** @param {number} v @param {number} lo @param {number} hi */
