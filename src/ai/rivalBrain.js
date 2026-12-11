@@ -16,6 +16,12 @@ import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 import { createHypercarMesh } from '../entities/vehicles/vehicleCatalog.js';
 import { CAREER_AI_TUNING } from './careerGridTuning.js';
 
+/** Rival cruise pace = BASE_SPEED * (RIVAL_PACE_BASE + skill * RIVAL_PACE_SKILL). */
+export const RIVAL_PACE_BASE = 1.12;
+export const RIVAL_PACE_SKILL = 0.3;
+/** Rivals start an attack boost once their tank is this full. */
+export const RIVAL_ATTACK_BOOST_ENERGY = 70;
+
 // Pre-allocated module scratch objects (§1.2)
 const _trackFrame = createTrackFrame();
 const _vInterpPos = new THREE.Vector3();
@@ -126,7 +132,7 @@ export class RivalDriver {
     this.prevD = this.d;
     this.prevH = this.h;
 
-    this.speed = CONFIG.PHYSICS.BASE_SPEED * (0.92 + this.skill * 0.12);
+    this.speed = CONFIG.PHYSICS.BASE_SPEED * (0.92 + this.skill * 0.12); // launch speed; race pace builds up
     this.latVel = 0;
     this.targetD = this.d;
     this.currentLap = 1;
@@ -134,7 +140,8 @@ export class RivalDriver {
     this.finishTime = 0;
 
     this.shield = this.maxShield;
-    this.boostEnergy = 80;
+    // Staggered tanks (by grid slot) so the field does not boost in lockstep.
+    this.boostEnergy = 30 + ((gridSlot * 37) % 60);
     this.isBoosting = false;
     this.hitStunTimer = 0;
     this.quoteCooldown = this.radio ? this.radio.startDelay() : 8.0 + Math.random() * 12.0;
@@ -251,13 +258,19 @@ export class RivalDriver {
   }
 
   _updateSpeed(dt, playerS) {
-    const baseSpeed = CONFIG.PHYSICS.BASE_SPEED * (0.95 + this.skill * 0.15);
+    // Race pace sits between the player's cruise and boost speeds: a player who only
+    // cruises falls back, one who manages nitrous well can win (QA: rivals at cruise
+    // pace were passed by simply holding boost).
+    const baseSpeed = CONFIG.PHYSICS.BASE_SPEED * (RIVAL_PACE_BASE + this.skill * RIVAL_PACE_SKILL);
     let targetSpeed = baseSpeed;
 
     // Tactical Boost Decision
     const distToPlayer = this.s - playerS;
     const defendWindow = this.tactics ? 25 + CAREER_AI_TUNING.BOOST_WINDOW_BONUS * this.aggression : 25;
-    if (this.boostEnergy > 25 && (distToPlayer < -20 || (distToPlayer > 0 && distToPlayer < defendWindow))) {
+    const tactical = this.boostEnergy > 25 && (distToPlayer < -20 || (distToPlayer > 0 && distToPlayer < defendWindow));
+    // Rivals also spend a full tank on their own, not only when duelling the player.
+    const attack = this.isBoosting ? this.boostEnergy > 8 : this.boostEnergy > RIVAL_ATTACK_BOOST_ENERGY;
+    if (tactical || attack) {
       this.isBoosting = true;
       this.boostEnergy = Math.max(0, this.boostEnergy - 30 * dt);
       targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (0.94 + this.skill * 0.12);
