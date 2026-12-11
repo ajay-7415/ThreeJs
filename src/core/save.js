@@ -523,7 +523,15 @@ export class SaveSystem {
     this.save();
   }
 
-  recordRunResult(score, distance, sectorReached, timeSeconds, extraStats = null) {
+  /**
+   * @param {number} score
+   * @param {number} distance
+   * @param {number} sectorReached
+   * @param {number} timeSeconds
+   * @param {object|null} [extraStats]
+   * @param {number} [credits] credits earned (systems/runRewards.js); defaults to the legacy score / 50
+   */
+  recordRunResult(score, distance, sectorReached, timeSeconds, extraStats = null, credits = undefined) {
     let newRecord = false;
     if (score > this.data.highScore) {
       this.data.highScore = Math.floor(score);
@@ -535,7 +543,7 @@ export class SaveSystem {
     this.data.totalDistance += Number(distance) || 0;
     this.data.totalFlightTime += Number(timeSeconds) || 0;
     this.data.totalRacesRun = (this.data.totalRacesRun || 0) + 1;
-    this.data.credits += Math.floor(score / 50);
+    this.data.credits += Math.max(0, Math.floor(credits ?? score / 50));
 
     if (extraStats) {
       if (extraStats.barrelRolls) {

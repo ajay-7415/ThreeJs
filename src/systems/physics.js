@@ -21,6 +21,23 @@ import { raceDirector } from './raceDirector.js';
 import { raceSession } from '../race/raceSession.js';
 import { licenceRun } from '../race/licenceRun.js';
 
+/**
+ * Boost refills from traffic and pickups (QA: holding boost never ran dry: pads,
+ * orbs, passes and grazes refilled ~72 %/s against a 26 %/s drain). Smaller grants,
+ * and only 30 % of them while the nitrous is burning, so the tank fills while
+ * cruising and empties while boosting. Not used by the time-trial replay sim
+ * (shared/simCore.js), which has no traffic or pickups.
+ */
+export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE: 5, WHILE_BOOSTING: 0.3 });
+
+/**
+ * @param {{ isBoosting: boolean, rechargeBoost: (n: number) => void }} vessel
+ * @param {number} amount
+ */
+export function pickupBoost(vessel, amount) {
+  vessel.rechargeBoost(vessel.isBoosting ? amount * PICKUP_BOOST.WHILE_BOOSTING : amount);
+}
+
 class PhysicsSystem {
   constructor() {
     this.accumulator = 0;
@@ -74,7 +91,7 @@ class PhysicsSystem {
     }
 
     if (clearedCount > 0) {
-      eventBus.emit(Events.DRONE_DESTROYED, clearedCount * 350);
+      eventBus.emit(Events.HAZARD_SMASHED, clearedCount * 350);
     }
     particleSystem.spawnExplosion(pX, pY, pZ - 12, 60);
     this.triggerHitStop(0.055);
@@ -193,14 +210,14 @@ class PhysicsSystem {
         col.mesh.visible = false;
 
         if (col.type === EntityType.BOOST_PAD) {
-          playerVessel.rechargeBoost(50);
+          pickupBoost(playerVessel, PICKUP_BOOST.PAD);
           playerVessel.rechargeEmp(20);
           playerVessel.forwardVelocity = Math.max(playerVessel.forwardVelocity, CONFIG.PHYSICS.BOOST_SPEED * 1.05);
           eventBus.emit(Events.BOOST_UPDATE, true);
           eventBus.emit(Events.SHAKE_CAMERA, 0.45);
           eventBus.emit(Events.FLOATING_TEXT, 'HYPERBOOST PAD!', '#ff9900');
         } else {
-          playerVessel.rechargeBoost(12);
+          pickupBoost(playerVessel, PICKUP_BOOST.ORB);
           playerVessel.rechargeEmp(14);
           eventBus.emit(Events.ORB_COLLECTED);
         }
@@ -217,11 +234,11 @@ class PhysicsSystem {
         const signedDz = obs.z - pZ; // negative when rival is ahead of player
         if (signedDz < -4.0 && signedDz > -CONFIG.SCORING.SLIPSTREAM_DISTANCE && Math.abs(obs.x - pX) < 2.2) {
           // Slipstream draft: charge boost & EMP while tucked behind rival car
-          playerVessel.rechargeBoost(18 * CONFIG.PHYSICS.STEP);
+          if (!playerVessel.isBoosting) playerVessel.rechargeBoost(18 * CONFIG.PHYSICS.STEP);
           playerVessel.rechargeEmp(10 * CONFIG.PHYSICS.STEP);
         } else if (!obs.hasOvertaken && pZ < obs.z - 1.5) {
           obs.hasOvertaken = true;
-          playerVessel.rechargeBoost(10);
+          pickupBoost(playerVessel, PICKUP_BOOST.OVERTAKE);
           playerVessel.rechargeEmp(12);
           eventBus.emit(Events.CAR_OVERTAKEN);
           eventBus.emit(Events.FLOATING_TEXT, `OVERTAKE +${CONFIG.SCORING.OVERTAKE_POINTS}`, '#00ffff');
@@ -246,7 +263,7 @@ class PhysicsSystem {
           particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 35);
           this.triggerHitStop(0.04);
           playerVessel.rechargeEmp(18);
-          eventBus.emit(Events.DRONE_DESTROYED, 500);
+          eventBus.emit(Events.HAZARD_SMASHED, 500);
           eventBus.emit(Events.HIT_MARKER);
           eventBus.emit(Events.FLOATING_TEXT, 'KINETIC RAM +500', '#ff007f');
           eventBus.emit(Events.SHAKE_CAMERA, 0.6);
@@ -266,7 +283,7 @@ class PhysicsSystem {
       // 2. Near-Miss Graze Detection (§4.3 Risk-Reward)
       if (!obs.hasGrazed && dist < hitDist + CONFIG.SCORING.GRAZE_DISTANCE) {
         obs.hasGrazed = true;
-        playerVessel.rechargeBoost(8);
+        pickupBoost(playerVessel, PICKUP_BOOST.GRAZE);
         playerVessel.rechargeEmp(22);
         playerVessel.triggerShieldImpact(0.4);
         eventBus.emit(Events.GRAZE_TRIGGER);

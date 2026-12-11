@@ -8,11 +8,11 @@ export const ordinal = (n) => {
 
 /**
  * Debrief card heading from how the run ended.
- * @param {{ dnf?: boolean, finished?: boolean, position?: number, finishOrder?: string[], circuitName?: string, totalLaps?: number }|null} race
+ * @param {{ totalLaps?: number, dnf?: boolean, finished?: boolean, position?: number, finishOrder?: string[], circuitName?: string }|null} race
  * @returns {{ title: string, subtitle: string, alert: boolean }}
  */
 export function debriefHeading(race) {
-  if (!race) return { title: 'HYPERCAR WRECKED', subtitle: 'RUN TELEMETRY // SECTOR RUN TERMINATED', alert: true };
+  if (!race || race.totalLaps === 0) return { title: 'HYPERCAR WRECKED', subtitle: 'RUN TELEMETRY // SECTOR RUN TERMINATED', alert: true };
   const where = race.circuitName ? String(race.circuitName).toUpperCase() : 'CIRCUIT';
   if (race.dnf || !race.finished) return { title: 'DID NOT FINISH', subtitle: `RACE TELEMETRY // ${where}`, alert: true };
   if (!Array.isArray(race.finishOrder)) return { title: 'RACE COMPLETE', subtitle: `RACE TELEMETRY // ${where}`, alert: false };

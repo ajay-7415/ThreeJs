@@ -12,6 +12,7 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
 import { bossManager, BossState } from '../entities/boss.js';
+import { runCredits, runRating } from './runRewards.js';
 
 class ProgressionEngine {
   constructor() {
@@ -79,6 +80,12 @@ class ProgressionEngine {
       if (this.dronesDestroyed >= 10) {
         this._checkAchievement('first_blood');
       }
+    });
+
+    // Rammed / EMP-cleared hazards score but are not drone kills (Drone Hunter medal).
+    eventBus.on(Events.HAZARD_SMASHED, (pts = 0) => {
+      this._addScore(pts);
+      this._incrementCombo(0.25);
     });
 
     eventBus.on(Events.CAR_OVERTAKEN, (count, source) => {
@@ -241,22 +248,23 @@ class ProgressionEngine {
     }
   }
 
-  finalizeRun() {
-    const creditsEarned = Math.floor(this.score / 50);
+  /**
+   * @param {import('./runRewards.js').RaceOutcome|null} [race] raceSession result for lap races
+   */
+  finalizeRun(race = null) {
+    const creditsEarned = runCredits(this.score, race);
     // Record into persistent save storage (§2)
     const isNewHighScore = saveSystem.recordRunResult(
       this.score,
       this.distance,
       this.currentSector,
-      this.elapsedFlightTime
+      this.elapsedFlightTime,
+      null,
+      creditsEarned
     );
 
     // Calculate Pilot Performance Rating (S+, S, A, B, C)
-    let rank = 'C';
-    if (this.score > 120000) rank = 'S+';
-    else if (this.score > 70000) rank = 'S';
-    else if (this.score > 35000) rank = 'A';
-    else if (this.score > 15000) rank = 'B';
+    const rank = runRating(this.score, race);
 
     return {
       score: this.score,

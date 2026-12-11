@@ -211,3 +211,47 @@ describe('audio mix', () => {
     expect(audio).toMatch(/BOOST_SFX_COOLDOWN_S/);
   });
 });
+
+describe('nitrous economy', () => {
+  it('slipstream does not refill boost while boosting', async () => {
+    const { GrandPrixGrid } = await import('../src/ai/grandPrixGrid.js');
+    const grid = new GrandPrixGrid();
+    grid.setupRace(11, 2400);
+    grid.playerSlot.s = 100;
+    grid.playerSlot.d = 0;
+    grid.rivals[0].s = 112; // 12 m ahead, same lane: in the draft
+    grid.rivals[0].d = 0;
+    let added = 0;
+    const vessel = { isBoosting: true, rechargeBoost: (a) => { added += a; }, rechargeEmp: () => {} };
+    grid._checkSlipstream(vessel, 1 / 60);
+    expect(added).toBe(0);
+    vessel.isBoosting = false;
+    grid._checkSlipstream(vessel, 1 / 60);
+    expect(added).toBeGreaterThan(0);
+  });
+});
+
+describe('run rewards', () => {
+  it('quick races pay a capped score share plus a placement prize; ratings follow the finish', async () => {
+    const { runCredits, runRating, SCORE_CREDIT_CAP } = await import('../src/systems/runRewards.js');
+    const win = { finished: true, dnf: false, position: 1, finishOrder: ['player'], totalLaps: 3 };
+    const dnf = { finished: false, dnf: true, position: 0, totalLaps: 3 };
+    const endless = { finished: false, dnf: false, position: 1, totalLaps: 0 };
+    // the reported 27,454 CR run (score ~1.37M) now pays at most cap + P1 prize
+    expect(runCredits(1_372_700, win)).toBe(SCORE_CREDIT_CAP + 600);
+    expect(runCredits(1_372_700, dnf)).toBe(SCORE_CREDIT_CAP);
+    expect(runCredits(8000, endless)).toBe(20);
+    expect(runRating(500_000, dnf)).toBe('C');
+    expect(runRating(500_000, win)).toBe('S+');
+    expect(runRating(10_000, win)).toBe('S');
+    expect(runRating(500_000, { ...win, position: 5, finishOrder: ['a'] })).toBe('B');
+    expect(runRating(80_000, endless)).toBe('S');
+  });
+
+  it('ramming hazards and EMP clears are not drone kills (Drone Hunter needs weapon kills)', () => {
+    const physics = src('src/systems/physics.js');
+    expect(physics).not.toMatch(/emit\(Events\.DRONE_DESTROYED, 500\)/);
+    expect(physics).not.toMatch(/emit\(Events\.DRONE_DESTROYED, clearedCount/);
+    expect(physics).toMatch(/emit\(Events\.HAZARD_SMASHED/);
+  });
+});

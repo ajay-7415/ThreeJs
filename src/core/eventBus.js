@@ -242,7 +242,10 @@ export const Events = {
   GRAZE_TRIGGER: 'GRAZE_TRIGGER',
   COLLISION: 'COLLISION',
   ORB_COLLECTED: 'ORB_COLLECTED',
+  /** A drone/target destroyed by weapon fire (counts toward drone medals and contracts). */
   DRONE_DESTROYED: 'DRONE_DESTROYED',
+  /** A hazard rammed at boost speed or cleared by EMP: scores, but is not a drone kill. (points) */
+  HAZARD_SMASHED: 'HAZARD_SMASHED',
   CAR_OVERTAKEN: 'CAR_OVERTAKEN',
   SLIPSTREAM_ACTIVE: 'SLIPSTREAM_ACTIVE',
   DRIFT_CHARGE: 'DRIFT_CHARGE',

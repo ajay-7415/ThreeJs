@@ -678,7 +678,8 @@ class GameEngine {
       menuManager.setScreen(GameState.GAMEOVER);
       cockpitHUD.setVisible(false);
       proceduralAudio.stopMusic();
-      const debriefResult = progressionEngine.finalizeRun();
+      // a lap race finalizes first (raceSession.result), so rewards can use the finish
+      const debriefResult = progressionEngine.finalizeRun(raceSession.result);
       menuManager.showDebrief(debriefResult, raceSession.result);
       if (raceSession.result) raceResultsPanel.show(raceSession.result);
     });

@@ -255,6 +255,7 @@ class ProceduralAudioEngine {
     eventBus.on(Events.ORB_COLLECTED, () => this.playOrbChime());
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
+    eventBus.on(Events.HAZARD_SMASHED, () => this.playExplosion(false));
     eventBus.on(Events.SHIELD_HIT, () => this.playShieldImpact());
     eventBus.on(Events.PLAYER_DEATH, () => this.playExplosion(true));
     eventBus.on(Events.BOOST_UPDATE, (active) => {
