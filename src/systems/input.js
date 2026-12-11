@@ -154,6 +154,18 @@ export class InputSystem {
     if (typeof window === 'undefined') return;
     const { signal } = this.abortController;
 
+    // Escape pauses a race (lost when KeyP became photo mode). Capture phase, so the
+    // decision uses the state before any other Escape handler on the same key press
+    // runs (the error overlay and the menu modals use Escape to close/resume).
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code !== 'Escape' || e.repeat || this._rebindCallback || this.listeningForAction) return;
+        if (gameState.is(GameState.PLAYING)) eventBus.emit(Events.TOGGLE_PAUSE);
+      },
+      { signal, capture: true }
+    );
+
     window.addEventListener(
       'keydown',
       (e) => {
