@@ -11,6 +11,7 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
 import { gameState, GameState } from '../core/state.js';
 import { raceDirector } from '../systems/raceDirector.js';
+import { GAME_MODE_SPECS } from '../modes/gameModes.js';
 
 /**
  * Team colours are stored as Three.js hex numbers (0x00ffff); CSS needs '#00ffff'.
@@ -112,15 +113,36 @@ export class RaceOverlaysUI {
       this.showSectorSplit(Math.max(0, (splitNumber | 0) - 1), deltaSeconds, splitTime);
     });
 
-    // 4. Live Grid Standings Update
+    // 4. Rival-only HUD: a solo mode (Time Trial, licence drills) shows no grid standings
+    // or race position; the ticker stays hidden until the grid reports standings.
+    eventBus.on(Events.RACE_SESSION_START, (info) => {
+      const spec = info ? GAME_MODE_SPECS[info.modeId] : null;
+      this.setRivalHudVisible(!!(spec && spec.hasRivals));
+    });
+
+    // 5. Live Grid Standings Update
     // (ai/grandPrixGrid.js emits the competitor list, sorted P1 first, every 0.25 s)
     eventBus.on(Events.GRAND_PRIX_STANDINGS, (standings) => {
       this.updateStandings(standings);
     });
   }
 
+  /**
+   * Show or hide the race-position card; always hides the standings ticker until the
+   * next standings update arrives (so stale rows from a previous race never show).
+   * @param {boolean} visible
+   */
+  setRivalHudVisible(visible) {
+    const doc = typeof document !== 'undefined' ? document : null;
+    const posCard = doc ? doc.querySelector('.pos-card') : null;
+    if (posCard) posCard.classList.toggle('hidden', !visible);
+    if (this.standingsTicker) this.standingsTicker.classList.add('hidden');
+    this._lastPositionsHash = '';
+  }
+
   updateStandings(standings) {
     if (!this.standingsTicker || !standings || standings.length === 0) return;
+    this.standingsTicker.classList.remove('hidden');
 
     // Check if standings changed
     let hash = '';

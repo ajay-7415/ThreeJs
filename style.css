@@ -2667,3 +2667,11 @@ body[data-colorblind="tritanopia"] {
     animation: none;
   }
 }
+
+/* Elements toggled with the .hidden class that had no hide rule of their own */
+.boss-hud-container.hidden,
+.boss-warning-banner.hidden,
+.standings-ticker.hidden,
+.hud-card.hidden {
+  display: none;
+}
