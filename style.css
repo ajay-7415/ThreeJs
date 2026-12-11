@@ -2825,3 +2825,31 @@ body[data-colorblind="tritanopia"] {
     display: none;
   }
 }
+
+/* ==========================================================================
+   In-race HUD stacking. The top cards end near 111 px (1.5rem + 74 px + padding):
+   the standings, LAP/TIME box and sector toast started inside them.
+   ========================================================================== */
+.standings-ticker {
+  top: 7.4rem;
+}
+
+.race-hud {
+  top: 7.4rem;
+}
+
+.hud-toast {
+  top: 11.6rem;
+}
+
+#hud-sector {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(0.9rem, 1.6vw, 1.35rem);
+}
+
+.hud-card {
+  min-width: 0;
+}
