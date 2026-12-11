@@ -147,3 +147,13 @@ describe('custom-loop car pose and camera', () => {
     expect(cam).toMatch(/this\.camera\.rotateZ\(this\.customRoll\)/);
   });
 });
+
+describe('distance readout', () => {
+  it('uses arc length driven, not world z (custom loops double back)', async () => {
+    const { progressionEngine } = await import('../src/systems/progression.js');
+    progressionEngine.reset();
+    progressionEngine.update(1 / 60, 50, 1500);
+    expect(progressionEngine.distance).toBeCloseTo(1.5, 5);
+    expect(src('src/main.js')).toMatch(/progressionEngine\.update\(rawDt, playerVessel\.forwardVelocity, playerVessel\.physics\.s\)/);
+  });
+});

@@ -733,7 +733,7 @@ class GameEngine {
         physicsSystem.step(rawDt, actions, progressionEngine.difficultyFactor);
 
         // Progression & Scoring Update
-        progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
+        progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.physics.s);
       }
       raceHud.update(rawDt, raceSession);
       this._syncGhost(rawDt); // [online]

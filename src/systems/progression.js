@@ -160,11 +160,17 @@ class ProgressionEngine {
     eventBus.emit(Events.COMBO_UPDATE, this.combo, 1.0);
   }
 
-  update(dt, currentSpeed, playerZ) {
+  /**
+   * @param {number} dt
+   * @param {number} currentSpeed m/s
+   * @param {number} travelled metres driven along the track (arc length s; on shipped
+   *   circuits this equals -z, on custom loops z doubles back and must not be used)
+   */
+  update(dt, currentSpeed, travelled) {
     this.elapsedFlightTime += dt;
 
     // Track distance in Kilometers
-    this.distance = Math.abs(playerZ) / 1000;
+    this.distance = Math.abs(travelled) / 1000;
 
     // Record peak velocity in km/h
     const speedKmh = Math.floor(currentSpeed * 3.6);
