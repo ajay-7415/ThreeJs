@@ -234,10 +234,10 @@ class ProgressionEngine {
     if (!this.spawnBosses) return;
     if (this.distance >= 3.2 && !this.bossFoughtSector1 && bossManager.state === BossState.INACTIVE) {
       this.bossFoughtSector1 = true;
-      bossManager.spawn(playerZ);
+      bossManager.spawn(-Math.abs(travelled)); // bosses run on shipped circuits, where z = -s
     } else if (this.distance >= 8.5 && !this.bossFoughtSector3 && bossManager.state === BossState.INACTIVE) {
       this.bossFoughtSector3 = true;
-      bossManager.spawn(playerZ);
+      bossManager.spawn(-Math.abs(travelled)); // bosses run on shipped circuits, where z = -s
     }
   }
 
