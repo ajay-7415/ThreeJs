@@ -45,6 +45,7 @@ export class QuickRaceUI {
     /** @type {HTMLElement|null} */ this.subtitle = null;
     /** @type {HTMLElement|null} */ this.launchText = null;
     this.config = normalizeRaceConfig(this._load());
+    if (/** @type {any} */ (GAME_MODE_SPECS[this.config.modeId]).hidden) this.config = normalizeRaceConfig({});
   }
 
   _load() {
@@ -98,6 +99,7 @@ export class QuickRaceUI {
 
     const mode = field('MODE', 'qr-mode');
     for (const spec of Object.values(GAME_MODE_SPECS)) {
+      if (/** @type {any} */ (spec).hidden) continue;
       mode.select.add(new Option(spec.name, spec.id));
     }
     const circuit = field('CIRCUIT', 'qr-circuit');
@@ -175,9 +177,13 @@ export class QuickRaceUI {
     if (this.launchText) this.launchText.textContent = LAUNCH_LABELS[cfg.modeId] || 'START RACE';
   }
 
-  /** Refresh PB text (e.g. when returning to the hangar after a race). */
+  /**
+   * Back in the hangar: refresh PB text and make the hangar choice the next race again
+   * (a career event or licence drill may have configured the session meanwhile).
+   */
   refresh() {
     this._writeControls();
+    this.session.configure(this.config);
   }
 }
 

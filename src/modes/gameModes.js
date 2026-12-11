@@ -11,6 +11,13 @@
 import { GameModeId, CONFIG, BossId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 
+/**
+ * Career licence tests (career/licenceTests.js): a short solo drill, not a
+ * selectable race mode, so it is not part of GameModeId (challenges and the
+ * calendar enumerate GameModeId).
+ */
+export const LICENCE_MODE_ID = 'LICENCE_TEST';
+
 export const GAME_MODE_SPECS = {
   [GameModeId.GRAND_PRIX]: {
     id: GameModeId.GRAND_PRIX,
@@ -75,6 +82,21 @@ export const GAME_MODE_SPECS = {
     hasTraffic: false,
     scoreMultiplier: 0.8,
     creditRewardBase: 300
+  },
+  [LICENCE_MODE_ID]: {
+    id: LICENCE_MODE_ID,
+    name: 'LICENCE TEST',
+    subtitle: 'SOLO DRILL // 30 SECONDS // MEDAL THRESHOLDS',
+    hidden: true,
+    hasLaps: false,
+    totalLaps: 0,
+    hasRivals: false,
+    hasBoss: false,
+    hasGhost: false,
+    hasDrafts: false,
+    hasTraffic: false, // the weapons drill turns traffic on through the race config
+    scoreMultiplier: 0,
+    creditRewardBase: 0
   }
 };
 

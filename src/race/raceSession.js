@@ -48,6 +48,7 @@ export const RacePhase = Object.freeze({
  * @property {string} eventId       career event id, '' for a free race
  * @property {string|null} seed
  * @property {boolean} countdown
+ * @property {boolean|null} traffic  overrides the mode's hasTraffic when set
  */
 
 /**
@@ -72,7 +73,8 @@ export function normalizeRaceConfig(raw = {}) {
     laps,
     eventId: typeof r.eventId === 'string' && r.eventId.length <= 64 ? r.eventId : '',
     seed: typeof r.seed === 'string' && r.seed.length > 0 && r.seed.length <= 32 ? r.seed : null,
-    countdown: r.countdown !== false
+    countdown: r.countdown !== false,
+    traffic: typeof r.traffic === 'boolean' ? r.traffic : null
   };
 }
 

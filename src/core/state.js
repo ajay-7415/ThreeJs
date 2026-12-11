@@ -49,14 +49,16 @@ const VALID_TRANSITIONS = {
     GameState.STAGE_CLEAR,
     GameState.GAMEOVER,
     GameState.MENU,
-    GameState.PLAYING
+    GameState.PLAYING,
+    GameState.CAREER_HUB // career event finished / licence drill graded
   ],
   [GameState.PAUSED]: [
     GameState.PLAYING,
     GameState.ONLINE_RACE,
     GameState.PHOTO_MODE,
     GameState.MENU,
-    GameState.GAMEOVER
+    GameState.GAMEOVER,
+    GameState.CAREER_HUB
   ],
   [GameState.AUGMENT_DRAFT]: [
     GameState.PLAYING,

@@ -43,6 +43,11 @@ import { getCircuitByIndex } from './track/circuitRegistry.js';
 import { raceHud } from './ui/raceHud.js';
 import { raceResultsPanel } from './ui/raceResultsPanel.js';
 import { QuickRaceUI } from './ui/quickRaceUI.js';
+import { licenceRun } from './race/licenceRun.js';
+import { LICENCE_MODE_ID } from './modes/gameModes.js';
+import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
+import { registerCareerScene } from './ui/careerHub.js';
+import { buildRaceResultFromSession } from './career/careerState.js';
 
 class GameEngine {
   constructor() {
@@ -109,11 +114,14 @@ class GameEngine {
       // Race session: laps, timing, results (src/race/raceSession.js)
       raceSession.attach({ grid: grandPrixGrid, modes: gameModeDirector, director: raceDirector, save: saveSystem });
       raceSession.onComplete = (result) => {
-        if (gameState.is(GameState.PLAYING)) gameState.transitionTo(GameState.GAMEOVER, { raceResult: result });
+        if (!gameState.is(GameState.PLAYING)) return;
+        if (this.pendingCareerSummary) this._returnToCareerHub();
+        else gameState.transitionTo(GameState.GAMEOVER, { raceResult: result });
       };
       raceHud.init();
       raceResultsPanel.init();
       this.quickRace = new QuickRaceUI(raceSession).init();
+      this._initCareer();
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
@@ -129,6 +137,100 @@ class GameEngine {
       console.error('[GameEngine] Startup error, recovering to menu:', e);
       gameState.transitionTo(GameState.MENU);
     }
+  }
+
+  /**
+   * Career hub scene + the race flow around it:
+   * hub RACE -> race session configured with the event -> result applied to the
+   * career -> back to the hub with the post-race summary. Licence drills are graded
+   * by licenceRun and recorded on the career.
+   */
+  _initCareer() {
+    /** @type {any} */
+    this.careerLaunch = null;
+    /** @type {any} */
+    this.pendingCareerSummary = null;
+    this.careerScene = registerCareerScene(sceneRouter, {
+      onStartEvent: (launch) => this._startCareerLaunch(launch),
+      onExit: () => gameState.transitionTo(GameState.MENU)
+    });
+
+    const openCareer = () => {
+      if (gameState.is(GameState.MENU)) gameState.transitionTo(GameState.CAREER_HUB);
+    };
+    const btnCareer = document.getElementById('btn-career');
+    if (btnCareer) appLifetime.listen(btnCareer, 'click', openCareer);
+    appLifetime.listen(window, 'keydown', (e) => {
+      const ev = /** @type {KeyboardEvent} */ (e);
+      const tag = /** @type {HTMLElement|null} */ (document.activeElement)?.tagName;
+      if (ev.code === 'KeyC' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openCareer();
+    });
+
+    gameState.on(GameState.CAREER_HUB, () => {
+      menuManager.setScreen(GameState.CAREER_HUB);
+      cockpitHUD.setVisible(false);
+      cameraSystem.setHangarMode(true);
+      proceduralAudio.setMenuDucking(true);
+    });
+
+    // A finished (or abandoned) career event updates the career exactly once.
+    eventBus.on(Events.RACE_RESULT, (result) => {
+      const launch = this.careerLaunch;
+      if (!launch || launch.kind !== 'career-event' || !result || result.eventId !== launch.eventId) return;
+      this.careerLaunch = null;
+      try {
+        this.pendingCareerSummary = saveSystem.applyCareerRace(buildRaceResultFromSession(result));
+      } catch (err) {
+        console.error('[Career] Could not apply race result:', err);
+        this.pendingCareerSummary = null;
+      }
+    });
+
+    licenceRun.onComplete = (evaluation) => {
+      this.careerLaunch = null;
+      raceSession.reset();
+      try {
+        saveSystem.recordLicenceResult(evaluation);
+      } catch (err) {
+        console.error('[Career] Could not record licence result:', err);
+      }
+      const verdict = evaluation.passed ? `${String(evaluation.medal).toUpperCase()} MEDAL` : 'FAILED';
+      eventBus.emit(Events.FLOATING_TEXT, `LICENCE ${verdict}`, evaluation.passed ? '#00ff88' : '#ef4444');
+      if (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED)) gameState.transitionTo(GameState.CAREER_HUB);
+    };
+  }
+
+  /**
+   * @param {any} launch  CareerEventLaunch | LicenceLaunch from the hub
+   */
+  _startCareerLaunch(launch) {
+    const circuitIndex = Math.max(0, CIRCUIT_REGISTRY.findIndex((c) => c.id === launch.circuitId));
+    this.careerLaunch = launch;
+    this.pendingCareerSummary = null;
+    if (launch.kind === 'licence') {
+      raceSession.configure({
+        modeId: LICENCE_MODE_ID,
+        circuitIndex,
+        seed: launch.seed,
+        traffic: launch.objective?.type === 'targets'
+      });
+    } else {
+      raceSession.configure({
+        modeId: launch.modeId,
+        circuitIndex,
+        laps: launch.laps,
+        eventId: launch.eventId,
+        seed: launch.seed
+      });
+    }
+    gameState.transitionTo(GameState.PLAYING, { restart: true });
+  }
+
+  /** After a career event ends, go back to the hub with its summary. */
+  _returnToCareerHub() {
+    const summary = this.pendingCareerSummary;
+    this.pendingCareerSummary = null;
+    gameState.transitionTo(GameState.CAREER_HUB, summary ? { summary } : undefined);
   }
 
   _setupGlobalErrorHandling() {
@@ -239,8 +341,13 @@ class GameEngine {
 
     // Player Death Event (§6)
     eventBus.on(Events.PLAYER_DEATH, () => {
+      if (licenceRun.active) {
+        licenceRun.finish(); // graded on what was done; onComplete returns to the hub
+        return;
+      }
       raceSession.abandon(); // DNF for lap races, run summary for endless
-      gameState.transitionTo(GameState.GAMEOVER);
+      if (this.pendingCareerSummary) this._returnToCareerHub();
+      else gameState.transitionTo(GameState.GAMEOVER);
     });
 
     // Player Blaster Fire Event
@@ -317,7 +424,10 @@ class GameEngine {
 
     // State Transitions
     gameState.on(GameState.MENU, () => {
-      raceSession.abandon(); // quitting a race counts as a DNF
+      raceSession.abandon(); // quitting a race counts as a DNF (and is applied to the career)
+      licenceRun.stop();
+      this.careerLaunch = null;
+      this.pendingCareerSummary = null;
       raceResultsPanel.hide();
       this.quickRace?.refresh();
       obstacleManager.spawningEnabled = true;
@@ -335,14 +445,17 @@ class GameEngine {
     });
 
     gameState.on(GameState.PLAYING, (payload) => {
-      if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
+      const fromScene = gameState.previous === GameState.GAMEOVER
+        || gameState.previous === GameState.MENU
+        || gameState.previous === GameState.CAREER_HUB;
+      if (payload?.restart || fromScene) {
         const race = raceSession.config;
         const spec = GAME_MODE_SPECS[race.modeId];
         seededRng.initRunSeed(payload?.seed || race.seed || null);
 
         // The circuit is configured first: the player and grid reset onto its spline.
         trackManager.setSector(race.circuitIndex, true);
-        obstacleManager.spawningEnabled = spec.hasTraffic !== false;
+        obstacleManager.spawningEnabled = race.traffic ?? spec.hasTraffic !== false;
         progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss });
         grandPrixGrid.root.visible = spec.hasRivals;
 
@@ -364,6 +477,8 @@ class GameEngine {
           shieldsLevel: saveSystem.getUpgradeLevel('shields'),
           overdriveLevel: saveSystem.getUpgradeLevel('overdrive')
         });
+        if (this.careerLaunch?.kind === 'licence') licenceRun.start(this.careerLaunch);
+        else licenceRun.stop();
       }
 
       menuManager.setScreen(GameState.PLAYING);
@@ -497,7 +612,7 @@ class GameEngine {
       cockpitHUD.updateBoost(playerVessel.boostEnergy);
       cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 
-    } else if (gameState.is(GameState.MENU)) {
+    } else if (gameState.is(GameState.MENU) || gameState.is(GameState.CAREER_HUB)) {
       postProcessing.setWarpEffects(0, 0);
       // Rotating 3D Hangar bay orbit
       cameraSystem.update(rawDt);

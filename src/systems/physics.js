@@ -19,6 +19,7 @@ import { grandPrixGrid } from '../ai/grandPrixGrid.js';
 import { gameModeDirector } from '../modes/gameModes.js';
 import { raceDirector } from './raceDirector.js';
 import { raceSession } from '../race/raceSession.js';
+import { licenceRun } from '../race/licenceRun.js';
 
 class PhysicsSystem {
   constructor() {
@@ -139,6 +140,7 @@ class PhysicsSystem {
       inputs // carries pitchUp / pitchDown for in-air pitch control
     );
     raceSession.afterStep(dt, playerVessel.physics.s);
+    licenceRun.afterStep(dt, playerVessel);
 
     // 2. Update Obstacle & Collectible Simulation
     weaponSystem.update(dt, playerVessel, obstacleManager.obstacles);

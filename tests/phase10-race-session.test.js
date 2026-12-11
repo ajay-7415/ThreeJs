@@ -262,7 +262,7 @@ describe('PersonalBestStore', () => {
 
 describe('fastest lap of the race', () => {
   function gp(rivalSpeed) {
-    const { session, bus } = makeSession();
+    const { session } = makeSession();
     const rival = { id: 'r9', isPlayer: false, s: -15 };
     const player = { id: PLAYER_ID, isPlayer: true, s: 0 };
     const competitors = [player, rival];
