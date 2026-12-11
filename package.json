@@ -13,6 +13,7 @@
     "typecheck": "tsc -p .",
     "loc": "node scripts/loc.mjs",
     "budget": "node scripts/bundle-budget.mjs",
+    "server": "node server/index.js",
     "ci": "npm run lint && npm run typecheck && npm test && npm run build && npm run budget"
   },
   "dependencies": {
