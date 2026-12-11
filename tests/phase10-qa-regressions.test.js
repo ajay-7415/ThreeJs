@@ -186,3 +186,28 @@ describe('hangar showroom', () => {
     expect(src('src/graphics/renderer.js')).toMatch(/m\.color\.setScalar\(ENV_PANEL_MAX\)/);
   });
 });
+
+describe('audio mix', () => {
+  it('strike() ramps from silence (no click) to the peak, then decays', async () => {
+    const { strike, ATTACK_S } = await import('../src/audio/envelope.js');
+    const calls = [];
+    const param = {
+      setValueAtTime: (v, t) => calls.push(['set', v, t]),
+      linearRampToValueAtTime: (v, t) => calls.push(['lin', v, t]),
+      exponentialRampToValueAtTime: (v, t) => calls.push(['exp', v, t]),
+    };
+    strike(/** @type {any} */ (param), 1, 0.5, 1.3);
+    expect(calls).toEqual([['set', 0.0001, 1], ['lin', 0.5, 1 + ATTACK_S], ['exp', 0.001, 1.3]]);
+  });
+
+  it('no one-shot starts at full level, and the limiter is a safety net, not a squasher', () => {
+    for (const f of ['src/audio/synthAudio.js', 'src/audio/synthwaveSequencer.js']) {
+      const code = src(f);
+      // a gain set straight to a level and then decayed is the clicking pattern
+      expect(code).not.toMatch(/gain\.setValueAtTime\((?!0\.0001)[^;]+, (?:now|time)\);\s*\n\s*\w+\.gain\.exponentialRampToValueAtTime\(0\.001/);
+    }
+    const audio = src('src/audio/synthAudio.js');
+    expect(audio).toMatch(/compressor\.ratio\.setValueAtTime\(4,/);
+    expect(audio).toMatch(/BOOST_SFX_COOLDOWN_S/);
+  });
+});

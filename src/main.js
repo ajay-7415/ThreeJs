@@ -908,7 +908,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // the live singletons, independent of Vite's per-module cache-busting URLs.
   if (import.meta.env?.DEV) {
     /** @type {any} */ (window).__cyberdrive = {
-      engine, gameState, renderEngine, cameraSystem, playerVessel, trackManager, grandPrixGrid, raceSession
+      engine, gameState, renderEngine, cameraSystem, playerVessel, trackManager, grandPrixGrid, raceSession, proceduralAudio
     };
   }
 

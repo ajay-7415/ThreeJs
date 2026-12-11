@@ -15,6 +15,10 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { CONFIG } from '../config/constants.js';
 import { SynthwaveSequencer, SYNTHWAVE_TRACKS } from './synthwaveSequencer.js';
+import { strike } from './envelope.js';
+
+/** Minimum seconds between two nitrous ignition sounds. */
+const BOOST_SFX_COOLDOWN_S = 0.6;
 
 class ProceduralAudioEngine {
   constructor() {
@@ -45,7 +49,13 @@ class ProceduralAudioEngine {
 
     // Engine Hum Voice
     this.engineOsc = null;
+    /** @type {OscillatorNode|null} */
+    this.engineSub = null;
+    /** @type {BiquadFilterNode|null} */
+    this.engineFilter = null;
     this.engineGain = null;
+    this._engineLast = -1;
+    this._lastBoostSfx = -Infinity;
 
     // Pre-calculated Noise Buffer (Shared across explosions/sweeps to prevent per-sound allocation)
     this.noiseBuffer = null;
@@ -67,11 +77,12 @@ class ProceduralAudioEngine {
 
         // 1. Limiter / DynamicsCompressorNode (§5.1)
         this.compressor = this.ctx.createDynamicsCompressor();
-        this.compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
-        this.compressor.knee.setValueAtTime(12, this.ctx.currentTime);
-        this.compressor.ratio.setValueAtTime(10, this.ctx.currentTime);
-        this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
-        this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+        // A safety limiter, not a squasher: the mix is gain-staged to sit just under it.
+        this.compressor.threshold.setValueAtTime(-8, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(8, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(4, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.2, this.ctx.currentTime);
         this.compressor.connect(this.ctx.destination);
 
         // 2. Master Gain
@@ -204,24 +215,40 @@ class ProceduralAudioEngine {
     this.tunnelFeedback.gain.setTargetAtTime(this.isInTunnel ? 0.38 : 0.0, now, 0.15);
   }
 
+  /**
+   * Engine voice: a saw plus a square one octave down (body), through a low-pass whose
+   * cutoff opens with speed and boost. A single saw behind a fixed 220 Hz filter droned
+   * as a flat buzz at every speed.
+   */
   _initEngineHum() {
+    const now = this.ctx.currentTime;
     this.engineOsc = this.ctx.createOscillator();
+    this.engineSub = this.ctx.createOscillator();
     this.engineGain = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
+    this.engineFilter = this.ctx.createBiquadFilter();
+    const subGain = this.ctx.createGain();
 
     this.engineOsc.type = 'sawtooth';
-    this.engineOsc.frequency.setValueAtTime(55, this.ctx.currentTime);
+    this.engineOsc.frequency.setValueAtTime(50, now);
+    this.engineSub.type = 'square';
+    this.engineSub.frequency.setValueAtTime(25, now);
+    subGain.gain.setValueAtTime(0.45, now);
 
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(220, this.ctx.currentTime);
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.Q.setValueAtTime(0.9, now);
+    this.engineFilter.frequency.setValueAtTime(260, now);
 
-    this.engineGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+    this.engineGain.gain.setValueAtTime(0.0001, now);
 
-    this.engineOsc.connect(filter);
-    filter.connect(this.engineGain);
+    this.engineOsc.connect(this.engineFilter);
+    this.engineSub.connect(subGain);
+    subGain.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.sfxGain);
 
     this.engineOsc.start();
+    this.engineSub.start();
+    this._engineLast = -1;
   }
 
   _bindEvents() {
@@ -231,7 +258,11 @@ class ProceduralAudioEngine {
     eventBus.on(Events.SHIELD_HIT, () => this.playShieldImpact());
     eventBus.on(Events.PLAYER_DEATH, () => this.playExplosion(true));
     eventBus.on(Events.BOOST_UPDATE, (active) => {
-      if (active && !this._wasBoosting) this.playBoostSweep();
+      // Cooldown: near-empty nitrous flickers on/off and would machine-gun the ignition.
+      if (active && !this._wasBoosting && this.ctx && this.ctx.currentTime - this._lastBoostSfx > BOOST_SFX_COOLDOWN_S) {
+        this._lastBoostSfx = this.ctx.currentTime;
+        this.playBoostSweep();
+      }
       this._wasBoosting = active;
     });
 
@@ -257,7 +288,8 @@ class ProceduralAudioEngine {
     const now = this.ctx.currentTime;
     this.musicFilter.frequency.setTargetAtTime(isDucked ? 620 : 18000, now, 0.12);
     if (this.engineGain && isDucked) {
-      this.engineGain.gain.setTargetAtTime(0.001, now, 0.08);
+      this.engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
+      this._engineLast = -1; // re-apply the engine level when racing resumes
     }
   }
 
@@ -276,11 +308,18 @@ class ProceduralAudioEngine {
   setEngineSpeed(speedNorm) {
     if (!this.ctx || !this.isUnlocked || !this.engineOsc) return;
     const now = this.ctx.currentTime;
-    // Modulate pitch from 55 Hz (idle) up to 210 Hz (mach speed)
-    const targetFreq = 55 + speedNorm * 155;
-    const targetGain = 0.05 + speedNorm * 0.15;
-    this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.08);
-    this.engineGain.gain.setTargetAtTime(targetGain, now, 0.08);
+    const boosting = this._wasBoosting === true;
+    // Only push automation when the input really changed: calling setTargetAtTime every
+    // frame grows the AudioParam event queue for the whole session.
+    const key = speedNorm + (boosting ? 10 : 0);
+    if (Math.abs(key - this._engineLast) > 0.008) {
+      this._engineLast = key;
+      const freq = 48 + speedNorm * 140;
+      this.engineOsc.frequency.setTargetAtTime(freq, now, 0.09);
+      this.engineSub.frequency.setTargetAtTime(freq * 0.5, now, 0.09);
+      this.engineFilter.frequency.setTargetAtTime(260 + speedNorm * 1100 + (boosting ? 900 : 0), now, 0.12);
+      this.engineGain.gain.setTargetAtTime(0.03 + speedNorm * 0.05 + (boosting ? 0.02 : 0), now, 0.1);
+    }
 
     // Adaptive stem layering (§5.2). Only push automation when the input really changed,
     // so the AudioParam event queue does not grow every frame.
@@ -304,8 +343,7 @@ class ProceduralAudioEngine {
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(220 * (0.95 + Math.random() * 0.1), now);
     osc.frequency.exponentialRampToValueAtTime(55, now + 0.35);
-    oscGain.gain.setValueAtTime(0.32, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+    strike(oscGain.gain, now, 0.32, now + 0.4);
 
     const noise = this.ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
@@ -314,8 +352,7 @@ class ProceduralAudioEngine {
     filter.frequency.setValueAtTime(2400, now);
     filter.frequency.exponentialRampToValueAtTime(300, now + 0.45);
     const noiseGain = this.ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.22, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    strike(noiseGain.gain, now, 0.22, now + 0.45);
 
     osc.connect(oscGain);
     oscGain.connect(this.sfxGain);
@@ -497,7 +534,7 @@ class ProceduralAudioEngine {
 
     // Small pitch & volume randomization to prevent listener fatigue (§5.2)
     const pitchJitter = 1.0 + (Math.random() - 0.5) * 0.14;
-    const volJitter = 0.32 + Math.random() * 0.06;
+    const volJitter = 0.16 + Math.random() * 0.04;
 
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(880 * pitchJitter, now);
@@ -507,8 +544,7 @@ class ProceduralAudioEngine {
     filter.frequency.setValueAtTime(2500 * pitchJitter, now);
     filter.frequency.exponentialRampToValueAtTime(300, now + 0.12);
 
-    gain.gain.setValueAtTime(volJitter, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    strike(gain.gain, now, volJitter, now + 0.12);
 
     osc.connect(filter);
     filter.connect(gain);
@@ -541,8 +577,7 @@ class ProceduralAudioEngine {
     osc1.frequency.setValueAtTime(baseFreq, now);
     osc2.frequency.setValueAtTime(baseFreq * 1.5, now); // Perfect fifth harmony
 
-    gain.gain.setValueAtTime(0.25, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    strike(gain.gain, now, 0.25, now + 0.35);
 
     osc1.connect(gain);
     osc2.connect(gain);
@@ -574,8 +609,7 @@ class ProceduralAudioEngine {
     osc.frequency.setValueAtTime(1400 * jitter, now);
     osc.frequency.exponentialRampToValueAtTime(1850 * jitter, now + 0.08);
 
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    strike(gain.gain, now, 0.18, now + 0.1);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -615,8 +649,7 @@ class ProceduralAudioEngine {
     carrier.frequency.setValueAtTime(320, now);
     carrier.frequency.exponentialRampToValueAtTime(110, now + 0.32);
 
-    outGain.gain.setValueAtTime(0.45, now);
-    outGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    strike(outGain.gain, now, 0.45, now + 0.42);
 
     // Short metallic feedback delay tail
     delay.delayTime.setValueAtTime(0.065, now);
@@ -666,8 +699,7 @@ class ProceduralAudioEngine {
     filter.frequency.exponentialRampToValueAtTime(90, now + 0.65);
     filter.Q.setValueAtTime(3.5, now);
 
-    gain.gain.setValueAtTime(0.65, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    strike(gain.gain, now, 0.65, now + 0.68);
 
     osc.connect(filter);
     filter.connect(gain);
@@ -696,8 +728,7 @@ class ProceduralAudioEngine {
     osc.frequency.setValueAtTime(1200, now);
     osc.frequency.exponentialRampToValueAtTime(1900, now + 0.045);
 
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    strike(gain.gain, now, 0.14, now + 0.05);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -712,31 +743,84 @@ class ProceduralAudioEngine {
     };
   }
 
+  /**
+   * Nitrous ignition: a filtered-noise "whoosh" sweeping up, a sub-bass thump that
+   * drops in pitch, and a soft detuned-saw rise behind a closing low-pass. Replaces a
+   * bare unfiltered saw sweep, which sounded like a harsh buzz.
+   */
   playBoostSweep() {
-    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
-    this.activeVoiceCount++;
+    if (!this.ctx || !this.isUnlocked || !this.noiseBuffer) return;
+    if (this.activeVoiceCount >= this.MAX_VOICES - 2) return;
+    this.activeVoiceCount += 3;
 
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const dur = 0.75;
+    const out = this.ctx.createGain();
+    out.gain.setValueAtTime(1, now);
+    out.connect(this.sfxGain);
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(65, now);
-    osc.frequency.exponentialRampToValueAtTime(450, now + 0.45);
+    // 1. Air whoosh: noise through a band-pass sweeping 350 Hz -> 3.2 kHz
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.setValueAtTime(1.4, now);
+    band.frequency.setValueAtTime(350, now);
+    band.frequency.exponentialRampToValueAtTime(3200, now + dur * 0.8);
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, now);
+    noiseGain.gain.linearRampToValueAtTime(0.32, now + 0.12);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(band);
+    band.connect(noiseGain);
+    noiseGain.connect(out);
 
-    gain.gain.setValueAtTime(0.4, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    // 2. Sub thump: sine dropping 110 -> 42 Hz
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.3);
+    const subGain = this.ctx.createGain();
+    strike(subGain.gain, now, 0.42, now + 0.38);
+    sub.connect(subGain);
+    subGain.connect(out);
 
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
+    // 3. Turbine rise: two detuned saws, low-passed so only the body comes through
+    const sawA = this.ctx.createOscillator();
+    const sawB = this.ctx.createOscillator();
+    sawA.type = 'sawtooth';
+    sawB.type = 'sawtooth';
+    sawA.frequency.setValueAtTime(90, now);
+    sawB.frequency.setValueAtTime(90 * 1.012, now);
+    sawA.frequency.exponentialRampToValueAtTime(260, now + dur);
+    sawB.frequency.exponentialRampToValueAtTime(260 * 1.012, now + dur);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(0.8, now);
+    lp.frequency.setValueAtTime(500, now);
+    lp.frequency.exponentialRampToValueAtTime(1600, now + dur * 0.6);
+    const sawGain = this.ctx.createGain();
+    sawGain.gain.setValueAtTime(0.0001, now);
+    sawGain.gain.linearRampToValueAtTime(0.09, now + 0.18);
+    sawGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    sawA.connect(lp);
+    sawB.connect(lp);
+    lp.connect(sawGain);
+    sawGain.connect(out);
 
-    osc.start(now);
-    osc.stop(now + 0.52);
+    noise.start(now, Math.random() * 0.2);
+    sub.start(now);
+    sawA.start(now);
+    sawB.start(now);
+    const stopAt = now + dur + 0.05;
+    noise.stop(stopAt);
+    sub.stop(stopAt);
+    sawA.stop(stopAt);
+    sawB.stop(stopAt);
 
-    osc.onended = () => {
-      this.activeVoiceCount--;
-      osc.disconnect();
-      gain.disconnect();
+    sawA.onended = () => {
+      this.activeVoiceCount = Math.max(0, this.activeVoiceCount - 3);
+      for (const n of [noise, band, noiseGain, sub, subGain, sawA, sawB, lp, sawGain, out]) n.disconnect();
     };
   }
 
@@ -755,8 +839,7 @@ class ProceduralAudioEngine {
     filter.frequency.exponentialRampToValueAtTime(60, now + (heavy ? 0.8 : 0.45));
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(heavy ? 0.8 : 0.45, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.85 : 0.5));
+    strike(gain.gain, now, heavy ? 0.8 : 0.45, now + (heavy ? 0.85 : 0.5));
 
     noiseSource.connect(filter);
     filter.connect(gain);
@@ -789,8 +872,7 @@ class ProceduralAudioEngine {
     osc.frequency.linearRampToValueAtTime(880, now + 1.05);
     osc.frequency.linearRampToValueAtTime(440, now + 1.4);
 
-    gain.gain.setValueAtTime(0.35, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+    strike(gain.gain, now, 0.35, now + 1.45);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -817,8 +899,7 @@ class ProceduralAudioEngine {
     osc.frequency.setValueAtTime(220, now);
     osc.frequency.exponentialRampToValueAtTime(55, now + 0.12);
 
-    gain.gain.setValueAtTime(0.4, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    strike(gain.gain, now, 0.4, now + 0.15);
 
     osc.connect(gain);
     gain.connect(this.sfxGain);
@@ -851,8 +932,7 @@ class ProceduralAudioEngine {
     filter.frequency.linearRampToValueAtTime(400, now + 1.5);
     filter.Q.setValueAtTime(4.0, now);
 
-    gain.gain.setValueAtTime(0.45, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+    strike(gain.gain, now, 0.45, now + 1.55);
 
     osc.connect(filter);
     filter.connect(gain);
@@ -884,8 +964,7 @@ class ProceduralAudioEngine {
     filter.frequency.exponentialRampToValueAtTime(30, now + (nuclear ? 2.4 : 1.2));
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(nuclear ? 1.0 : 0.65, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (nuclear ? 2.5 : 1.3));
+    strike(gain.gain, now, nuclear ? 1.0 : 0.65, now + (nuclear ? 2.5 : 1.3));
 
     // Sub-bass thump oscillator
     const subOsc = this.ctx.createOscillator();
@@ -893,8 +972,7 @@ class ProceduralAudioEngine {
     subOsc.type = 'sine';
     subOsc.frequency.setValueAtTime(80, now);
     subOsc.frequency.exponentialRampToValueAtTime(25, now + 0.8);
-    subGain.gain.setValueAtTime(0.8, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    strike(subGain.gain, now, 0.8, now + 0.85);
 
     noiseSource.connect(filter);
     filter.connect(gain);
