@@ -406,3 +406,80 @@
   content: ' 🔒';
   font-size: 0.75em;
 }
+
+/* Licence drill HUD (src/ui/licenceHud.js) ----------------------------------------------- */
+.licence-hud {
+  position: absolute;
+  top: max(5.5rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(380px, 90vw);
+  padding: 0.7rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-family: var(--font-tech);
+  color: #e2e8f0;
+  pointer-events: none;
+}
+
+.licence-hud-name {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  color: var(--neon-cyan);
+}
+
+.licence-hud-brief,
+.licence-hud-detail,
+.licence-hud-medals {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+.licence-hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.licence-hud-time,
+.licence-hud-value {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: #fff;
+}
+
+.licence-hud.is-warning .licence-hud-time {
+  color: var(--neon-magenta);
+}
+
+.licence-hud.is-warning .licence-hud-time::before {
+  content: '⚠ ';
+}
+
+.licence-hud-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.licence-hud-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-emerald));
+}
+
+.licence-hud-medals {
+  font-size: 0.75rem;
+  color: var(--neon-amber);
+}
+
+.licence-hud-announce {
+  min-height: 1.2em;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  color: var(--neon-emerald);
+}

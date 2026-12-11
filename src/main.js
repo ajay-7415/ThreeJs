@@ -44,6 +44,8 @@ import { raceHud } from './ui/raceHud.js';
 import { raceResultsPanel } from './ui/raceResultsPanel.js';
 import { QuickRaceUI } from './ui/quickRaceUI.js';
 import { licenceRun } from './race/licenceRun.js';
+import { LicenceGates } from './race/licenceGates.js';
+import { LicenceHud } from './ui/licenceHud.js';
 import { LICENCE_MODE_ID } from './modes/gameModes.js';
 import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
 import { registerCareerScene } from './ui/careerHub.js';
@@ -193,6 +195,11 @@ class GameEngine {
         this.pendingCareerSummary = null;
       }
     });
+
+    // Licence drill HUD (brief, time left, progress) and the steer test's 3D gates
+    // follow the drill: built on start, updated per step, removed on finish or quit.
+    licenceRun.addObserver(new LicenceHud());
+    licenceRun.addObserver(new LicenceGates(renderEngine.scene));
 
     licenceRun.onComplete = (evaluation) => {
       this.careerLaunch = null;
