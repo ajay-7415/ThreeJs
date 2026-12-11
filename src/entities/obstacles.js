@@ -30,6 +30,8 @@ export const EntityType = {
 class ObstacleManager {
   constructor() {
     this.root = new THREE.Group();
+    /** Off in modes without traffic (Time Trial). Survives reset(). */
+    this.spawningEnabled = true;
 
     // Pools (§1.2)
     this.obstacles = [];
@@ -382,7 +384,7 @@ class ObstacleManager {
 
   update(dt, playerZ, difficultyFactor = 1.0) {
     // 1. Spawning pipeline ahead of player
-    while (this.lastSpawnZ > playerZ - this.spawnDistanceAhead) {
+    while (this.spawningEnabled && this.lastSpawnZ > playerZ - this.spawnDistanceAhead) {
       this.lastSpawnZ -= 22 / difficultyFactor;
       this._spawnPattern(this.lastSpawnZ, difficultyFactor);
     }

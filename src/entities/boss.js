@@ -220,6 +220,7 @@ export class BossManager {
 
   takeDamage(part, amount = 1) {
     if (!this.active || this.state === BossState.DYING) return;
+    const healthBefore = this.leftGenHealth + this.rightGenHealth + this.coreHealth;
 
     if (part === 'left_gen' && this.leftGenHealth > 0) {
       this.leftGenHealth = Math.max(0, this.leftGenHealth - amount);
@@ -257,6 +258,9 @@ export class BossManager {
         this._triggerDeath();
       }
     }
+
+    const dealt = healthBefore - (this.leftGenHealth + this.rightGenHealth + this.coreHealth);
+    if (dealt > 0) eventBus.emit(Events.BOSS_DAMAGED, dealt, part);
 
     eventBus.emit(Events.BOSS_UPDATE, {
       leftGenPct: Math.round((this.leftGenHealth / this.maxGenHealth) * 100),

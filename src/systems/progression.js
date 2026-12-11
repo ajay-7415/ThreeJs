@@ -15,6 +15,10 @@ import { bossManager, BossState } from '../entities/boss.js';
 
 class ProgressionEngine {
   constructor() {
+    /** Lap races stay on their circuit; endless runs rotate through sectors. */
+    this.rotateCircuits = true;
+    /** Distance-triggered sector bosses (endless / gauntlet only). */
+    this.spawnBosses = true;
     this.score = 0;
     this.distance = 0;
     this.elapsedFlightTime = 0;
@@ -88,6 +92,14 @@ class ProgressionEngine {
       this._incrementCombo(3.0);
       this._checkAchievement('boss_slayer');
     });
+  }
+
+  /**
+   * @param {{ rotateCircuits: boolean, spawnBosses: boolean }} rules
+   */
+  configureForMode(rules) {
+    this.rotateCircuits = !!rules.rotateCircuits;
+    this.spawnBosses = !!rules.spawnBosses;
   }
 
   reset() {
@@ -182,8 +194,8 @@ class ProgressionEngine {
       this.difficultyFactor = 2.1 + Math.min(0.7, ((minutes - 15) / 15) * 0.7);
     }
 
-    // Sector Transition Event
-    if (targetSector !== this.currentSector) {
+    // Sector Transition Event (endless runs only; a lap race keeps its circuit)
+    if (this.rotateCircuits && targetSector !== this.currentSector) {
       this.currentSector = targetSector;
       trackManager.setSector(targetSector - 1);
       eventBus.emit(Events.SECTOR_CHANGE, this.currentSector, CONFIG.PROGRESSION.SECTOR_NAMES[targetSector - 1]);
@@ -193,6 +205,7 @@ class ProgressionEngine {
     }
 
     // 3. Sector Climax Dreadnought Boss Triggers (§4.3)
+    if (!this.spawnBosses) return;
     if (this.distance >= 3.2 && !this.bossFoughtSector1 && bossManager.state === BossState.INACTIVE) {
       this.bossFoughtSector1 = true;
       bossManager.spawn(playerZ);

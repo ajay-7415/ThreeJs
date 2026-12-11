@@ -22,6 +22,7 @@ export const GAME_MODE_SPECS = {
     hasBoss: false,
     hasGhost: false,
     hasDrafts: false,
+    hasTraffic: true,
     scoreMultiplier: 1.0,
     creditRewardBase: 650
   },
@@ -35,6 +36,7 @@ export const GAME_MODE_SPECS = {
     hasBoss: true,
     hasGhost: false,
     hasDrafts: true,
+    hasTraffic: true,
     scoreMultiplier: 1.25,
     creditRewardBase: 400
   },
@@ -48,6 +50,7 @@ export const GAME_MODE_SPECS = {
     hasBoss: true,
     hasGhost: false,
     hasDrafts: true,
+    hasTraffic: true,
     scoreMultiplier: 1.5,
     creditRewardBase: 1200,
     bossOrder: [
@@ -67,6 +70,9 @@ export const GAME_MODE_SPECS = {
     hasBoss: false,
     hasGhost: true,
     hasDrafts: false,
+    // No traffic or pickups: a Time Trial is pure driving, so shared/simCore.js can
+    // re-simulate it from the input tape for leaderboard verification.
+    hasTraffic: false,
     scoreMultiplier: 0.8,
     creditRewardBase: 300
   }

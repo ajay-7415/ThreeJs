@@ -36,6 +36,13 @@ import { garageUI } from './ui/garageUI.js';
 import { appLifetime } from './core/lifecycle.js';
 import { errorOverlay } from './ui/errorOverlay.js';
 import { sceneRouter } from './core/sceneRouter.js';
+import { raceSession } from './race/raceSession.js';
+import { gameModeDirector, GAME_MODE_SPECS } from './modes/gameModes.js';
+import { raceDirector } from './systems/raceDirector.js';
+import { getCircuitByIndex } from './track/circuitRegistry.js';
+import { raceHud } from './ui/raceHud.js';
+import { raceResultsPanel } from './ui/raceResultsPanel.js';
+import { QuickRaceUI } from './ui/quickRaceUI.js';
 
 class GameEngine {
   constructor() {
@@ -98,6 +105,15 @@ class GameEngine {
       photoModeUI.init();
       raceOverlaysUI.init();
       garageUI.init();
+
+      // Race session: laps, timing, results (src/race/raceSession.js)
+      raceSession.attach({ grid: grandPrixGrid, modes: gameModeDirector, director: raceDirector, save: saveSystem });
+      raceSession.onComplete = (result) => {
+        if (gameState.is(GameState.PLAYING)) gameState.transitionTo(GameState.GAMEOVER, { raceResult: result });
+      };
+      raceHud.init();
+      raceResultsPanel.init();
+      this.quickRace = new QuickRaceUI(raceSession).init();
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
@@ -223,6 +239,7 @@ class GameEngine {
 
     // Player Death Event (§6)
     eventBus.on(Events.PLAYER_DEATH, () => {
+      raceSession.abandon(); // DNF for lap races, run summary for endless
       gameState.transitionTo(GameState.GAMEOVER);
     });
 
@@ -300,6 +317,11 @@ class GameEngine {
 
     // State Transitions
     gameState.on(GameState.MENU, () => {
+      raceSession.abandon(); // quitting a race counts as a DNF
+      raceResultsPanel.hide();
+      this.quickRace?.refresh();
+      obstacleManager.spawningEnabled = true;
+      progressionEngine.configureForMode({ rotateCircuits: true, spawnBosses: true });
       playerVessel.reset();
       obstacleManager.reset();
       bossManager.reset();
@@ -314,7 +336,16 @@ class GameEngine {
 
     gameState.on(GameState.PLAYING, (payload) => {
       if (payload?.restart || gameState.previous === GameState.GAMEOVER || gameState.previous === GameState.MENU) {
-        seededRng.initRunSeed(payload?.seed || null);
+        const race = raceSession.config;
+        const spec = GAME_MODE_SPECS[race.modeId];
+        seededRng.initRunSeed(payload?.seed || race.seed || null);
+
+        // The circuit is configured first: the player and grid reset onto its spline.
+        trackManager.setSector(race.circuitIndex, true);
+        obstacleManager.spawningEnabled = spec.hasTraffic !== false;
+        progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss });
+        grandPrixGrid.root.visible = spec.hasRivals;
+
         playerVessel.reset();
         obstacleManager.reset();
         bossManager.reset();
@@ -322,7 +353,17 @@ class GameEngine {
         grandPrixGrid.reset();
         physicsSystem.reset();
         progressionEngine.reset();
-        trackManager.setSector(0);
+        raceResultsPanel.hide();
+
+        const circuit = getCircuitByIndex(race.circuitIndex);
+        eventBus.emit(Events.SECTOR_CHANGE, race.circuitIndex + 1, circuit.name);
+        raceSession.begin({
+          startS: playerVessel.physics.s,
+          shipIndex: playerVessel.shipIndex,
+          wingId: saveSystem.getLoadout()?.wingId || 'stock_gt',
+          shieldsLevel: saveSystem.getUpgradeLevel('shields'),
+          overdriveLevel: saveSystem.getUpgradeLevel('overdrive')
+        });
       }
 
       menuManager.setScreen(GameState.PLAYING);
@@ -348,6 +389,7 @@ class GameEngine {
       proceduralAudio.stopMusic();
       const debriefResult = progressionEngine.finalizeRun();
       menuManager.showDebrief(debriefResult);
+      if (raceSession.result) raceResultsPanel.show(raceSession.result);
     });
 
     // WebGL Context Lost & Restored Lifecycle Defense (§1.1)
@@ -404,11 +446,17 @@ class GameEngine {
       // Multi-Modal Input Polling
       const actions = inputSystem.poll(rawDt);
 
-      // Fixed-Timestep Physics Simulation (60Hz) with render interpolation
-      physicsSystem.step(rawDt, actions, progressionEngine.difficultyFactor);
+      if (raceSession.holdsPhysics) {
+        // Start lights: the grid is held until GO.
+        raceSession.tickCountdown(rawDt);
+      } else {
+        // Fixed-Timestep Physics Simulation (60Hz) with render interpolation
+        physicsSystem.step(rawDt, actions, progressionEngine.difficultyFactor);
 
-      // Progression & Scoring Update
-      progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
+        // Progression & Scoring Update
+        progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
+      }
+      raceHud.update(rawDt, raceSession);
 
       // Track Streaming Ahead of Player
       trackManager.update(playerVessel.renderPosition.z, rawDt);

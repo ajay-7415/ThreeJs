@@ -248,6 +248,8 @@ class ProceduralAudioEngine {
     eventBus.on(Events.CIRCUIT_CHANGED, (circuitIndex) => this.setMusicTrack(circuitIndex));
     eventBus.on(Events.BOSS_SPAWN, () => { this.isBossActive = true; });
     eventBus.on(Events.BOSS_DEFEATED, () => { this.isBossActive = false; });
+    eventBus.on(Events.RACE_COUNTDOWN, (n) => this.playCountdownBeep(n === 0));
+    eventBus.on(Events.FINAL_LAP_TRIGGER, () => this.playUiConfirm());
   }
 
   setMenuDucking(isDucked) {
@@ -362,6 +364,34 @@ class ProceduralAudioEngine {
       this.activeVoiceCount--;
       noise.disconnect();
       band.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /**
+   * Start-light beep: a short square blip for 3-2-1 and a longer, octave-up tone for GO.
+   * @param {boolean} isGo
+   */
+  playCountdownBeep(isGo) {
+    if (!this.ctx || !this.isUnlocked || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+    const now = this.ctx.currentTime;
+    const len = isGo ? 0.55 : 0.16;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.008);
+    gain.gain.setValueAtTime(0.2, now + len * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + len);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + len + 0.01);
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
       gain.disconnect();
     };
   }

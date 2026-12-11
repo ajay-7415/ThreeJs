@@ -109,7 +109,7 @@ export class RaceOverlaysUI {
     // 3. Sector Delta Split
     // (raceDirector.recordSectorSplit emits splitNumber (1-based), splitTime, deltaSeconds)
     eventBus.on(Events.SECTOR_SPLIT_TIME, (splitNumber, splitTime, deltaSeconds) => {
-      this.showSectorSplit(Math.max(0, (splitNumber | 0) - 1), deltaSeconds);
+      this.showSectorSplit(Math.max(0, (splitNumber | 0) - 1), deltaSeconds, splitTime);
     });
 
     // 4. Live Grid Standings Update
@@ -177,15 +177,28 @@ export class RaceOverlaysUI {
     }, 4500);
   }
 
-  showSectorSplit(sectorIndex, deltaSeconds) {
+  /**
+   * @param {number} sectorIndex   0-based sector within the lap
+   * @param {number} deltaSeconds  vs. personal best (NaN when there is no reference yet)
+   * @param {number} [splitSeconds] the sector time itself
+   */
+  showSectorSplit(sectorIndex, deltaSeconds, splitSeconds = NaN) {
     if (!this.sectorDeltaOverlay) return;
 
-    const isAhead = deltaSeconds <= 0;
-    const sign = isAhead ? '-' : '+';
-    const absVal = Math.abs(deltaSeconds).toFixed(2);
-    const color = isAhead ? '#00ff88' : '#ef4444';
+    let text;
+    let color;
+    if (Number.isFinite(deltaSeconds)) {
+      const isAhead = deltaSeconds <= 0;
+      color = isAhead ? '#00ff88' : '#ef4444';
+      text = `SECTOR 0${sectorIndex + 1} SPLIT: ${isAhead ? '-' : '+'}${Math.abs(deltaSeconds).toFixed(2)}s`;
+    } else {
+      color = '#00ffff';
+      text = Number.isFinite(splitSeconds)
+        ? `SECTOR 0${sectorIndex + 1}: ${splitSeconds.toFixed(3)}s`
+        : `SECTOR 0${sectorIndex + 1}`;
+    }
 
-    this.sectorDeltaOverlay.textContent = `SECTOR 0${sectorIndex + 1} SPLIT: ${sign}${absVal}s`;
+    this.sectorDeltaOverlay.textContent = text;
     this.sectorDeltaOverlay.style.color = color;
     this.sectorDeltaOverlay.style.textShadow = `0 0 12px ${color}`;
     this.sectorDeltaOverlay.classList.remove('hidden');

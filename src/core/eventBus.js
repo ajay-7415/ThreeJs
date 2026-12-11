@@ -33,7 +33,7 @@ export class EventBus {
    * @param {Function} handler
    * @param {number} [priority=0] Higher priority executes first
    * @param {any} [context=null] Optional `this` binding
-   * @returns {Function} Unsubscribe closure
+   * @returns {() => void} Unsubscribe closure
    */
   on(event, handler, priority = 0, context = null) {
     if (typeof handler !== 'function') {
@@ -59,7 +59,7 @@ export class EventBus {
    * @param {Function} handler
    * @param {number} [priority=0]
    * @param {any} [context=null]
-   * @returns {Function}
+   * @returns {() => void}
    */
   once(event, handler, priority = 0, context = null) {
     if (typeof handler !== 'function') {
@@ -97,7 +97,7 @@ export class EventBus {
   /**
    * Register a wildcard observer notified on every non-muted event.
    * @param {Function} handler
-   * @returns {Function}
+   * @returns {() => void}
    */
   onAny(handler) {
     if (typeof handler !== 'function') return () => {};
@@ -262,6 +262,10 @@ export const Events = {
   FINAL_LAP_TRIGGER: 'FINAL_LAP_TRIGGER',
   SECTOR_SPLIT_TIME: 'SECTOR_SPLIT_TIME',
   RACE_FINISHED: 'RACE_FINISHED',
+  // Race session lifecycle (src/race/raceSession.js)
+  RACE_SESSION_START: 'RACE_SESSION_START',
+  RACE_COUNTDOWN: 'RACE_COUNTDOWN',
+  RACE_RESULT: 'RACE_RESULT',
   GHOST_DELTA_UPDATE: 'GHOST_DELTA_UPDATE',
   CONTRACT_PROGRESS: 'CONTRACT_PROGRESS',
   CONTRACT_COMPLETED: 'CONTRACT_COMPLETED',
@@ -293,6 +297,7 @@ export const Events = {
   // Mega-Boss Encounters (Omega-7, Valkyrie-X, Cerberus Train, Chronos Core)
   BOSS_SPAWN: 'BOSS_SPAWN',
   BOSS_UPDATE: 'BOSS_UPDATE',
+  BOSS_DAMAGED: 'BOSS_DAMAGED',
   BOSS_PHASE_CHANGE: 'BOSS_PHASE_CHANGE',
   BOSS_DEFEATED: 'BOSS_DEFEATED',
   BOSS_WARNING: 'BOSS_WARNING',

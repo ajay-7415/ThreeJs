@@ -163,7 +163,7 @@ export class GrandPrixGrid {
         playerVessel.physics.lateralVelocity = this.playerSlot.latVel;
         playerVessel.forwardVelocity = this.playerSlot.speed;
 
-        eventBus.emit(Events.COLLISION, 'RIVAL_BUMPER');
+        eventBus.emit(Events.COLLISION, 'RIVAL_BUMPER', rival.id);
         eventBus.emit(Events.SHAKE_CAMERA, 0.42);
         rival.triggerRadioQuote();
       }

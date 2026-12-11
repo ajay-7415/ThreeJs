@@ -18,6 +18,7 @@ import { weaponSystem } from './weaponSystem.js';
 import { grandPrixGrid } from '../ai/grandPrixGrid.js';
 import { gameModeDirector } from '../modes/gameModes.js';
 import { raceDirector } from './raceDirector.js';
+import { raceSession } from '../race/raceSession.js';
 
 class PhysicsSystem {
   constructor() {
@@ -127,14 +128,17 @@ class PhysicsSystem {
   }
 
   _fixedUpdate(dt, inputActions, difficulty) {
-    // 1. Update Player Vessel Physics
+    // 1. Update Player Vessel Physics. While racing, the session records the step on the
+    //    input tape and hands back the quantised inputs, so the live run equals its replay.
+    const inputs = raceSession.captureInput(inputActions);
     playerVessel.update(
       dt,
-      inputActions.steer,
-      inputActions.boost,
-      inputActions.brake,
-      inputActions // carries pitchUp / pitchDown for in-air pitch control
+      inputs.steer,
+      inputs.boost,
+      inputs.brake,
+      inputs // carries pitchUp / pitchDown for in-air pitch control
     );
+    raceSession.afterStep(dt, playerVessel.physics.s);
 
     // 2. Update Obstacle & Collectible Simulation
     weaponSystem.update(dt, playerVessel, obstacleManager.obstacles);
