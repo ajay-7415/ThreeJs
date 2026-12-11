@@ -236,14 +236,17 @@ export class PlayerVessel {
     this.applyUpgrades();
     this.physics.reset(startS, startD);
 
-    this.position.set(0, 0.45, 0);
+    // Pose the car on the track start (custom loops don't start at the origin facing -Z),
+    // so the countdown shows it on the grid instead of floating at 0,0,0.
+    this.physics.getInterpolatedTransform(1.0, this.position, _qInterpRot);
+    this.position.y += 0.45;
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
     this.root.position.copy(this.position);
     this.root.visible = true;
 
     this.meshGroup.position.set(0, 0, 0);
-    this.meshGroup.rotation.set(0, 0, 0);
+    this.meshGroup.quaternion.copy(_qInterpRot);
 
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;

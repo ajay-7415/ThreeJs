@@ -46,6 +46,8 @@ const CAMERA_MODE_LABELS = {
 
 export class CameraSystem {
   constructor() {
+    /** Smoothed view-axis roll used on custom loops (any heading). */
+    this.customRoll = 0;
     this.camera = null;
     this.trauma = 0;
     this.shakeIntensitySetting = 0.8;
@@ -299,7 +301,13 @@ export class CameraSystem {
     if (!this.reducedMotion) {
       const rollScale = (this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER) ? 0.85 : 0.55;
       const targetRoll = -playerLateralVelocity * 0.012 + trackInfo.roll * rollScale;
-      this.camera.rotation.z += (targetRoll - this.camera.rotation.z) * factor;
+      if (headingAware) {
+        // Euler z is only "roll" when facing -z; on any other heading roll about the view axis.
+        this.customRoll += (targetRoll - this.customRoll) * factor;
+        this.camera.rotateZ(this.customRoll);
+      } else {
+        this.camera.rotation.z += (targetRoll - this.camera.rotation.z) * factor;
+      }
     }
 
     // 6. Multi-Axis Trauma² Screen Shake (§3.3)
@@ -312,7 +320,7 @@ export class CameraSystem {
 
       this.camera.position.x += offsetX;
       this.camera.position.y += offsetYShake;
-      this.camera.rotation.z += offsetRoll;
+      this.camera.rotateZ(offsetRoll);
 
       this.trauma = Math.max(0, this.trauma - dt * 1.55);
     }

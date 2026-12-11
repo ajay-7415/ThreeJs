@@ -26,6 +26,15 @@ const _qTemp = new THREE.Quaternion();
 const _mRot = new THREE.Matrix4();
 const _trackFrame = createTrackFrame();
 const _nextFrame = createTrackFrame();
+const _eTemp = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/** Shortest signed angle from a to b, in (-PI, PI]. */
+export function angleDelta(a, b) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  else if (d <= -Math.PI) d += Math.PI * 2;
+  return d;
+}
 
 export class VehiclePhysics {
   constructor() {
@@ -104,12 +113,15 @@ export class VehiclePhysics {
     this.lateralVelocity = 0;
     this.verticalVelocity = 0;
 
-    this.pitch = 0;
-    this.yaw = 0;
-    this.roll = 0;
-    this.prevPitch = 0;
-    this.prevYaw = 0;
-    this.prevRoll = 0;
+    // Start aligned with the track: custom loops can start on any heading, and a
+    // body yaw of 0 would make the car swing round during the first seconds.
+    trackSpline.evaluateFrame(startS, _trackFrame);
+    this.pitch = _trackFrame.pitch;
+    this.yaw = _trackFrame.yaw;
+    this.roll = _trackFrame.roll;
+    this.prevPitch = this.pitch;
+    this.prevYaw = this.yaw;
+    this.prevRoll = this.roll;
 
     this.isAirborne = false;
     this.airTime = 0;
@@ -456,7 +468,9 @@ export class VehiclePhysics {
       targetYaw += -this.lateralVelocity * 0.014;
     }
     const yawDamping = this.isDrifting ? 8.0 : 14.0;
-    this.yaw += (targetYaw - this.yaw) * (1 - Math.exp(-yawDamping * dt));
+    // Wrapped error: the frame yaw jumps by 2*PI when the heading crosses +-PI (custom loops);
+    // yaw itself stays continuous so prev/current interpolation never spins.
+    this.yaw += angleDelta(this.yaw, targetYaw) * (1 - Math.exp(-yawDamping * dt));
   }
 
   _updateSuspension(dt) {
@@ -500,7 +514,7 @@ export class VehiclePhysics {
     const rollInterp = this.prevRoll + (this.roll - this.prevRoll) * alpha - _trackFrame.roll;
     const yawInterp = this.prevYaw + (this.yaw - this.prevYaw) * alpha - _trackFrame.yaw;
 
-    _qTemp.setFromEuler(new THREE.Euler(pitchInterp, yawInterp, rollInterp, 'YXZ'));
+    _qTemp.setFromEuler(_eTemp.set(pitchInterp, angleDelta(0, yawInterp), rollInterp, 'YXZ'));
     outQuat.multiply(_qTemp);
   }
 }

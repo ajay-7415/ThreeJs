@@ -112,3 +112,38 @@ describe('road surface faces up', () => {
     for (let i = 1; i < n.length; i += 3) expect(n[i]).toBeGreaterThan(0.5);
   });
 });
+
+describe('custom-loop car pose and camera', () => {
+  it('angleDelta takes the short way round', async () => {
+    const { angleDelta } = await import('../src/systems/vehiclePhysics.js');
+    expect(angleDelta(3.1, -3.1)).toBeCloseTo(2 * Math.PI - 6.2, 5);
+    expect(angleDelta(-3.1, 3.1)).toBeCloseTo(-(2 * Math.PI - 6.2), 5);
+    expect(angleDelta(0.2, 0.5)).toBeCloseTo(0.3, 5);
+  });
+
+  it('reset aligns body yaw with the track heading at the start', async () => {
+    const { vehiclePhysics } = await import('../src/systems/vehiclePhysics.js');
+    const { trackSpline } = await import('../src/math/spline3d.js');
+    // a loop whose start runs along +x (heading 90 degrees off the shipped -z)
+    const pts = [];
+    for (let i = -1; i < 17; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      pts.push({ x: Math.sin(a) * 200, y: 0, z: -Math.cos(a) * 200 + 200 });
+    }
+    trackSpline.applyCustomTrack({ points: pts, closed: true });
+    try {
+      vehiclePhysics.reset(0, 0);
+      const frame = trackSpline.evaluateFrame(0);
+      expect(Math.abs(frame.yaw)).toBeGreaterThan(1);
+      expect(vehiclePhysics.yaw).toBeCloseTo(frame.yaw, 5);
+      expect(vehiclePhysics.prevYaw).toBeCloseTo(frame.yaw, 5);
+    } finally {
+      trackSpline.clearCustomTrack();
+    }
+  });
+
+  it('camera rolls about its view axis on custom loops (no Euler z overwrite)', () => {
+    const cam = src('src/graphics/camera.js');
+    expect(cam).toMatch(/this\.camera\.rotateZ\(this\.customRoll\)/);
+  });
+});
