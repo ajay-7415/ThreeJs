@@ -480,12 +480,13 @@ class MenuManager {
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
     if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;
 
+    this.gameoverScreen.classList.remove('hidden');
+
+    // after unhiding, so the chart can measure its box
     if (this.telemetryCanvas) {
       this.telemetryCharts.setCanvas(this.telemetryCanvas);
       this.telemetryCharts.render(680, 200);
     }
-
-    this.gameoverScreen.classList.remove('hidden');
   }
 
   openAchievements() {

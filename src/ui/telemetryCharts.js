@@ -28,9 +28,17 @@ export class TelemetryCharts {
     if (!this.canvas || !this.ctx) return;
 
     const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
+    // Draw at the width the chart box actually has (QA: a fixed 680 px canvas overflowed
+    // the results card, badly on phones). Falls back to the requested width when hidden.
+    const fit = this.canvas.parentElement ? this.canvas.parentElement.clientWidth : 0;
+    if (fit > 0) {
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(this.canvas.parentElement) : null;
+      const pad = cs ? (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0;
+      width = Math.max(200, Math.floor(fit - pad));
+    }
     this.canvas.width = width * dpr;
     this.canvas.height = height * dpr;
-    this.canvas.style.width = `${width}px`;
+    this.canvas.style.width = '100%';
     this.canvas.style.height = `${height}px`;
 
     const ctx = this.ctx;
