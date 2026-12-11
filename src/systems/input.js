@@ -184,7 +184,7 @@ export class InputSystem {
         } else if (e.code === 'KeyQ') {
           eventBus.emit(Events.PLAYER_SECONDARY_FIRE);
         } else if (e.code === 'KeyF') {
-          eventBus.emit(Events.SHIELD_PARRY);
+          eventBus.emit(Events.SHIELD_PARRY_REQUEST);
         } else if (e.code === 'Digit1') {
           eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'PLASMA_CANNONS');
         } else if (e.code === 'Digit2') {

@@ -281,6 +281,9 @@ export const Events = {
   WEAPON_HEAT_UPDATE: 'WEAPON_HEAT_UPDATE',
   SECONDARY_AMMO_UPDATE: 'SECONDARY_AMMO_UPDATE',
   SHIELD_HIT: 'SHIELD_HIT',
+  /** Input asks for a parry (F / gamepad); main.js starts it on the player. */
+  SHIELD_PARRY_REQUEST: 'SHIELD_PARRY_REQUEST',
+  /** A parry window opened (player.triggerParry). Notification only: never re-trigger from it. */
   SHIELD_PARRY: 'SHIELD_PARRY',
   HIT_MARKER: 'HIT_MARKER',
   TARGET_LOCK_UPDATE: 'TARGET_LOCK_UPDATE',

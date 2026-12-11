@@ -521,8 +521,8 @@ class GameEngine {
       }
     });
 
-    // Kinetic Shield Parry Trigger
-    eventBus.on(Events.SHIELD_PARRY, () => {
+    // Kinetic Shield Parry Trigger (request -> player; the player then announces SHIELD_PARRY)
+    eventBus.on(Events.SHIELD_PARRY_REQUEST, () => {
       if (gameState.is(GameState.PLAYING)) {
         playerVessel.triggerParry();
       }
