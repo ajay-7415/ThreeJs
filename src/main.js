@@ -845,6 +845,14 @@ window.addEventListener('DOMContentLoaded', () => {
   const engine = new GameEngine();
   engine.start();
 
+  // Dev-only debug handle for the QA drivers (headless smoke tests, soak runs, profiling):
+  // the live singletons, independent of Vite's per-module cache-busting URLs.
+  if (import.meta.env?.DEV) {
+    /** @type {any} */ (window).__cyberdrive = {
+      engine, gameState, renderEngine, cameraSystem, playerVessel, trackManager, grandPrixGrid, raceSession
+    };
+  }
+
   // Vite HMR: tear the old engine down so listeners and the loop never double up.
   if (import.meta.hot) {
     import.meta.hot.dispose(() => engine.dispose());

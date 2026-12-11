@@ -81,11 +81,15 @@ function createVehicleMaterialPack(shipDef, options = {}) {
     emissiveIntensity: 0.28
   });
 
+  // Tinted canopy glass. No `transmission`: any visible transmissive material makes
+  // three.js re-render the whole opaque scene into a transmission buffer every frame,
+  // doubling the draw calls; clear-coated transparent glass looks the same when dark.
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: 0x050b16,
     metalness: 0.15,
     roughness: 0.06,
-    transmission: 0.72,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
     transparent: true,
     opacity: 0.86
   });
