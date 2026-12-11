@@ -2676,3 +2676,152 @@ body[data-colorblind="tritanopia"] {
 .hud-stats.hidden {
   display: none;
 }
+
+/* ==========================================================================
+   Small screens (QA: 390x844 portrait overflowed to 684 px wide; at 844x390
+   landscape the launch button sat below the fold).
+   ========================================================================== */
+.quick-race-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(3.6rem, 0.55fr);
+}
+
+.quick-race-row .cyber-select {
+  letter-spacing: 0.03em;
+  text-overflow: ellipsis;
+}
+
+/* The 8 ship pills never fit beside PREV/NEXT in the panel: scroll them, keep the arrows whole. */
+.ship-nav-row {
+  gap: 0.4rem;
+}
+
+.ship-nav-row > .ship-selector-pills {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ship-nav-row > .ship-selector-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.ship-nav-row .ship-pill,
+.ship-nav-row > .icon-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .menu-layout {
+    padding: 0.6rem 0.75rem;
+  }
+
+  .header-right-group {
+    gap: 0.4rem;
+  }
+
+  .menu-header .icon-btn {
+    padding: 0.3rem 0.45rem;
+  }
+
+  .hud-stats {
+    max-width: calc(100vw - 8px);
+    overflow: hidden;
+    font-size: 0.6rem;
+  }
+
+  .menu-header {
+    gap: 0.5rem;
+  }
+
+  .menu-header .badge {
+    display: none;
+  }
+
+  .cyber-logo.small {
+    font-size: 0.95rem;
+    letter-spacing: 0.06em;
+  }
+
+  .credits-display {
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .hangar-panel {
+    width: 100%;
+    max-width: calc(100vw - 1.5rem);
+    box-sizing: border-box;
+    max-height: calc(100dvh - 6.5rem);
+    overflow-y: auto;
+    padding: 1rem;
+  }
+
+  .stat-row {
+    grid-template-columns: 92px 1fr 58px;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .ship-selector-pills {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ship-pill {
+    flex-shrink: 0;
+  }
+
+  .menu-footer {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.68rem;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .menu-layout {
+    padding: 0.4rem 1rem;
+  }
+
+  .menu-header .badge,
+  .menu-footer {
+    display: none;
+  }
+
+  .hangar-panel {
+    max-height: calc(100dvh - 3.6rem);
+    overflow-y: auto;
+    padding: 0.75rem 1rem 0;
+  }
+
+  /* short screens: the actions come first, compact, so START is always on screen */
+  .hangar-panel {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .hangar-actions {
+    order: -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .hangar-actions > #btn-launch,
+  .hangar-actions > .secondary-btn-row {
+    grid-column: 1 / -1;
+  }
+
+  .hangar-actions .cyber-btn {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .hangar-actions .cyber-btn:not(#btn-launch) .btn-sub {
+    display: none;
+  }
+}
