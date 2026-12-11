@@ -67,6 +67,9 @@ export class RenderEngine {
       this._showWebGLError('WebGL initialization failed: ' + (e.message || 'unknown error'));
       return false;
     }
+    // Post-processing renders several passes per frame; count the whole frame
+    // (main loop calls info.reset() once per frame) instead of only the last pass.
+    this.renderer.info.autoReset = false;
 
     // Color Management & ACESFilmic Tone Mapping (§3.1)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

@@ -2672,6 +2672,7 @@ body[data-colorblind="tritanopia"] {
 .boss-hud-container.hidden,
 .boss-warning-banner.hidden,
 .standings-ticker.hidden,
-.hud-card.hidden {
+.hud-card.hidden,
+.hud-stats.hidden {
   display: none;
 }

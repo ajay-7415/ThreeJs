@@ -77,6 +77,16 @@ class GameEngine {
     this.statTriangles = document.getElementById('stat-triangles');
     this.statTier = document.getElementById('stat-tier');
     this.statDpr = document.getElementById('stat-dpr');
+    // QA overlay: on in dev builds or with ?stats, toggled with F3 (§9 instrumentation)
+    this.statsOverlay = document.getElementById('stats-overlay');
+    const wantStats = import.meta.env?.DEV || new URLSearchParams(window.location.search).has('stats');
+    if (this.statsOverlay) this.statsOverlay.classList.toggle('hidden', !wantStats);
+    appLifetime.listen(window, 'keydown', (e) => {
+      if (/** @type {KeyboardEvent} */ (e).code === 'F3' && this.statsOverlay) {
+        e.preventDefault();
+        this.statsOverlay.classList.toggle('hidden');
+      }
+    });
     this.frameCount = 0;
     this.lastFpsSampleTime = performance.now();
 
@@ -742,6 +752,7 @@ class GameEngine {
 
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
     // The track editor is an opaque 2D screen: skip the 3D frame while it is open.
+    if (renderEngine.renderer) renderEngine.renderer.info.reset();
     if (!gameState.is(GameState.TRACK_EDITOR)) {
       postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
     }
@@ -812,6 +823,7 @@ class GameEngine {
 
   _updateDevStats(rawDt, currentTime) {
     this.frameCount++;
+    if (this.statsOverlay && this.statsOverlay.classList.contains('hidden')) return;
     if (currentTime - this.lastFpsSampleTime >= 500) {
       const fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastFpsSampleTime));
       this.frameCount = 0;

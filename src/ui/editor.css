@@ -307,3 +307,9 @@
 @media (prefers-reduced-motion: reduce) {
   .te-root * { transition: none !important; }
 }
+
+/* Keep the dev stats pill (when enabled) off the editor toolbar */
+body:has(#track-editor) .hud-stats {
+  top: auto;
+  bottom: 34px;
+}
