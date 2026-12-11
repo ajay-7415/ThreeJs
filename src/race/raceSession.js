@@ -128,8 +128,13 @@ export class RaceSession {
     this._aheadOfPlayer = new Map();
     /** @type {Map<string, number>} rival id -> race time of the last counted ram */
     this._lastRamAt = new Map();
-    /** @type {{ position: number, finishOrder: string[]|null, classification: any[]|null }} */
-    this._finish = { position: 0, finishOrder: null, classification: null };
+    /** @type {Map<string, { idx: number, start: number }>} rival id -> lap being driven, its start time */
+    this._rivalLaps = new Map();
+    this._rivalFastestSec = Infinity;
+    /** @type {string|null} */
+    this._rivalFastestId = null;
+    /** @type {{ position: number, finishOrder: string[]|null, classification: any[]|null, fastestLapId: string|null }} */
+    this._finish = { position: 0, finishOrder: null, classification: null, fastestLapId: null };
     /** @type {Array<() => void>} */
     this._subs = [];
   }
@@ -216,7 +221,10 @@ export class RaceSession {
     this.stats = this._freshStats();
     this._aheadOfPlayer.clear();
     this._lastRamAt.clear();
-    this._finish = { position: 0, finishOrder: null, classification: null };
+    this._rivalLaps.clear();
+    this._rivalFastestSec = Infinity;
+    this._rivalFastestId = null;
+    this._finish = { position: 0, finishOrder: null, classification: null, fastestLapId: null };
     this.result = null;
     this.newPersonalBest = false;
 
@@ -306,6 +314,7 @@ export class RaceSession {
     if (this.phase !== RacePhase.RACING) return RaceEvent.NONE;
 
     const ev = this.tracker.update(dt, s);
+    if (this.isLapRace && this.spec.hasRivals) this._trackRivalLaps();
     if (ev & RaceEvent.SECTOR) this._onSector();
     if (ev & RaceEvent.LAP) this._onLap();
     if (ev & RaceEvent.FINISH) this._onFinish();
@@ -383,6 +392,9 @@ export class RaceSession {
       this._finish.finishOrder = order;
       this._finish.position = order.indexOf(PLAYER_ID) + 1;
       this._finish.classification = grid.finishRace();
+      const playerBestSec = this.bestLapMs > 0 ? this.bestLapMs / 1000 : Infinity;
+      if (playerBestSec <= this._rivalFastestSec && Number.isFinite(playerBestSec)) this._finish.fastestLapId = PLAYER_ID;
+      else this._finish.fastestLapId = this._rivalFastestId;
     } else {
       this._finish.position = 1;
     }
@@ -426,6 +438,7 @@ export class RaceSession {
       dnf,
       finished,
       ...(this._finish.finishOrder ? { finishOrder: this._finish.finishOrder.slice() } : {}),
+      fastestLapId: this._finish.fastestLapId,
       classification: this._finish.classification,
       finishMs: finished ? t.finishMs : 0,
       elapsedMs: this.elapsedMs,
@@ -458,6 +471,40 @@ export class RaceSession {
   exportRun() {
     if (!this.result || !this.result.verifiable || !this.setup) return null;
     return { setup: { ...this.setup }, tape: this.tape.toBase64Url(), finishMs: this.result.finishMs };
+  }
+
+  /**
+   * Time every rival's laps (start/finish line at s = 0, 1 lap = lapLength) to find
+   * the race's fastest lap. Rivals start behind the line, so their first crossing of
+   * s = 0 only starts lap 1. Step resolution (1/60 s) is plenty for a ranking.
+   */
+  _trackRivalLaps() {
+    const comps = this.collab.grid?.competitors;
+    if (!comps) return;
+    const now = this.tracker.time;
+    for (let i = 0; i < comps.length; i++) {
+      const c = comps[i];
+      if (c.isPlayer || !Number.isFinite(c.s)) continue;
+      const id = String(c.id);
+      const idx = Math.floor(c.s / this.lapLength);
+      let lap = this._rivalLaps.get(id);
+      if (!lap) {
+        lap = { idx, start: now };
+        this._rivalLaps.set(id, lap);
+        continue;
+      }
+      if (idx > lap.idx) {
+        if (lap.idx >= 0) {
+          const lapSec = now - lap.start;
+          if (lapSec > 0 && lapSec < this._rivalFastestSec) {
+            this._rivalFastestSec = lapSec;
+            this._rivalFastestId = id;
+          }
+        }
+        lap.idx = idx;
+        lap.start = now;
+      }
+    }
   }
 
   // --- statistics -----------------------------------------------------------

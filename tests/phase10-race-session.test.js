@@ -259,3 +259,39 @@ describe('PersonalBestStore', () => {
     expect(store.get('M', 'c').lapMs).toBe(1000);
   });
 });
+
+describe('fastest lap of the race', () => {
+  function gp(rivalSpeed) {
+    const { session, bus } = makeSession();
+    const rival = { id: 'r9', isPlayer: false, s: -15 };
+    const player = { id: PLAYER_ID, isPlayer: true, s: 0 };
+    const competitors = [player, rival];
+    session.attach({ grid: { competitors, finishRace: () => [] } });
+    session.configure({ modeId: GameModeId.GRAND_PRIX, laps: 2, countdown: false });
+    session.begin();
+    let s = 0;
+    while (session.phase !== RacePhase.DONE) {
+      s += 80 * STEP;
+      rival.s += rivalSpeed * STEP;
+      player.s = s;
+      session.afterStep(STEP, s);
+    }
+    return session.result;
+  }
+
+  it('credits the player when nobody lapped faster', () => {
+    expect(gp(60).fastestLapId).toBe(PLAYER_ID);
+  });
+
+  it('credits a rival with a faster full lap (their run-up to the line does not count)', () => {
+    expect(gp(90).fastestLapId).toBe('r9');
+  });
+
+  it('is null in solo modes', () => {
+    const { session } = makeSession();
+    session.configure({ modeId: GameModeId.TIME_TRIAL, laps: 1, countdown: false });
+    session.begin();
+    drive(session, 100);
+    expect(session.result.fastestLapId).toBeNull();
+  });
+});
