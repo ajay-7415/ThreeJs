@@ -32,7 +32,7 @@ import { RaceProgressTracker, RaceEvent } from './raceRules.js';
 import { createStepInput, MAX_TAPE_STEPS } from './inputTape.js';
 
 export const SIM_STEP = CONFIG.PHYSICS.STEP;
-export const SIM_VERSION = 1;
+export const SIM_VERSION = 2; // 2: boost re-arm hysteresis (boostModel BOOST_REARM_ENERGY)
 
 /**
  * Everything besides the inputs that influences a Time Trial run.
@@ -82,6 +82,7 @@ export function sanitizeRunSetup(raw) {
 class SimCar {
   constructor() {
     this.boostEnergy = 100;
+    this.boostDepleted = false;
     this.isBoosting = false;
     this.isBraking = false;
     this.shield = 100;

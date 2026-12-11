@@ -73,3 +73,22 @@ describe('VehiclePhysics boost awards', () => {
     expect(p.barrelRollCount).toBe(0);
   });
 });
+
+describe('boost re-arm hysteresis', () => {
+  it('holding boost at empty does not flicker it back on until the tank refills', async () => {
+    const { BOOST_REARM_ENERGY } = await import('../src/systems/boostModel.js');
+    const s = { boostEnergy: 10, isBoosting: false, isBraking: false, boostDepleted: false };
+    let onSteps = 0;
+    for (let i = 0; i < 84; i++) { // 1.4 s: before the tank could refill to the re-arm level
+      stepBoost(s, true, false, 1 / 60, 1);
+      if (s.isBoosting) onSteps++;
+    }
+    // ran dry within ~0.25 s, then stayed off while refilling toward the re-arm level
+    expect(onSteps).toBeLessThan(20);
+    expect(s.boostDepleted).toBe(true);
+    for (let i = 0; i < 60 * 2; i++) stepBoost(s, false, false, 1 / 60, 1);
+    expect(s.boostEnergy).toBeGreaterThanOrEqual(BOOST_REARM_ENERGY);
+    stepBoost(s, true, false, 1 / 60, 1);
+    expect(s.isBoosting).toBe(true);
+  });
+});

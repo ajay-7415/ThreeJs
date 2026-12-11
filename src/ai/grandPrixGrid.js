@@ -233,7 +233,9 @@ export class GrandPrixGrid {
       if (distAhead > 4.0 && distAhead < CONFIG.SCORING.SLIPSTREAM_DISTANCE) {
         if (Math.abs(rival.d - this.playerSlot.d) < 2.4) {
           inDraft = true;
-          playerVessel.rechargeBoost(22 * dt);
+          // The draft fills the tank for the next attack; it must not refill it while the
+          // nitrous is burning (with 11 rivals around, boost never ran out).
+          if (!playerVessel.isBoosting) playerVessel.rechargeBoost(22 * dt);
           playerVessel.rechargeEmp(16 * dt);
           break;
         }

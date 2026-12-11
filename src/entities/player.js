@@ -81,6 +81,7 @@ export class PlayerVessel {
     this.maxShield = 100;
     this.shield = 100;
     this.boostEnergy = 100;
+    this.boostDepleted = false;
     this.empCharge = 100;
     this.empWaveTimer = 0;
     this.isBoosting = false;
@@ -274,6 +275,7 @@ export class PlayerVessel {
 
     this.shield = this.maxShield;
     this.boostEnergy = 100;
+    this.boostDepleted = false;
     this.empCharge = 100;
     this.empWaveTimer = 0;
     if (this.empRingMesh) this.empRingMesh.visible = false;

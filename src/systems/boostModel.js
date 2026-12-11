@@ -15,12 +15,19 @@ export const BOOST_MIN_ENERGY = 4;
 export const BOOST_DRAIN_PER_SEC = 26;
 export const BOOST_RECHARGE_PER_SEC = 14;
 export const BOOST_MAX = 100;
+/**
+ * After running the tank dry, boost re-arms only once it has refilled this far.
+ * Without it, holding boost at empty flickered on/off every step and kept the car
+ * near boost speed indefinitely.
+ */
+export const BOOST_REARM_ENERGY = 25;
 
 /**
  * @typedef {object} BoostState
  * @property {number} boostEnergy  0..100
  * @property {boolean} isBoosting
  * @property {boolean} isBraking
+ * @property {boolean} [boostDepleted]  latched when the tank ran dry; cleared at BOOST_REARM_ENERGY
  */
 
 /**
@@ -50,11 +57,13 @@ export function boostRechargeMultiplier(overdriveLevel) {
  * @returns {BoostState} the same object
  */
 export function stepBoost(state, wantBoost, wantBrake, dt, overdriveLevel) {
-  state.isBoosting = !!wantBoost && state.boostEnergy > BOOST_MIN_ENERGY;
+  if (state.boostDepleted && state.boostEnergy >= BOOST_REARM_ENERGY) state.boostDepleted = false;
+  state.isBoosting = !!wantBoost && !state.boostDepleted && state.boostEnergy > BOOST_MIN_ENERGY;
   state.isBraking = !!wantBrake && !state.isBoosting;
 
   if (state.isBoosting) {
     state.boostEnergy = Math.max(0, state.boostEnergy - dt * BOOST_DRAIN_PER_SEC * boostDrainMultiplier(overdriveLevel));
+    if (state.boostEnergy <= BOOST_MIN_ENERGY) state.boostDepleted = true;
   } else {
     state.boostEnergy = Math.min(BOOST_MAX, state.boostEnergy + dt * BOOST_RECHARGE_PER_SEC * boostRechargeMultiplier(overdriveLevel));
   }
