@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { EventBus, Events } from '../src/core/eventBus.js';
+import { GrandPrixGrid } from '../src/ai/grandPrixGrid.js';
 
 const src = (p) => readFileSync(resolve(process.cwd(), p), 'utf8');
 
@@ -270,5 +271,19 @@ describe('steering into a guardrail', () => {
     off?.();
     expect(shakes).toBeLessThanOrEqual(1); // at most the first real impact
     expect(Math.abs(vehiclePhysics.lateralVelocity)).toBeLessThan(0.5);
+  });
+});
+
+describe('standings gaps', () => {
+  it('gap to the leader never decreases down the order', () => {
+    const g = new GrandPrixGrid();
+    const field = [
+      { totalProgress: 1000, speed: 60 }, { totalProgress: 990, speed: 120 },
+      { totalProgress: 980, speed: 40 }, { totalProgress: 970, speed: 140 },
+    ].map((c, i) => ({ id: 'r' + i, isPlayer: false, rank: 0, gapSeconds: 0, ...c }));
+    g.competitors = field;
+    g.playerSlot = field[3];
+    g._updateStandings({ isBoosting: false, rechargeBoost() {} }, 1 / 60);
+    for (let i = 1; i < field.length; i++) expect(g.competitors[i].gapSeconds).toBeGreaterThanOrEqual(g.competitors[i - 1].gapSeconds);
   });
 });

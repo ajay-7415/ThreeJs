@@ -256,11 +256,12 @@ export class GrandPrixGrid {
 
     // Assign rank positions and calculate time intervals
     const leaderProgress = this.competitors[0].totalProgress;
+    // One reference speed for the whole field: dividing by each car's own speed let a
+    // faster car further back show a smaller gap than the car ahead of it.
+    const refSpeed = Math.max(35, this.competitors[0].speed || 60);
     for (let i = 0; i < this.competitors.length; i++) {
       const comp = this.competitors[i];
       comp.rank = i + 1;
-
-      const refSpeed = Math.max(35, comp.speed || 60);
       comp.gapSeconds = (leaderProgress - comp.totalProgress) / refSpeed;
     }
 
