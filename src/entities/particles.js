@@ -11,6 +11,9 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 
+/** Y coordinate for dead / unspawned pooled particles: far below anything visible. */
+export const PARKED_Y = -1e5;
+
 class ParticleSystem {
   constructor() {
     this.root = new THREE.Group();
@@ -46,6 +49,11 @@ class ParticleSystem {
   }
 
   _initBuffers() {
+    // Pooled particles start parked: unspawned points at the origin would sit inside the
+    // car and stack (additively) into a glowing blob in the hangar.
+    for (let i = 0; i < this.thrustCount; i++) this.thrustPos[i * 3 + 1] = PARKED_Y;
+    for (let i = 0; i < this.expCount; i++) this.expPos[i * 3 + 1] = PARKED_Y;
+
     // 1. Thrusters
     this.thrustGeo.setAttribute('position', new THREE.BufferAttribute(this.thrustPos, 3));
     this.thrustGeo.setAttribute('color', new THREE.BufferAttribute(this.thrustColor, 3));
@@ -58,6 +66,7 @@ class ParticleSystem {
       depthWrite: false,
     });
     this.thrustPoints = new THREE.Points(this.thrustGeo, thrustMat);
+    this.thrustPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
     this.root.add(this.thrustPoints);
 
     // 2. Warp Lines
@@ -94,6 +103,7 @@ class ParticleSystem {
       depthWrite: false,
     });
     this.expPoints = new THREE.Points(this.expGeo, expMat);
+    this.expPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
     this.root.add(this.expPoints);
   }
 
@@ -163,6 +173,10 @@ class ParticleSystem {
         hasActiveThrust = true;
         this.thrustLife[i] -= dt;
         const idx = i * 3;
+        if (this.thrustLife[i] <= 0) {
+          this.thrustPos[idx + 1] = PARKED_Y; // dead: hide until respawned
+          continue;
+        }
         this.thrustPos[idx] += this.thrustVel[idx] * dt;
         this.thrustPos[idx + 1] += this.thrustVel[idx + 1] * dt;
         this.thrustPos[idx + 2] += this.thrustVel[idx + 2] * dt;
@@ -194,6 +208,10 @@ class ParticleSystem {
         hasActiveExp = true;
         this.expLife[i] -= dt;
         const idx = i * 3;
+        if (this.expLife[i] <= 0) {
+          this.expPos[idx + 1] = PARKED_Y;
+          continue;
+        }
         this.expPos[idx] += this.expVel[idx] * dt;
         this.expPos[idx + 1] += this.expVel[idx + 1] * dt;
         this.expPos[idx + 2] += this.expVel[idx + 2] * dt;
