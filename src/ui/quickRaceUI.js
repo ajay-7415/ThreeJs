@@ -182,6 +182,16 @@ export class QuickRaceUI {
    * (a career event or licence drill may have configured the session meanwhile).
    */
   refresh() {
+    // Circuits can be unlocked during a session (career purchases): re-evaluate locks.
+    if (this.circuitSel) {
+      CIRCUIT_REGISTRY.forEach((c, i) => {
+        const opt = this.circuitSel?.options[i];
+        if (!opt) return;
+        const locked = this.isCircuitLocked(c.id);
+        opt.disabled = locked;
+        opt.textContent = locked ? `${c.name} [LOCKED]` : c.name;
+      });
+    }
     this._writeControls();
     this.session.configure(this.config);
   }

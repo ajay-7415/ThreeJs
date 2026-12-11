@@ -178,4 +178,16 @@ describe('QuickRaceUI', () => {
     document.getElementById('qr-mode').dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
     expect(bubbled).toBe(false);
   });
+
+  it('refresh() re-evaluates circuit locks (unlocked mid-session)', () => {
+    const storage = new MemoryStorage();
+    const locked = new Set([CIRCUIT_REGISTRY[4].id]);
+    const ui = new QuickRaceUI(session, { storage, isCircuitLocked: (id) => locked.has(id) }).init();
+    const opt = document.getElementById('qr-circuit').options[4];
+    expect(opt.disabled).toBe(true);
+    locked.clear();
+    ui.refresh();
+    expect(opt.disabled).toBe(false);
+    expect(opt.textContent).toBe(CIRCUIT_REGISTRY[4].name);
+  });
 });
