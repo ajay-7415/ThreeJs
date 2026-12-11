@@ -98,3 +98,17 @@ describe('debrief heading', () => {
     expect(html).not.toMatch(/STREET CIRCUIT TERMINATED/);
   });
 });
+
+describe('road surface faces up', () => {
+  it('deformed road chunk normals point along the track up vector', async () => {
+    const { SplineRibbonBuilder } = await import('../src/track/splineRibbonBuilder.js');
+    const { trackSpline } = await import('../src/math/spline3d.js');
+    const THREE = await import('three');
+    const b = new SplineRibbonBuilder(12);
+    const mat = new THREE.MeshBasicMaterial();
+    const chunk = b.createDeformableChunk({ roadMat: mat, railMat: mat, archMat: mat, splitMat: mat, pitMat: mat, rampMat: mat }, 0);
+    b.deformChunk(chunk, 300, trackSpline);
+    const n = chunk.roadGeo.attributes.normal.array;
+    for (let i = 1; i < n.length; i += 3) expect(n[i]).toBeGreaterThan(0.5);
+  });
+});

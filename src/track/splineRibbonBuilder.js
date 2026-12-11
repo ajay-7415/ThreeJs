@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { createTrackFrame } from '../math/spline3d.js';
+import { flipWinding } from '../graphics/meshBatcher.js';
 
 const _frame = createTrackFrame();
 const _vLeft = new THREE.Vector3();
@@ -41,6 +42,9 @@ export class SplineRibbonBuilder {
     // 1. Main Road Ribbon Geometry (1 width segment x `rows` length segments)
     const roadGeo = new THREE.PlaneGeometry(this.baseWidth, this.segmentLength, 2, rows);
     roadGeo.rotateX(-Math.PI / 2);
+    // deformChunk writes row 0 at the chunk start (near end), the reverse of the template's
+    // row order, which turns the faces downward: flip once so the single-sided road faces up.
+    flipWinding(roadGeo);
     const roadMesh = new THREE.Mesh(roadGeo, materials.roadMat);
     roadMesh.frustumCulled = false;
     group.add(roadMesh);
