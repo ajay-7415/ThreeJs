@@ -166,7 +166,12 @@ class GameEngine {
       if (ev.code === 'KeyC' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openCareer();
     });
 
+    // Rivals only carry career tuning during a career event; Quick Race and the
+    // other modes always start from the hangar or the hub with defaults.
+    gameState.on(GameState.MENU, () => grandPrixGrid.clearCareerTuning());
+
     gameState.on(GameState.CAREER_HUB, () => {
+      grandPrixGrid.clearCareerTuning();
       menuManager.setScreen(GameState.CAREER_HUB);
       cockpitHUD.setVisible(false);
       cameraSystem.setHangarMode(true);
@@ -207,6 +212,7 @@ class GameEngine {
     const circuitIndex = Math.max(0, CIRCUIT_REGISTRY.findIndex((c) => c.id === launch.circuitId));
     this.careerLaunch = launch;
     this.pendingCareerSummary = null;
+    grandPrixGrid.configureCareer(launch); // skill/aggression/radio for events, defaults for drills
     if (launch.kind === 'licence') {
       raceSession.configure({
         modeId: LICENCE_MODE_ID,

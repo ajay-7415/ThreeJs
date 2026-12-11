@@ -16,6 +16,7 @@ import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { RivalDriver } from './rivalBrain.js';
 import { resolveVehicleBumperImpulse } from '../math/obbCollider.js';
+import { careerGridTuning } from './careerGridTuning.js';
 
 export class GrandPrixGrid {
   constructor() {
@@ -53,7 +54,37 @@ export class GrandPrixGrid {
     // Championship Standings (Points accumulated across Cup)
     this.championshipPoints = new Map();
 
+    /** Career event the grid is tuned for, or null for defaults. */
+    this.careerEventId = null;
+
     this._initRivalDrivers();
+  }
+
+  /**
+   * Tune the rivals for a career event: skill scaled by aiSkillScale, aggression
+   * from the career, seeded persona radio. Anything that is not a career event
+   * restores the defaults.
+   * @param {any} launch  CareerEventLaunch from the hub
+   * @returns {boolean} true if tuning was applied
+   */
+  configureCareer(launch) {
+    const tuning = careerGridTuning(launch, this.rivals.map((r) => r.id));
+    if (!tuning) {
+      this.clearCareerTuning();
+      return false;
+    }
+    for (let i = 0; i < this.rivals.length; i++) {
+      const r = this.rivals[i];
+      r.applyTuning(tuning.forRival(r.id, r.baseSkill, r.baseAggression));
+    }
+    this.careerEventId = launch.eventId || null;
+    return true;
+  }
+
+  /** Back to CONFIG.AI_RIVALS skill and aggression and classic radio quotes. */
+  clearCareerTuning() {
+    for (let i = 0; i < this.rivals.length; i++) this.rivals[i].clearTuning();
+    this.careerEventId = null;
   }
 
   _initRivalDrivers() {
@@ -135,7 +166,7 @@ export class GrandPrixGrid {
     // 2. Update All AI Rivals
     for (let i = 0; i < this.rivals.length; i++) {
       const rival = this.rivals[i];
-      rival.update(dt, this.playerSlot.s, obstacles, this.lapLength);
+      rival.update(dt, this.playerSlot.s, obstacles, this.lapLength, this.playerSlot.d);
       rival.totalProgress = rival.s;
     }
 
