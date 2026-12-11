@@ -667,7 +667,7 @@ class GameEngine {
       cockpitHUD.setVisible(false);
       proceduralAudio.stopMusic();
       const debriefResult = progressionEngine.finalizeRun();
-      menuManager.showDebrief(debriefResult);
+      menuManager.showDebrief(debriefResult, raceSession.result);
       if (raceSession.result) raceResultsPanel.show(raceSession.result);
     });
 

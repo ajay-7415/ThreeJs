@@ -82,3 +82,19 @@ describe('race position and overtakes (grid is authoritative)', () => {
     progressionEngine.configureForMode({ rotateCircuits: true, spawnBosses: true });
   });
 });
+
+describe('debrief heading', () => {
+  it('names the outcome instead of always WRECKED', async () => {
+    const { debriefHeading } = await import('../src/ui/debriefHeading.js');
+    const order = ['a', 'player'];
+    expect(debriefHeading(null).title).toBe('HYPERCAR WRECKED');
+    expect(debriefHeading({ finished: true, position: 1, finishOrder: order, circuitName: 'Neon Bay' }))
+      .toEqual({ title: 'VICTORY', subtitle: 'RACE TELEMETRY // NEON BAY', alert: false });
+    expect(debriefHeading({ finished: true, position: 2, finishOrder: order }).title).toBe('PODIUM // 2nd');
+    expect(debriefHeading({ finished: true, position: 11, finishOrder: order }).title).toBe('FINISHED 11th');
+    expect(debriefHeading({ finished: true, position: 1 }).title).toBe('RACE COMPLETE');
+    expect(debriefHeading({ dnf: true, finished: false }).alert).toBe(true);
+    const html = src('index.html');
+    expect(html).not.toMatch(/STREET CIRCUIT TERMINATED/);
+  });
+});

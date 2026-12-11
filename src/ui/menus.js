@@ -18,6 +18,8 @@ import { inputSystem } from '../systems/input.js';
 import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
+import { debriefHeading, ordinal } from './debriefHeading.js';
+
 
 class MenuManager {
   constructor() {
@@ -52,6 +54,8 @@ class MenuManager {
 
     // Debrief Elements
     this.debriefRank = document.getElementById('debrief-rank');
+    this.debriefTitle = document.getElementById('debrief-title');
+    this.debriefSubtitle = document.getElementById('debrief-subtitle');
     this.debriefNewRecord = document.getElementById('debrief-new-record');
     this.debriefScore = document.getElementById('debrief-score');
     this.debriefDistance = document.getElementById('debrief-distance');
@@ -448,7 +452,17 @@ class MenuManager {
     }
   }
 
-  showDebrief(result) {
+  /**
+   * @param {object} result progression run summary
+   * @param {object|null} [raceResult] raceSession snapshot for lap races
+   */
+  showDebrief(result, raceResult = null) {
+    const heading = debriefHeading(raceResult);
+    if (this.debriefTitle) {
+      this.debriefTitle.textContent = heading.title;
+      this.debriefTitle.classList.toggle('alert', heading.alert);
+    }
+    if (this.debriefSubtitle) this.debriefSubtitle.textContent = heading.subtitle;
     if (this.debriefRank) this.debriefRank.textContent = result.rank;
     if (this.debriefNewRecord) {
       if (result.isNewRecord) this.debriefNewRecord.classList.remove('hidden');
@@ -460,8 +474,7 @@ class MenuManager {
     if (this.debriefOrbs) this.debriefOrbs.textContent = result.orbs;
     if (this.debriefOvertakes) {
       const pos = result.racePosition || 12;
-      const suffix = pos === 1 ? 'st' : (pos === 2 ? 'nd' : (pos === 3 ? 'rd' : 'th'));
-      this.debriefOvertakes.textContent = `${result.overtakes || 0} (${pos}${suffix})`;
+      this.debriefOvertakes.textContent = `${result.overtakes || 0} (${ordinal(pos)})`;
     }
     if (this.debriefDrones) this.debriefDrones.textContent = result.drones;
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;

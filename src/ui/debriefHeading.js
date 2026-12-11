@@ -1,0 +1,22 @@
+// @ts-check
+/** Debrief card heading: what the results screen says about how the run ended. */
+export const ordinal = (n) => {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+};
+
+/**
+ * Debrief card heading from how the run ended.
+ * @param {{ dnf?: boolean, finished?: boolean, position?: number, finishOrder?: string[], circuitName?: string, totalLaps?: number }|null} race
+ * @returns {{ title: string, subtitle: string, alert: boolean }}
+ */
+export function debriefHeading(race) {
+  if (!race) return { title: 'HYPERCAR WRECKED', subtitle: 'RUN TELEMETRY // SECTOR RUN TERMINATED', alert: true };
+  const where = race.circuitName ? String(race.circuitName).toUpperCase() : 'CIRCUIT';
+  if (race.dnf || !race.finished) return { title: 'DID NOT FINISH', subtitle: `RACE TELEMETRY // ${where}`, alert: true };
+  if (!Array.isArray(race.finishOrder)) return { title: 'RACE COMPLETE', subtitle: `RACE TELEMETRY // ${where}`, alert: false };
+  const pos = race.position || 1;
+  const title = pos === 1 ? 'VICTORY' : pos <= 3 ? `PODIUM // ${ordinal(pos)}` : `FINISHED ${ordinal(pos)}`;
+  return { title, subtitle: `RACE TELEMETRY // ${where}`, alert: false };
+}
