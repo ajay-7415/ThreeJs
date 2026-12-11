@@ -18,12 +18,16 @@ import { CONFIG, CameraModeId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
+import { createTrackFrame } from '../math/spline3d.js';
 
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
 const _playerTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
 const _aheadTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+// Custom (editor) loops can face any heading: the chase camera follows the track frame.
+const _camFrame = createTrackFrame();
+const _camAheadFrame = createTrackFrame();
 
 const PLAYABLE_CAMERA_MODES = [
   CameraModeId.CHASE_DYNAMIC,
@@ -156,7 +160,15 @@ export class CameraSystem {
     }
   }
 
-  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false) {
+  /**
+   * @param {number} dt
+   * @param {THREE.Vector3} [playerPosition]
+   * @param {number} [playerLateralVelocity]
+   * @param {boolean} [isBoosting]
+   * @param {boolean} [isBraking]
+   * @param {number} [trackS] player arc position; used on custom loops where forward is not -z
+   */
+  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false, trackS = undefined) {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
@@ -185,7 +197,12 @@ export class CameraSystem {
       return;
     }
 
-    const trackInfo = trackManager.getTrackTransform(playerPosition.z, _playerTrackTransform);
+    // Shipped circuits run forward along -z and keep the z-keyed camera below unchanged;
+    // custom loops orient the same offsets along the track tangent at the player's s.
+    const headingAware = trackS !== undefined && trackManager.spline.isCustomTrack;
+    const trackInfo = headingAware
+      ? this._customTrackInfo(trackS, _playerTrackTransform)
+      : trackManager.getTrackTransform(playerPosition.z, _playerTrackTransform);
 
     // 1. Mode-Specific Offsets & Look-Ahead
     let offsetY = CONFIG.CAMERA.CHASE_OFFSET_Y;
@@ -219,13 +236,25 @@ export class CameraSystem {
       lookAheadZ = 24;
     }
 
-    _vDesiredCamPos.set(
-      this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER
-        ? _vTargetPos.x
-        : _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
-      _vTargetPos.y + offsetY + (isBoosting && this.mode === CameraModeId.CHASE_DYNAMIC ? 0.32 : 0),
-      _vTargetPos.z + offsetZ
-    );
+    const boostLift = isBoosting && this.mode === CameraModeId.CHASE_DYNAMIC ? 0.32 : 0;
+    if (headingAware) {
+      // "behind" is against the horizontal tangent (offsetZ > 0 behind, < 0 in rear view)
+      const t = _camFrame.tangent;
+      const hl = Math.hypot(t.x, t.z) || 1;
+      _vDesiredCamPos.set(
+        _vTargetPos.x - (t.x / hl) * offsetZ,
+        _vTargetPos.y + offsetY + boostLift,
+        _vTargetPos.z - (t.z / hl) * offsetZ
+      );
+    } else {
+      _vDesiredCamPos.set(
+        this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER
+          ? _vTargetPos.x
+          : _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
+        _vTargetPos.y + offsetY + boostLift,
+        _vTargetPos.z + offsetZ
+      );
+    }
 
     // 2. Frame-rate independent exponential damping (§12)
     const factor = 1 - Math.exp(-dampingLambda * dt);
@@ -244,12 +273,26 @@ export class CameraSystem {
     this.camera.updateProjectionMatrix();
 
     // 4. Look-Ahead Point following 3D track curve ahead
-    const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + lookAheadZ, _aheadTrackTransform);
-    _vLookAt.set(
-      aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
-      aheadTrackInfo.y + (this.mode === CameraModeId.COCKPIT_3D ? 0.65 : 0.8),
-      _vTargetPos.z + lookAheadZ
-    );
+    const lookLift = this.mode === CameraModeId.COCKPIT_3D ? 0.65 : 0.8;
+    if (headingAware) {
+      // lookAheadZ < 0 means ahead (+s); the rear view flips it to look back down the track
+      trackManager.spline.evaluateFrame(/** @type {number} */ (trackS) - lookAheadZ, _camAheadFrame);
+      const a = _camAheadFrame.position;
+      const t = _camFrame.tangent;
+      const reach = -lookAheadZ;
+      _vLookAt.set(
+        a.x * 0.7 + (_vTargetPos.x + t.x * reach) * 0.3,
+        a.y + _camAheadFrame.rampHeight + lookLift,
+        a.z * 0.7 + (_vTargetPos.z + t.z * reach) * 0.3
+      );
+    } else {
+      const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + lookAheadZ, _aheadTrackTransform);
+      _vLookAt.set(
+        aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
+        aheadTrackInfo.y + lookLift,
+        _vTargetPos.z + lookAheadZ
+      );
+    }
     this.camera.lookAt(_vLookAt);
 
     // 5. Dynamic Banking / Roll on Steering & Highway curves (§3.3)
@@ -273,6 +316,21 @@ export class CameraSystem {
 
       this.trauma = Math.max(0, this.trauma - dt * 1.55);
     }
+  }
+
+  /**
+   * Track transform at arc position s (custom loops), filling _camFrame for the caller.
+   * @param {number} s
+   * @param {{ x: number, y: number, pitch: number, yaw: number, roll: number }} out
+   */
+  _customTrackInfo(s, out) {
+    trackManager.spline.evaluateFrame(s, _camFrame);
+    out.x = _camFrame.position.x;
+    out.y = _camFrame.position.y + _camFrame.rampHeight;
+    out.pitch = _camFrame.pitch + _camFrame.rampSlope * 0.45;
+    out.yaw = _camFrame.yaw;
+    out.roll = _camFrame.roll;
+    return out;
   }
 
   setHangarMode(active) {
