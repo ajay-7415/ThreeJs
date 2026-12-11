@@ -19,6 +19,8 @@ class ProgressionEngine {
     this.rotateCircuits = true;
     /** Distance-triggered sector bosses (endless / gauntlet only). */
     this.spawnBosses = true;
+    /** Rival modes: grandPrixGrid owns race position and overtakes. */
+    this.gridAuthority = false;
     this.score = 0;
     this.distance = 0;
     this.elapsedFlightTime = 0;
@@ -26,6 +28,7 @@ class ProgressionEngine {
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
     this.carsOvertaken = 0;
+    this.gridOvertakes = 0;
     this.racePosition = 12;
     this.totalRacers = 12;
     this.grazesCount = 0;
@@ -78,12 +81,23 @@ class ProgressionEngine {
       }
     });
 
-    eventBus.on(Events.CAR_OVERTAKEN, () => {
-      this.carsOvertaken++;
-      this._addScore(CONFIG.SCORING.OVERTAKE_POINTS);
-      this._incrementCombo(0.5);
+    eventBus.on(Events.CAR_OVERTAKEN, (count, source) => {
+      const n = Number.isFinite(count) && count > 0 ? count : 1;
+      this._addScore(CONFIG.SCORING.OVERTAKE_POINTS * n);
+      this._incrementCombo(0.5 * n);
+      if (source === 'grid') {
+        this.gridOvertakes += n;
+        return; // the grid owns position updates
+      }
+      this.carsOvertaken += n;
+      if (this.gridAuthority) return;
       this.racePosition = Math.max(1, this.totalRacers - Math.floor(this.carsOvertaken / 2));
       eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
+    });
+
+    // Grid position (rival modes) feeds the run summary.
+    eventBus.on(Events.RACE_POSITION_UPDATE, (pos) => {
+      if (this.gridAuthority && Number.isFinite(pos)) this.racePosition = pos;
     });
 
     eventBus.on(Events.BOSS_DEFEATED, (data) => {
@@ -100,6 +114,9 @@ class ProgressionEngine {
   configureForMode(rules) {
     this.rotateCircuits = !!rules.rotateCircuits;
     this.spawnBosses = !!rules.spawnBosses;
+    // With a rival grid, race position and overtakes come from grandPrixGrid; traffic
+    // passes still score but no longer fake a position.
+    this.gridAuthority = !!rules.hasRivals;
   }
 
   reset() {
@@ -110,6 +127,7 @@ class ProgressionEngine {
     this.orbsCollected = 0;
     this.dronesDestroyed = 0;
     this.carsOvertaken = 0;
+    this.gridOvertakes = 0;
     this.racePosition = 12;
     this.grazesCount = 0;
     this.combo = 1.0;
@@ -119,7 +137,9 @@ class ProgressionEngine {
     this.maxComboReached = 1.0;
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
-    eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
+    if (!this.gridAuthority) {
+      eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
+    }
   }
 
   _addScore(basePoints) {
@@ -238,7 +258,7 @@ class ProgressionEngine {
       topSpeed: this.topSpeed,
       orbs: this.orbsCollected,
       drones: this.dronesDestroyed,
-      overtakes: this.carsOvertaken,
+      overtakes: this.gridAuthority ? this.gridOvertakes : this.carsOvertaken,
       racePosition: this.racePosition,
       maxCombo: `x${this.maxComboReached.toFixed(1)}`,
       creditsEarned,

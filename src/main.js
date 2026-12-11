@@ -618,7 +618,7 @@ class GameEngine {
         }
         const lapLength = trackManager.spline.lapLength;
         obstacleManager.spawningEnabled = race.traffic ?? spec.hasTraffic !== false;
-        progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss });
+        progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss, hasRivals: spec.hasRivals });
         grandPrixGrid.root.visible = spec.hasRivals;
 
         playerVessel.reset();

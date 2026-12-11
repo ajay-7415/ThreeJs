@@ -30,3 +30,55 @@ describe('shield parry', () => {
     expect(parries).toBe(1);
   });
 });
+
+describe('race position and overtakes (grid is authoritative)', () => {
+  it('counts one overtake per real pass, ignores side-by-side jitter, and always sends the count', async () => {
+    const { GrandPrixGrid } = await import('../src/ai/grandPrixGrid.js');
+    const { eventBus } = await import('../src/core/eventBus.js');
+    const grid = new GrandPrixGrid();
+    grid.setupRace(11, 2400);
+    const updates = [];
+    const passes = [];
+    const offPos = eventBus.on(Events.RACE_POSITION_UPDATE, (p, t, o) => updates.push([p, t, o]));
+    const offPass = eventBus.on(Events.CAR_OVERTAKEN, (n, src) => passes.push([n, src]));
+    const rival = grid.rivals[0];
+    const others = grid.rivals.slice(1);
+    for (const r of others) r.totalProgress = 1000;
+    rival.totalProgress = 100;
+    grid.playerSlot.totalProgress = 99;
+    grid._updateStandings(null, 0.016); // seed: rival ahead
+    // jitter around the rival: +-1 m for many frames
+    for (let i = 0; i < 120; i++) {
+      grid.playerSlot.totalProgress = 100 + (i % 2 ? 1 : -1);
+      grid._updateStandings(null, 0.016);
+    }
+    expect(grid.playerOvertakes).toBe(0);
+    grid.playerSlot.totalProgress = 110; // clear pass
+    grid._updateStandings(null, 0.016);
+    expect(grid.playerOvertakes).toBe(1);
+    expect(passes).toEqual([[1, 'grid']]);
+    for (const u of updates) {
+      expect(Number.isFinite(u[2])).toBe(true);
+      expect(u[1]).toBe(12);
+    }
+    expect(updates.at(-1)).toEqual([11, 12, 1]);
+    offPos?.(); offPass?.();
+  });
+
+  it('progression does not fake positions in rival modes and reports grid overtakes', async () => {
+    const { progressionEngine } = await import('../src/systems/progression.js');
+    const { eventBus } = await import('../src/core/eventBus.js');
+    progressionEngine.configureForMode({ rotateCircuits: false, spawnBosses: false, hasRivals: true });
+    progressionEngine.reset();
+    const seen = [];
+    const off = eventBus.on(Events.RACE_POSITION_UPDATE, (p) => seen.push(p));
+    for (let i = 0; i < 50; i++) eventBus.emit(Events.CAR_OVERTAKEN); // traffic passes
+    expect(seen).toEqual([]);
+    eventBus.emit(Events.CAR_OVERTAKEN, 2, 'grid');
+    eventBus.emit(Events.RACE_POSITION_UPDATE, 4, 12, 2);
+    expect(progressionEngine.racePosition).toBe(4);
+    expect(progressionEngine.gridOvertakes).toBe(2);
+    off?.();
+    progressionEngine.configureForMode({ rotateCircuits: true, spawnBosses: true });
+  });
+});

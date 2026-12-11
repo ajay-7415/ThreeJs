@@ -18,6 +18,9 @@ import { RivalDriver } from './rivalBrain.js';
 import { resolveVehicleBumperImpulse } from '../math/obbCollider.js';
 import { careerGridTuning } from './careerGridTuning.js';
 
+/** Metres a rival must be clearly ahead/behind before a pass is counted. */
+const OVERTAKE_HYSTERESIS_M = 3;
+
 export class GrandPrixGrid {
   constructor() {
     this.root = new THREE.Group();
@@ -50,6 +53,10 @@ export class GrandPrixGrid {
 
     this.previousPlayerRank = 1;
     this.standingsUpdateTimer = 0;
+    /** Rivals passed this race: a rival counts once it is clearly behind after being clearly ahead. */
+    this.playerOvertakes = 0;
+    /** @type {Map<object, boolean>} rival -> currently counted as ahead of the player */
+    this._rivalAhead = new Map();
 
     // Championship Standings (Points accumulated across Cup)
     this.championshipPoints = new Map();
@@ -132,6 +139,9 @@ export class GrandPrixGrid {
     }
 
     this.previousPlayerRank = playerStartGridSlot + 1;
+    this.playerOvertakes = 0;
+    this._rivalAhead.clear();
+    eventBus.emit(Events.RACE_POSITION_UPDATE, this.previousPlayerRank, this.rivals.length + 1, 0);
 
     // Populate competitors array for in-place sorting
     this.competitors.length = 0;
@@ -254,19 +264,31 @@ export class GrandPrixGrid {
 
     const currentPlayerRank = this.playerSlot.rank;
 
-    // Detect Player Overtakes & Emit Events
-    if (currentPlayerRank < this.previousPlayerRank) {
-      const passedCount = this.previousPlayerRank - currentPlayerRank;
-      eventBus.emit(Events.CAR_OVERTAKEN, passedCount);
-      eventBus.emit(Events.RACE_POSITION_UPDATE, currentPlayerRank, 12);
-      eventBus.emit(
-        Events.FLOATING_TEXT,
-        `P${currentPlayerRank} // OVERTAKE!`,
-        '#00ffff'
-      );
-      this.previousPlayerRank = currentPlayerRank;
-    } else if (currentPlayerRank > this.previousPlayerRank) {
-      eventBus.emit(Events.RACE_POSITION_UPDATE, currentPlayerRank, 12);
+    // Detect real passes with hysteresis: side-by-side running flips the sort order
+    // every update and must not count as a stream of overtakes.
+    const playerProgress = this.playerSlot.totalProgress;
+    let passed = 0;
+    for (let i = 0; i < this.competitors.length; i++) {
+      const comp = this.competitors[i];
+      if (comp === this.playerSlot) continue;
+      const diff = comp.totalProgress - playerProgress;
+      const wasAhead = this._rivalAhead.get(comp);
+      if (wasAhead === undefined) {
+        this._rivalAhead.set(comp, diff > 0);
+      } else if (wasAhead && diff < -OVERTAKE_HYSTERESIS_M) {
+        this._rivalAhead.set(comp, false);
+        passed++;
+      } else if (!wasAhead && diff > OVERTAKE_HYSTERESIS_M) {
+        this._rivalAhead.set(comp, true);
+      }
+    }
+    if (passed > 0) {
+      this.playerOvertakes += passed;
+      eventBus.emit(Events.CAR_OVERTAKEN, passed, 'grid');
+      eventBus.emit(Events.FLOATING_TEXT, `P${currentPlayerRank} // OVERTAKE!`, '#00ffff');
+    }
+    if (passed > 0 || currentPlayerRank !== this.previousPlayerRank) {
+      eventBus.emit(Events.RACE_POSITION_UPDATE, currentPlayerRank, this.competitors.length, this.playerOvertakes);
       this.previousPlayerRank = currentPlayerRank;
     }
 
