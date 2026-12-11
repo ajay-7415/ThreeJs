@@ -48,6 +48,7 @@ import { LICENCE_MODE_ID } from './modes/gameModes.js';
 import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
 import { registerCareerScene } from './ui/careerHub.js';
 import { buildRaceResultFromSession } from './career/careerState.js';
+import { toSplineTrack } from './race/customTrack.js';
 
 class GameEngine {
   constructor() {
@@ -454,7 +455,12 @@ class GameEngine {
         seededRng.initRunSeed(payload?.seed || race.seed || null);
 
         // The circuit is configured first: the player and grid reset onto its spline.
-        trackManager.setSector(race.circuitIndex, true);
+        if (race.customTrack) {
+          trackManager.setCustomTrack(race.customTrack.def, toSplineTrack(race.customTrack.def), race.customTrack.id);
+        } else {
+          trackManager.setSector(race.circuitIndex, true);
+        }
+        const lapLength = trackManager.spline.lapLength;
         obstacleManager.spawningEnabled = race.traffic ?? spec.hasTraffic !== false;
         progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss });
         grandPrixGrid.root.visible = spec.hasRivals;
@@ -463,15 +469,16 @@ class GameEngine {
         obstacleManager.reset();
         bossManager.reset();
         weaponSystem.reset();
-        grandPrixGrid.reset();
+        grandPrixGrid.reset(11, lapLength);
         physicsSystem.reset();
         progressionEngine.reset();
         raceResultsPanel.hide();
 
-        const circuit = getCircuitByIndex(race.circuitIndex);
-        eventBus.emit(Events.SECTOR_CHANGE, race.circuitIndex + 1, circuit.name);
+        const circuitName = race.customTrack ? race.customTrack.def.name : getCircuitByIndex(race.circuitIndex).name;
+        eventBus.emit(Events.SECTOR_CHANGE, race.circuitIndex + 1, circuitName);
         raceSession.begin({
           startS: playerVessel.physics.s,
+          lapLength,
           shipIndex: playerVessel.shipIndex,
           wingId: saveSystem.getLoadout()?.wingId || 'stock_gt',
           shieldsLevel: saveSystem.getUpgradeLevel('shields'),
@@ -574,7 +581,14 @@ class GameEngine {
       raceHud.update(rawDt, raceSession);
 
       // Track Streaming Ahead of Player
-      trackManager.update(playerVessel.renderPosition.z, rawDt);
+      // Custom loops are not laid out along -z, so stream the road by arc position there.
+      trackManager.update(
+        playerVessel.renderPosition.z,
+        rawDt,
+        0,
+        0.5,
+        trackManager.spline.isCustomTrack ? playerVessel.physics.s : undefined
+      );
 
       // Mega Cyber Dreadnought Boss Update (§4.3)
       bossManager.update(rawDt, playerVessel.renderPosition.x, playerVessel.renderPosition.y, playerVessel.renderPosition.z);

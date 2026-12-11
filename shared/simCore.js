@@ -129,6 +129,7 @@ export class TimeTrialSim {
 
   reset() {
     const circuit = getCircuitByIndex(this.setup.circuitIndex);
+    trackSpline.clearCustomTrack();
     trackSpline.configureCircuit(this.setup.circuitIndex, null, circuit.featureZones);
     this.physics.reset(0, 0);
     this.features.reset();

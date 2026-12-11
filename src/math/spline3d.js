@@ -47,6 +47,7 @@ export function createTrackFrame() {
     splitUpperY: 0,
     pitLaneSide: 0, // -1 left, 0 none, +1 right
     boostZone: 0,
+    boostPad: 0, // editor boost strip strength (0 = none)
     gripMultiplier: 1.0
   };
 }
@@ -94,6 +95,12 @@ export class FrenetTrackSpline {
     this.cumulativeLengths = [];
     this.totalLength = 0;
     this.useControlPoints = false;
+
+    // Custom (editor) track: closed loops wrap s, one lap = one loop, authored banking.
+    this.isCustomTrack = false;
+    this.closedLoop = false;
+    /** @type {Float32Array|null} per spline point (padded like controlPoints) */
+    this.customBanks = null;
 
     // Feature Zone Schedule along arc length (repeating modulo lapLength)
     this.lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS;
@@ -166,6 +173,59 @@ export class FrenetTrackSpline {
     this.useControlPoints = true;
   }
 
+  /**
+   * Drive a custom editor track. `points` are spline points already padded with
+   * Catmull-Rom ghost points (editor/trackSchema.js buildSplinePoints), so a closed
+   * loop passes through every authored point and joins up seamlessly.
+   * @param {{ points: Array<{x: number, y: number, z: number, bank?: number}>, closed: boolean,
+   *   bankGain?: number, featureZones?: Array<object> }} track
+   */
+  applyCustomTrack(track) {
+    if (!track || !Array.isArray(track.points) || track.points.length < 4) {
+      throw new RangeError('custom track needs at least 4 spline points');
+    }
+    this.setControlPoints(track.points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    this.isCustomTrack = true;
+    this.closedLoop = !!track.closed;
+    this.customBanks = Float32Array.from(track.points, (p) => (Number.isFinite(p.bank) ? /** @type {number} */ (p.bank) : 0));
+    this.bankGain = Number.isFinite(track.bankGain) ? /** @type {number} */ (track.bankGain) : 0.72;
+    this.lapLength = this.closedLoop ? this.totalLength : CONFIG.PROGRESSION.LAP_LENGTH_METERS;
+    this.featureZones = Array.isArray(track.featureZones) ? track.featureZones.map((z) => ({ ...z })) : [];
+  }
+
+  /** Return to the procedural shipped circuits (no-op when none is loaded). */
+  clearCustomTrack() {
+    if (!this.isCustomTrack) return;
+    this.isCustomTrack = false;
+    this.closedLoop = false;
+    this.customBanks = null;
+    this.useControlPoints = false;
+    this.controlPoints.length = 0;
+    this.bankGain = 0.72;
+    this.lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS;
+  }
+
+  /**
+   * Authored bank of a custom track at normalised u (linear between control points).
+   * @param {number} u
+   */
+  _customBankAt(u) {
+    const banks = this.customBanks;
+    if (!banks) return 0;
+    const segCount = banks.length - 3;
+    const scaled = Math.max(0, Math.min(segCount - 0.00001, u * segCount));
+    const idx = Math.floor(scaled);
+    const t = scaled - idx;
+    return banks[idx + 1] + (banks[idx + 2] - banks[idx + 1]) * t;
+  }
+
+  /** @param {number} s */
+  _wrapS(s) {
+    if (!this.closedLoop) return s;
+    const L = this.totalLength;
+    return ((s % L) + L) % L;
+  }
+
   _sampleCatmullRom(uNormalized, outVec) {
     const pts = this.controlPoints;
     const segCount = pts.length - 3;
@@ -236,7 +296,7 @@ export class FrenetTrackSpline {
    */
   sampleCenterline(s, outPos) {
     if (this.useControlPoints && this.controlPoints.length >= 4) {
-      const u = Math.max(0, Math.min(1, s / this.totalLength));
+      const u = Math.max(0, Math.min(1, this._wrapS(s) / this.totalLength));
       return this._sampleCatmullRom(u, outPos);
     }
 
@@ -272,7 +332,8 @@ export class FrenetTrackSpline {
    * @returns {TrackFrame}
    */
   evaluateFrame(s, outFrame = _defaultFrame) {
-    const safeS = Math.max(0, s);
+    // Closed custom loops wrap, so they may be sampled behind the start line.
+    const safeS = this.closedLoop ? s : Math.max(0, s);
     const ds = 1.25;
 
     this.sampleCenterline(safeS, _vA);
@@ -298,12 +359,21 @@ export class FrenetTrackSpline {
     _vNorm.crossVectors(_vBinorm, _vTan).normalize();
 
     // Compute curvature-driven banking angle (roll into turns)
-    this.sampleCenterline(Math.max(0, safeS - ds), _vC);
+    this.sampleCenterline(this.closedLoop ? safeS - ds : Math.max(0, safeS - ds), _vC);
     _vD.subVectors(_vA, _vC);
     if (_vD.lengthSq() > 1e-8) _vD.normalize();
 
-    const turnCurvatureX = (_vTan.x - _vD.x);
-    const bankAngle = THREE.MathUtils.clamp(-turnCurvatureX * 6.5 * this.bankGain, -0.34, 0.34);
+    let bankAngle;
+    if (this.isCustomTrack) {
+      // Heading-independent turn rate (custom loops run in every direction) + authored roll.
+      const turn = _vD.z * _vTan.x - _vD.x * _vTan.z;
+      const curveBank = THREE.MathUtils.clamp(turn * 6.5 * this.bankGain, -0.34, 0.34);
+      const u = this._wrapS(safeS) / this.totalLength;
+      bankAngle = THREE.MathUtils.clamp(curveBank + this._customBankAt(u), -0.7, 0.7);
+    } else {
+      const turnCurvatureX = (_vTan.x - _vD.x);
+      bankAngle = THREE.MathUtils.clamp(-turnCurvatureX * 6.5 * this.bankGain, -0.34, 0.34);
+    }
 
     // Apply banking roll around forward tangent T to Normal & Binormal
     if (Math.abs(bankAngle) > 1e-5) {
@@ -350,7 +420,8 @@ export class FrenetTrackSpline {
   }
 
   _evaluateFeaturesAt(s, outFrame) {
-    const modS = s % this.lapLength;
+    // s < 0 only happens behind the start line of a closed custom loop
+    const modS = s >= 0 ? s % this.lapLength : ((s % this.lapLength) + this.lapLength) % this.lapLength;
     outFrame.halfWidth = this.baseHalfWidth;
     outFrame.rampHeight = 0;
     outFrame.rampSlope = 0;
@@ -359,6 +430,7 @@ export class FrenetTrackSpline {
     outFrame.splitUpperY = 0;
     outFrame.pitLaneSide = 0;
     outFrame.boostZone = 0;
+    outFrame.boostPad = 0;
     outFrame.gripMultiplier = 1.0;
 
     // Do not spawn features inside the starting grid straightaway
@@ -392,6 +464,8 @@ export class FrenetTrackSpline {
         outFrame.halfWidth = this.baseHalfWidth + 3.2;
       } else if (f.type === 'ice') {
         outFrame.gripMultiplier = f.grip || 0.75;
+      } else if (f.type === 'boost') {
+        outFrame.boostPad = Math.max(outFrame.boostPad, f.strength || 1.0);
       }
     }
   }

@@ -167,6 +167,7 @@ export class VehiclePhysics {
 
     // 2. Longitudinal Dynamics (Throttle, Nitro Boost, Air Brake, Drag)
     this._updateLongitudinal(dt, inputs.boost, inputs.brake, shipConfig);
+    if (_trackFrame.boostPad > 0 && !this.isAirborne) this._applyBoostPad(dt, _trackFrame.boostPad);
 
     // 3. Lateral Steering & Drift Dynamics
     this._updateLateral(dt, inputs.steer, inputs.brake, shipConfig, halfWidth);
@@ -182,6 +183,18 @@ export class VehiclePhysics {
 
     // 7. Advance Longitudinal Distance
     this.s += this.forwardVelocity * dt;
+  }
+
+  /**
+   * Editor boost strip: pull speed up toward a boosted target while on it (never slows).
+   * @param {number} dt
+   * @param {number} strength 0.1..2
+   */
+  _applyBoostPad(dt, strength) {
+    const target = Math.min(CONFIG.PHYSICS.MAX_SPEED, CONFIG.PHYSICS.BOOST_SPEED * (1 + 0.1 * strength));
+    if (this.forwardVelocity < target) {
+      this.forwardVelocity += (target - this.forwardVelocity) * Math.min(1, 5 * strength * dt);
+    }
   }
 
   _updateLongitudinal(dt, isBoosting, isBraking, shipConfig) {

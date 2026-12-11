@@ -34,8 +34,8 @@ function cssColor(c) {
  */
 export function describeResult(r) {
   const spec = GAME_MODE_SPECS[r.modeId];
-  const circuit = getCircuitById(r.circuitId);
-  const where = circuit ? circuit.name : r.circuitId;
+  const circuit = r.circuitName ? null : getCircuitById(r.circuitId);
+  const where = r.circuitName || (circuit ? circuit.name : r.circuitId);
   if (r.dnf) return { title: 'DID NOT FINISH', detail: `${spec ? spec.name : r.modeId} // ${where}` };
   if (!r.totalLaps) {
     return { title: `RUN TIME ${formatRaceTime(r.elapsedMs)}`, detail: `${spec ? spec.name : r.modeId} // ${where}` };

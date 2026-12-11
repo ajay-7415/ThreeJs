@@ -334,6 +334,7 @@ export class TrackManager {
     _colorTargetHazard.setHex(this.targetPalette.hazard);
 
     const circuitDef = getCircuitByIndex(safeIdx);
+    this.spline.clearCustomTrack();
     this.spline.configureCircuit(safeIdx, this.targetPalette, circuitDef.featureZones);
     weatherSystem.setWeather(this.targetPalette.weather);
 
@@ -350,6 +351,35 @@ export class TrackManager {
     eventBus.emit(Events.CIRCUIT_CHANGED, safeIdx, circuitDef.id);
   }
 
+  /**
+   * Load an editor track: its palette and weather, the custom spline (closed loops wrap,
+   * one lap = one loop) and freshly deformed road chunks from the start line.
+   * @param {import('../editor/trackSchema.js').TrackDef} def  sanitized
+   * @param {{ points: Array<{x: number, y: number, z: number, bank?: number}>, closed: boolean, bankGain?: number, featureZones?: Array<object> }} splineTrack
+   * @param {string} trackId
+   */
+  setCustomTrack(def, splineTrack, trackId) {
+    const palettes = CONFIG.PROGRESSION.SECTOR_PALETTES;
+    const idx = ((def.paletteId % palettes.length) + palettes.length) % palettes.length;
+    this.currentSectorIndex = idx;
+    this.targetPalette = palettes[idx];
+    _colorTargetLine.setHex(this.targetPalette.trackLine);
+    _colorTargetFog.setHex(this.targetPalette.fog);
+    _colorTargetSky.setHex(this.targetPalette.skyTop);
+    _colorTargetAmbient.setHex(this.targetPalette.ambient);
+    _colorTargetSun.setHex(this.targetPalette.sun);
+    _colorTargetHazard.setHex(this.targetPalette.hazard);
+
+    this.spline.applyCustomTrack(splineTrack);
+    weatherSystem.setWeather(def.weather || this.targetPalette.weather);
+    if (this.roadMaterial) {
+      const wetness = this.targetPalette.wetness ?? 0.5;
+      this.roadMaterial.roughness = Math.max(0.10, 0.36 - wetness * 0.22);
+    }
+    this.resetChunksAt(0);
+    eventBus.emit(Events.CIRCUIT_CHANGED, idx, trackId);
+  }
+
   resetChunksAt(playerS = 0) {
     const alignedStart = Math.max(0, Math.floor(playerS / this.segmentLength) * this.segmentLength);
     for (let i = 0; i < this.chunks.length; i++) {
@@ -358,8 +388,15 @@ export class TrackManager {
     }
   }
 
-  update(playerZ, dt, playerX = 0, playerY = 0.5) {
-    const playerS = Math.max(0, -playerZ);
+  /**
+   * @param {number} playerZ
+   * @param {number} dt
+   * @param {number} [playerX]
+   * @param {number} [playerY]
+   * @param {number} [trackS] player arc position; required on custom loops where z != -s
+   */
+  update(playerZ, dt, playerX = 0, playerY = 0.5, trackS = undefined) {
+    const playerS = trackS !== undefined ? Math.max(0, trackS) : Math.max(0, -playerZ);
 
     // If player reset back to start (s near 0 while chunks are far ahead), snap chunks cleanly
     let minChunkS = Infinity;

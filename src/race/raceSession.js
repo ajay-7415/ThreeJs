@@ -49,6 +49,8 @@ export const RacePhase = Object.freeze({
  * @property {string|null} seed
  * @property {boolean} countdown
  * @property {boolean|null} traffic  overrides the mode's hasTraffic when set
+ * @property {{ id: string, def: import('../editor/trackSchema.js').TrackDef }|null} customTrack
+ *           an editor track (race/customTrack.js prepareCustomTrack) instead of a shipped circuit
  */
 
 /**
@@ -74,7 +76,11 @@ export function normalizeRaceConfig(raw = {}) {
     eventId: typeof r.eventId === 'string' && r.eventId.length <= 64 ? r.eventId : '',
     seed: typeof r.seed === 'string' && r.seed.length > 0 && r.seed.length <= 32 ? r.seed : null,
     countdown: r.countdown !== false,
-    traffic: typeof r.traffic === 'boolean' ? r.traffic : null
+    traffic: typeof r.traffic === 'boolean' ? r.traffic : null,
+    customTrack: spec.hasLaps && r.customTrack && typeof r.customTrack.id === 'string'
+      && r.customTrack.def && Array.isArray(r.customTrack.def.controlPoints)
+      ? { id: r.customTrack.id, def: r.customTrack.def }
+      : null
   };
 }
 
@@ -104,6 +110,7 @@ export class RaceSession {
     /** @type {string} one of RacePhase */
     this.phase = RacePhase.IDLE;
     this.circuitId = getCircuitByIndex(0).id;
+    this.circuitName = getCircuitByIndex(0).name;
 
     this.lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS;
     this.tracker = new RaceProgressTracker({ lapLength: this.lapLength, totalLaps: 0 });
@@ -211,12 +218,16 @@ export class RaceSession {
   /**
    * Start a race with the current configuration. Silently replaces any running session
    * (a restart is not a DNF).
-   * @param {{ startS?: number, shipIndex?: number, wingId?: string, shieldsLevel?: number, overdriveLevel?: number }} [opts]
+   * @param {{ startS?: number, lapLength?: number, shipIndex?: number, wingId?: string, shieldsLevel?: number, overdriveLevel?: number }} [opts]
+   *   lapLength: metres per lap of the loaded track (custom loops differ from the shipped 2400 m)
    */
   begin(opts = {}) {
     this._unsubscribe();
     const cfg = this.config;
     const startS = Number.isFinite(opts.startS) ? /** @type {number} */ (opts.startS) : 0;
+    this.lapLength = Number.isFinite(opts.lapLength) && /** @type {number} */ (opts.lapLength) > 50
+      ? /** @type {number} */ (opts.lapLength)
+      : CONFIG.PROGRESSION.LAP_LENGTH_METERS;
 
     this.tracker.reset({ lapLength: this.lapLength, totalLaps: cfg.laps, startS });
     this.tape.clear();
@@ -230,7 +241,14 @@ export class RaceSession {
     this.result = null;
     this.newPersonalBest = false;
 
-    this.circuitId = getCircuitByIndex(cfg.circuitIndex).id;
+    if (cfg.customTrack) {
+      this.circuitId = cfg.customTrack.id;
+      this.circuitName = cfg.customTrack.def.name;
+    } else {
+      const circuit = getCircuitByIndex(cfg.circuitIndex);
+      this.circuitId = circuit.id;
+      this.circuitName = circuit.name;
+    }
     this.pb = this.pbStore.get(cfg.modeId, this.circuitId);
     this.setup = {
       simVersion: SIM_VERSION,
@@ -434,7 +452,10 @@ export class RaceSession {
       eventId: cfg.eventId,
       modeId: cfg.modeId,
       circuitId: this.circuitId,
+      circuitName: this.circuitName,
       circuitIndex: cfg.circuitIndex,
+      customTrack: cfg.customTrack !== null,
+      lapLength: this.lapLength,
       totalLaps: cfg.laps,
       position: dnf ? 0 : this._finish.position || 1,
       dnf,
@@ -463,7 +484,9 @@ export class RaceSession {
 
   /** @param {boolean} finished */
   isVerifiable(finished = this.tracker.finished) {
-    return finished && this.config.modeId === GameModeId.TIME_TRIAL && !this.tape.overflowed && this.setup !== null;
+    // Custom tracks are not re-simulated by the server yet (shared/simCore.js runs shipped circuits).
+    return finished && this.config.modeId === GameModeId.TIME_TRIAL && !this.config.customTrack
+      && !this.tape.overflowed && this.setup !== null;
   }
 
   /**
