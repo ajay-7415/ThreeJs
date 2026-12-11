@@ -50,6 +50,12 @@ import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
 import { registerCareerScene } from './ui/careerHub.js';
 import { buildRaceResultFromSession } from './career/careerState.js';
 import { toSplineTrack } from './race/customTrack.js';
+// [online] Phase 3b: leaderboards + race the ghost
+import { GhostRunner } from './race/ghostRunner.js';
+import { RacePhase } from './race/raceSession.js';
+import { createGhostHypercarMesh } from './entities/vehicles/vehicleCatalog.js';
+import { apiClient } from './net/apiClient.js';
+import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
 
 class GameEngine {
   constructor() {
@@ -127,6 +133,7 @@ class GameEngine {
         isCircuitLocked: (circuitId) => saveSystem.getCareer().isCircuitLocked(circuitId)
       }).init();
       this._initCareer();
+      this._initOnline(); // [online]
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
@@ -241,6 +248,41 @@ class GameEngine {
     }
     gameState.transitionTo(GameState.PLAYING, { restart: true });
   }
+
+  // ===== [online] Phase 3b: leaderboards + race the ghost ======================
+  // Additive block (expansion/phase3b-online). Hooks elsewhere are tagged [online].
+
+  _initOnline() {
+    this.ghostRunner = new GhostRunner({ scene: renderEngine.scene, createMesh: createGhostHypercarMesh });
+    this.leaderboardDebrief = new LeaderboardDebrief({ client: apiClient }).init();
+    this.leaderboardsView = new LeaderboardsView({
+      client: apiClient,
+      onGhostSelected: (ghost) => this.ghostRunner.select(ghost),
+      getSelectedGhost: () => this.ghostRunner.selected,
+      onClearGhost: () => this.ghostRunner.select(null)
+    }).init();
+
+    // A finished verifiable Time Trial becomes your PB ghost if it is faster.
+    eventBus.on(Events.RACE_RESULT, (result) => {
+      this.ghostRunner.offerPersonalBest(result, raceSession.exportRun(), apiClient.playerName || undefined);
+    });
+    gameState.on(GameState.GAMEOVER, () => this.leaderboardDebrief.show(raceSession.result, raceSession.exportRun()));
+    gameState.on(GameState.PLAYING, () => this.leaderboardDebrief.hide());
+    for (const state of [GameState.MENU, GameState.GAMEOVER, GameState.CAREER_HUB]) {
+      gameState.on(state, () => this.ghostRunner.stop());
+    }
+  }
+
+  /** @param {number} rawDt */
+  _syncGhost(rawDt) {
+    const ghost = this.ghostRunner;
+    if (!ghost || !ghost.active) return;
+    // Draw the ghost at the same interpolated moment as the player car.
+    let ms = raceSession.elapsedMs;
+    if (raceSession.phase === RacePhase.RACING) ms = Math.max(0, ms - (CONFIG.PHYSICS.STEP - physicsSystem.accumulator) * 1000);
+    ghost.sync(rawDt, ms, playerVessel.physics.s);
+  }
+  // ===== [/online] ==============================================================
 
   /** After a career event ends, go back to the hub with its summary. */
   _returnToCareerHub() {
@@ -469,6 +511,10 @@ class GameEngine {
         const spec = GAME_MODE_SPECS[race.modeId];
         seededRng.initRunSeed(payload?.seed || race.seed || null);
 
+        // [online] Rebuild the ghost path NOW: TimeTrialSim reconfigures the shared
+        // trackSpline, so it must run before the live race configures it below.
+        this.ghostRunner?.prepare(race);
+
         // The circuit is configured first: the player and grid reset onto its spline.
         if (race.customTrack) {
           trackManager.setCustomTrack(race.customTrack.def, toSplineTrack(race.customTrack.def), race.customTrack.id);
@@ -499,6 +545,7 @@ class GameEngine {
           shieldsLevel: saveSystem.getUpgradeLevel('shields'),
           overdriveLevel: saveSystem.getUpgradeLevel('overdrive')
         });
+        this.ghostRunner?.begin(); // [online]
         if (this.careerLaunch?.kind === 'licence') licenceRun.start(this.careerLaunch);
         else licenceRun.stop();
       }
@@ -594,6 +641,7 @@ class GameEngine {
         progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.position.z);
       }
       raceHud.update(rawDt, raceSession);
+      this._syncGhost(rawDt); // [online]
 
       // Track Streaming Ahead of Player
       // Custom loops are not laid out along -z, so stream the road by arc position there.

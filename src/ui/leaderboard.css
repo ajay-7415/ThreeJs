@@ -1,0 +1,221 @@
+/* ==========================================================================
+   CYBERDRIVE 2099 — Leaderboards, debrief submit panel, ghost delta HUD
+   Uses the style.css tokens (--glass-*, --neon-*, --font-*). Imported from
+   src/ui/leaderboardUI.js so Vite bundles it.
+   ========================================================================== */
+
+.lb-debrief {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: rgba(0, 255, 255, 0.04);
+  font-family: var(--font-tech);
+}
+
+.lb-debrief.hidden,
+.lb-overlay.hidden {
+  display: none;
+}
+
+.lb-title,
+.lb-dialog h2 {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  letter-spacing: 0.14em;
+  color: var(--neon-cyan);
+  margin-bottom: 0.6rem;
+}
+
+.lb-form,
+.lb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.lb-label {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  opacity: 0.8;
+}
+
+.lb-name-input {
+  min-width: 12rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 4px;
+  background: rgba(3, 7, 18, 0.7);
+  color: #fff;
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lb-name-input:focus-visible,
+.lb-overlay button:focus-visible,
+.lb-overlay select:focus-visible,
+.lb-debrief button:focus-visible {
+  outline: 3px solid var(--neon-amber);
+  outline-offset: 2px;
+}
+
+.lb-hint {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.lb-status {
+  min-height: 1.3em;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.lb-status.is-ok { color: var(--neon-emerald); }
+.lb-status.is-error { color: var(--neon-magenta); }
+.lb-status.is-offline { color: var(--neon-amber); }
+.lb-status.is-offline::before { content: '⚠ '; }
+.lb-status.is-error::before { content: '✗ '; }
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.lb-table caption {
+  text-align: left;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+  padding-bottom: 0.4rem;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 0.3rem 0.45rem;
+  text-align: left;
+}
+
+.lb-table thead th {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+
+.lb-time {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-ship {
+  opacity: 0.75;
+}
+
+.lb-row.is-you {
+  background: rgba(0, 255, 255, 0.12);
+  font-weight: 700;
+}
+
+.lb-row.is-separate th,
+.lb-row.is-separate td {
+  border-top: 1px dashed var(--glass-border);
+}
+
+.lb-you {
+  color: var(--neon-cyan);
+}
+
+.lb-ghost-btn,
+.lb-clear-ghost {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.7rem;
+}
+
+.lb-empty {
+  opacity: 0.75;
+  margin: 0.6rem 0;
+}
+
+.lb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(3, 7, 18, 0.72);
+}
+
+.lb-dialog {
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 1.2rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.lb-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lb-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.lb-tab {
+  padding: 0.35rem 0.7rem;
+  font-size: 0.75rem;
+}
+
+.lb-tab[aria-pressed='true'] {
+  border-color: var(--neon-cyan);
+  color: var(--neon-cyan);
+  box-shadow: 0 0 12px rgba(0, 255, 255, 0.35);
+}
+
+.lb-ghost-line {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+
+/* Ghost delta HUD (src/race/ghostRunner.js) */
+.ghost-delta {
+  position: absolute;
+  top: max(5.5rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  padding: 0.45rem 0.75rem;
+  pointer-events: none;
+  font-family: var(--font-display);
+}
+
+.ghost-delta-name {
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  color: #7df9ff;
+}
+
+.ghost-delta-value {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.ghost-delta.is-ahead .ghost-delta-value { color: var(--neon-emerald); }
+.ghost-delta.is-ahead .ghost-delta-value::after { content: ' ▲'; font-size: 0.7em; }
+.ghost-delta.is-behind .ghost-delta-value { color: var(--neon-magenta); }
+.ghost-delta.is-behind .ghost-delta-value::after { content: ' ▼'; font-size: 0.7em; }
