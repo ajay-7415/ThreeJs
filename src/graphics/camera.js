@@ -23,6 +23,9 @@ import { createTrackFrame } from '../math/spline3d.js';
 /** Hangar orbit distance from the car (m) and sideways aim shift that clears the left panel. */
 const HANGAR_ORBIT_RADIUS = 8.4;
 const HANGAR_FRAME_SHIFT = 1.9;
+/** Chase-camera roll: share of the steering/banking roll applied, and its smoothing rate (1/s). */
+const CAMERA_ROLL_GAIN = 0.35;
+const CAMERA_ROLL_LAMBDA = 6;
 
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
@@ -307,14 +310,12 @@ export class CameraSystem {
     // 5. Dynamic Banking / Roll on Steering & Highway curves (§3.3)
     if (!this.reducedMotion) {
       const rollScale = (this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER) ? 0.85 : 0.55;
-      const targetRoll = -playerLateralVelocity * 0.012 + trackInfo.roll * rollScale;
-      if (headingAware) {
-        // Euler z is only "roll" when facing -z; on any other heading roll about the view axis.
-        this.customRoll += (targetRoll - this.customRoll) * factor;
-        this.camera.rotateZ(this.customRoll);
-      } else {
-        this.camera.rotation.z += (targetRoll - this.camera.rotation.z) * factor;
-      }
+      const targetRoll = (-playerLateralVelocity * 0.012 + trackInfo.roll * rollScale) * CAMERA_ROLL_GAIN;
+      // Smoothed over time and applied about the view axis (valid on any heading). Writing
+      // Euler z after lookAt re-applied only a fraction of the roll each frame, so it
+      // jittered frame to frame while steering.
+      this.customRoll += (targetRoll - this.customRoll) * (1 - Math.exp(-CAMERA_ROLL_LAMBDA * dt));
+      this.camera.rotateZ(this.customRoll);
     }
 
     // 6. Multi-Axis Trauma² Screen Shake (§3.3)

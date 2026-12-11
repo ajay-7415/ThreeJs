@@ -255,3 +255,20 @@ describe('run rewards', () => {
     expect(physics).toMatch(/emit\(Events\.HAZARD_SMASHED/);
   });
 });
+
+describe('steering into a guardrail', () => {
+  it('slides along the rail without repeated bounces or camera shake', async () => {
+    const { vehiclePhysics } = await import('../src/systems/vehiclePhysics.js');
+    const { eventBus } = await import('../src/core/eventBus.js');
+    const { CONFIG } = await import('../src/config/constants.js');
+    let shakes = 0;
+    const off = eventBus.on(Events.SHAKE_CAMERA, () => shakes++);
+    vehiclePhysics.reset(200, 0);
+    const ship = CONFIG.SHIPS[0];
+    const input = { steer: -1, boost: false, brake: false, pitchUp: false, pitchDown: false };
+    for (let i = 0; i < 180; i++) vehiclePhysics.update(1 / 60, input, ship); // 3 s held left
+    off?.();
+    expect(shakes).toBeLessThanOrEqual(1); // at most the first real impact
+    expect(Math.abs(vehiclePhysics.lateralVelocity)).toBeLessThan(0.5);
+  });
+});

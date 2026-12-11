@@ -16,6 +16,9 @@ import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 
+/** Lateral speed into a guardrail (m/s) that counts as an impact rather than a slide. */
+export const WALL_IMPACT_SPEED = 8;
+
 // Pre-allocated module scratch objects (§1.2)
 const _vWorldPos = new THREE.Vector3();
 const _vForward = new THREE.Vector3();
@@ -285,15 +288,25 @@ export class VehiclePhysics {
       const side = this.d > 0 ? 1 : -1;
       this.d = side * boundary;
 
-      // Reflect lateral velocity with restitution
-      if (this.lateralVelocity * side > 0) {
+      const into = this.lateralVelocity * side;
+      if (into > WALL_IMPACT_SPEED && this.wallScrapeTimer <= 0) {
+        // Real impact: bounce off with restitution, shake once.
         this.lateralVelocity = -this.lateralVelocity * CONFIG.PHYSICS.WALL_BOUNCE_RESTITUTION;
         this.wallScrapeSide = side;
         this.wallScrapeTimer = 0.25;
-
-        const scrapeSpeed = Math.abs(this.forwardVelocity);
-        eventBus.emit(Events.WALL_SCRAPE, side, scrapeSpeed);
+        eventBus.emit(Events.WALL_SCRAPE, side, Math.abs(this.forwardVelocity));
         eventBus.emit(Events.SHAKE_CAMERA, 0.35);
+      } else if (into > 0) {
+        // Steering into the rail: slide along it. Bouncing here every few steps (the
+        // steering pushes straight back) shook the camera continuously while held.
+        this.lateralVelocity = 0;
+        this.wallScrapeSide = side;
+        if (this.wallScrapeTimer <= 0) {
+          this.wallScrapeTimer = 0.25; // scrape sparks at most 4x per second, no shake
+          eventBus.emit(Events.WALL_SCRAPE, side, Math.abs(this.forwardVelocity));
+        } else {
+          this.wallScrapeTimer -= dt;
+        }
       }
     } else if (this.wallScrapeTimer > 0) {
       this.wallScrapeTimer -= dt;
