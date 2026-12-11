@@ -157,3 +157,32 @@ describe('distance readout', () => {
     expect(src('src/main.js')).toMatch(/progressionEngine\.update\(rawDt, playerVessel\.forwardVelocity, playerVessel\.physics\.s\)/);
   });
 });
+
+describe('pooled particles stay hidden until spawned', () => {
+  it('unspawned and expired particles are parked out of view', async () => {
+    const { particleSystem, PARKED_Y } = await import('../src/entities/particles.js');
+    const pos = particleSystem.expPos;
+    for (let i = 1; i < pos.length; i += 3) expect(pos[i]).toBe(PARKED_Y);
+    particleSystem.spawnExplosion(0, 1, 0, 5);
+    particleSystem.update(1 / 60, 0, false);
+    const live = [];
+    for (let i = 0; i < particleSystem.expCount; i++) if (particleSystem.expLife[i] > 0) live.push(i);
+    expect(live.length).toBeGreaterThan(0);
+    for (let t = 0; t < 90; t++) particleSystem.update(1 / 60, 0, false); // 1.5 s > max life
+    for (const i of live) expect(pos[i * 3 + 1]).toBe(PARKED_Y);
+  });
+});
+
+describe('hangar showroom', () => {
+  it('hides the rival grid and the shield dome, and orbits the car itself', () => {
+    const main = src('src/main.js');
+    expect(main).toMatch(/function setShowroom\(active\)[\s\S]*grandPrixGrid\.root\.visible = false/);
+    expect(main).not.toMatch(/cameraSystem\.setHangarMode\(true\)/);
+    expect(src('src/entities/player.js')).toMatch(/this\.shieldDome\.visible = this\.shield > 0 && !this\.showroom/);
+    expect(src('src/graphics/camera.js')).toMatch(/const HANGAR_ORBIT_RADIUS = \d/);
+  });
+
+  it('clamps RoomEnvironment light panels before building reflections', () => {
+    expect(src('src/graphics/renderer.js')).toMatch(/m\.color\.setScalar\(ENV_PANEL_MAX\)/);
+  });
+});

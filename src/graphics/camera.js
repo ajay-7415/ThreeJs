@@ -20,6 +20,10 @@ import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
 import { createTrackFrame } from '../math/spline3d.js';
 
+/** Hangar orbit distance from the car (m) and sideways aim shift that clears the left panel. */
+const HANGAR_ORBIT_RADIUS = 8.4;
+const HANGAR_FRAME_SHIFT = 1.9;
+
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
@@ -174,12 +178,15 @@ export class CameraSystem {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
-      this.hangarOrbitAngle += dt * 0.42;
-      const radius = 5.6;
-      this.camera.position.x = Math.sin(this.hangarOrbitAngle) * radius - 1.15;
-      this.camera.position.z = Math.cos(this.hangarOrbitAngle) * radius + 1.1;
-      this.camera.position.y = 1.6 + Math.sin(this.hangarOrbitAngle * 0.8) * 0.22;
-      this.camera.lookAt(-1.15, 0.32, 0);
+      // Orbit the car itself (at the origin) far enough to frame its full ~5 m length, and
+      // aim slightly to the camera's left so the car sits right of the garage panel.
+      this.hangarOrbitAngle += dt * 0.32;
+      const radius = HANGAR_ORBIT_RADIUS;
+      const sx = Math.sin(this.hangarOrbitAngle);
+      const cz = Math.cos(this.hangarOrbitAngle);
+      this.camera.position.set(sx * radius, 2.1 + Math.sin(this.hangarOrbitAngle * 0.8) * 0.25, cz * radius);
+      // view direction is (-sx, -cz); its left-hand side is (-cz, +sx)
+      this.camera.lookAt(-cz * HANGAR_FRAME_SHIFT, 0.5, sx * HANGAR_FRAME_SHIFT);
       return;
     }
 

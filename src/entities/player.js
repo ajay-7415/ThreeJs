@@ -106,6 +106,8 @@ export class PlayerVessel {
     const shieldGeo = new THREE.SphereGeometry(2.2, 22, 16);
     shieldGeo.scale(0.82, 0.46, 1.32);
     this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
+    /** True while the car is shown in the hangar. */
+    this.showroom = false;
     this.shieldDome.position.set(0, 0.35, 0);
     this.meshGroup.add(this.shieldDome);
 
@@ -230,6 +232,15 @@ export class PlayerVessel {
     if (this.cockpit) {
       this.cockpit.setVisible(visible);
     }
+  }
+
+  /**
+   * Hangar display: hide gameplay-only effects around the car.
+   * @param {boolean} active
+   */
+  setShowroom(active) {
+    this.showroom = active;
+    this.shieldDome.visible = !active && this.shield > 0;
   }
 
   reset(startS = 0, startD = 0) {
@@ -454,7 +465,7 @@ export class PlayerVessel {
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * rawDt);
     this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
     this.shieldMat.uniforms.uParryActive.value = this.isParrying ? 1.0 : 0.0;
-    this.shieldDome.visible = this.shield > 0;
+    this.shieldDome.visible = this.shield > 0 && !this.showroom;
 
     // Update EMP Shockwave Ring Expansion
     if (this.empWaveTimer > 0) {

@@ -58,6 +58,18 @@ import { createGhostHypercarMesh } from './entities/vehicles/vehicleCatalog.js';
 import { apiClient } from './net/apiClient.js';
 import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
 
+/**
+ * Hangar showroom on/off: orbit camera, no gameplay shield dome (its glow blooms out the
+ * close-up car) and no rival grid (all 11 rivals sit at the origin, inside the player's car).
+ * Rival-mode races turn the grid back on when they start.
+ * @param {boolean} active
+ */
+function setShowroom(active) {
+  cameraSystem.setHangarMode(active);
+  playerVessel.setShowroom(active);
+  if (active) grandPrixGrid.root.visible = false;
+}
+
 class GameEngine {
   constructor() {
     this.canvas = document.getElementById('webgl-canvas');
@@ -198,7 +210,7 @@ class GameEngine {
       grandPrixGrid.clearCareerTuning();
       menuManager.setScreen(GameState.CAREER_HUB);
       cockpitHUD.setVisible(false);
-      cameraSystem.setHangarMode(true);
+      setShowroom(true);
       proceduralAudio.setMenuDucking(true);
     });
 
@@ -318,7 +330,7 @@ class GameEngine {
       menuManager.setScreen(GameState.TRACK_EDITOR);
       raceResultsPanel.hide();
       cockpitHUD.setVisible(false);
-      cameraSystem.setHangarMode(true);
+      setShowroom(true);
       proceduralAudio.setMenuDucking(true);
       proceduralAudio.stopMusic();
     });
@@ -592,7 +604,7 @@ class GameEngine {
       trackManager.setSector(0);
       menuManager.setScreen(GameState.MENU);
       cockpitHUD.setVisible(false);
-      cameraSystem.setHangarMode(true);
+      setShowroom(true);
       proceduralAudio.stopMusic();
     });
 
@@ -647,7 +659,7 @@ class GameEngine {
 
       menuManager.setScreen(GameState.PLAYING);
       cockpitHUD.setVisible(true);
-      cameraSystem.setHangarMode(false);
+      setShowroom(false);
       inputSystem.reset();
 
       this.lastFrameTime = performance.now();
