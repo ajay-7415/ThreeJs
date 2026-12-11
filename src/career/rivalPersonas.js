@@ -331,15 +331,29 @@ export function postRaceContext(rivalId, result) {
  */
 export function pickCommLine({ rivalId, context, seed, circuitId }) {
   const def = RIVAL_DEFS.get(rivalId);
+  const pool = commLinePool(rivalId, context, circuitId);
+  if (!def || pool.length === 0) return null;
+  const idx = hashString(`${seed}|${rivalId}|${context}|${circuitId || ''}`) % pool.length;
+  return { rivalId, callsign: def.callsign, name: def.name, context, text: pool[idx] };
+}
+
+/**
+ * Every line a rival can say in a context (archetype lines plus their
+ * signature line), with {circuit} filled in. Empty for unknown rivals or contexts.
+ * @param {string} rivalId
+ * @param {CommContext} context
+ * @param {string} [circuitId]
+ * @returns {string[]}
+ */
+export function commLinePool(rivalId, context, circuitId) {
   const persona = PERSONAS.get(rivalId);
-  if (!def || !persona || !COMM_CONTEXTS.includes(context)) return null;
+  if (!RIVAL_DEFS.has(rivalId) || !persona || !COMM_CONTEXTS.includes(context)) return [];
   const pool = [...ARCHETYPE_LINES[persona.archetype][context]];
   const sig = persona.signature[context];
   if (sig) pool.push(sig);
-  const idx = hashString(`${seed}|${rivalId}|${context}|${circuitId || ''}`) % pool.length;
   const circuit = CIRCUIT_REGISTRY.find((c) => c.id === circuitId);
-  const text = pool[idx].replace('{circuit}', circuit ? circuit.name : 'THIS TRACK');
-  return { rivalId, callsign: def.callsign, name: def.name, context, text };
+  const name = circuit ? circuit.name : 'THIS TRACK';
+  return pool.map((line) => line.replace('{circuit}', name));
 }
 
 /**

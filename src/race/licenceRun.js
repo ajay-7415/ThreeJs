@@ -22,6 +22,17 @@ export const SAMPLE_EVERY_STEPS = 2;
  * @property {boolean} isBoosting
  */
 
+/**
+ * Watches a drill (HUD, 3D gates). Every callback is optional. onLicenceStep
+ * runs every fixed step, so implementations must not allocate.
+ * @typedef {object} LicenceObserver
+ * @property {(run: LicenceRun) => void} [onLicenceStart]
+ * @property {(run: LicenceRun, dt: number) => void} [onLicenceStep]
+ * @property {(gateIndex: number, cleared: boolean, run: LicenceRun) => void} [onLicenceGate]
+ * @property {(run: LicenceRun, evaluation: import('../career/licenceTests.js').LicenceEvaluation|null) => void} [onLicenceEnd]
+ *           evaluation is null when the drill was aborted (quit, restart)
+ */
+
 export class LicenceRun {
   /** @param {{ bus?: typeof eventBus }} [deps] */
   constructor(deps = {}) {
@@ -40,6 +51,39 @@ export class LicenceRun {
     this.onComplete = null;
     /** @type {Array<() => void>} */
     this._subs = [];
+    /** @type {LicenceObserver[]} */
+    this._observers = [];
+
+    // Live objective progress (the evaluator stays the source of truth for grading)
+    this.distance = 0;
+    this.topSpeed = 0;
+    this.driftSec = 0;
+    this.landings = 0;
+    this.cleanLandings = 0;
+    this.gateIndex = 0;
+    this.gatesCleared = 0;
+    this._prevS = NaN;
+    this._prevD = 0;
+    this._wasDrifting = false;
+    this._wasAirborne = false;
+  }
+
+  /**
+   * @param {LicenceObserver} observer
+   * @returns {() => void} unsubscribe
+   */
+  addObserver(observer) {
+    this._observers.push(observer);
+    return () => {
+      const i = this._observers.indexOf(observer);
+      if (i !== -1) this._observers.splice(i, 1);
+    };
+  }
+
+  /** Gates of the current drill (empty for non-gate drills). */
+  get gates() {
+    const o = this.test?.objective;
+    return o && o.type === 'gates' && Array.isArray(o.gates) ? o.gates : EMPTY;
   }
 
   /**
@@ -54,11 +98,23 @@ export class LicenceRun {
     this.targetsDestroyed = 0;
     this.samples.length = 0;
     this.evaluation = null;
+    this.distance = 0;
+    this.topSpeed = 0;
+    this.driftSec = 0;
+    this.landings = 0;
+    this.cleanLandings = 0;
+    this.gateIndex = 0;
+    this.gatesCleared = 0;
+    this._prevS = NaN;
+    this._prevD = 0;
+    this._wasDrifting = false;
+    this._wasAirborne = false;
     this._subs.push(
       this.bus.on(Events.DRONE_DESTROYED, () => {
         if (this.active) this.targetsDestroyed++;
       })
     );
+    for (let i = 0; i < this._observers.length; i++) this._observers[i].onLicenceStart?.(this);
   }
 
   get timeLimit() {
@@ -80,6 +136,7 @@ export class LicenceRun {
     this.time += dt;
     this.steps++;
     const p = car.physics;
+    this._trackProgress(dt, p, car.forwardVelocity);
     // epsilon: 1500 steps of 1/60 s sum to just under 25 s in floating point
     const done = this._objectiveDone(p.s) || this.time >= this.timeLimit - 1e-6;
     if (this.steps % SAMPLE_EVERY_STEPS === 0 || done) {
@@ -95,7 +152,42 @@ export class LicenceRun {
         targetsDestroyed: this.targetsDestroyed
       });
     }
+    for (let i = 0; i < this._observers.length; i++) this._observers[i].onLicenceStep?.(this, dt);
     if (done) this.finish();
+  }
+
+  /**
+   * Live progress for the HUD and gates, mirroring evaluateLicenceTest.
+   * @param {number} dt
+   * @param {{ s: number, d: number, pitch: number, isDrifting: boolean, isAirborne: boolean }} p
+   * @param {number} speed
+   */
+  _trackProgress(dt, p, speed) {
+    this.distance = p.s;
+    if (speed > this.topSpeed) this.topSpeed = speed;
+    if (this._wasDrifting) this.driftSec += dt;
+    this._wasDrifting = !!p.isDrifting;
+    if (this._wasAirborne && !p.isAirborne) {
+      this.landings++;
+      const max = Number(this.test?.objective?.maxLandingPitch);
+      if (!Number.isFinite(max) || Math.abs(p.pitch || 0) <= max) this.cleanLandings++;
+    }
+    this._wasAirborne = !!p.isAirborne;
+
+    const gates = this.gates;
+    if (Number.isFinite(this._prevS)) {
+      while (this.gateIndex < gates.length && this._prevS < gates[this.gateIndex].s && p.s >= gates[this.gateIndex].s) {
+        const gate = gates[this.gateIndex];
+        const k = (gate.s - this._prevS) / (p.s - this._prevS);
+        const d = this._prevD + (p.d - this._prevD) * k;
+        const cleared = Math.abs(d - gate.d) <= gate.halfWidth;
+        if (cleared) this.gatesCleared++;
+        const index = this.gateIndex++;
+        for (let i = 0; i < this._observers.length; i++) this._observers[i].onLicenceGate?.(index, cleared, this);
+      }
+    }
+    this._prevS = p.s;
+    this._prevD = p.d;
   }
 
   /** @param {number} s */
@@ -113,6 +205,7 @@ export class LicenceRun {
     this.active = false;
     this._unsubscribe();
     this.evaluation = evaluateLicenceTest(this.test.testId, this.samples);
+    for (let i = 0; i < this._observers.length; i++) this._observers[i].onLicenceEnd?.(this, this.evaluation);
     this.bus.emit(Events.LICENCE_RESULT, this.evaluation);
     if (this.onComplete) this.onComplete(this.evaluation);
     return this.evaluation;
@@ -120,8 +213,10 @@ export class LicenceRun {
 
   /** Abort without grading (quit to menu). */
   stop() {
+    const wasActive = this.active;
     this.active = false;
     this._unsubscribe();
+    if (wasActive) for (let i = 0; i < this._observers.length; i++) this._observers[i].onLicenceEnd?.(this, null);
   }
 
   _unsubscribe() {
@@ -129,5 +224,8 @@ export class LicenceRun {
     this._subs.length = 0;
   }
 }
+
+/** @type {ReadonlyArray<any>} */
+const EMPTY = Object.freeze([]);
 
 export const licenceRun = new LicenceRun();

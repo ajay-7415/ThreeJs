@@ -14,6 +14,7 @@ import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 import { createHypercarMesh } from '../entities/vehicles/vehicleCatalog.js';
+import { CAREER_AI_TUNING } from './careerGridTuning.js';
 
 // Pre-allocated module scratch objects (§1.2)
 const _trackFrame = createTrackFrame();
@@ -37,6 +38,13 @@ export class RivalDriver {
     this.draftPreference = rivalDef.draftPreference || 0.85;
     this.hazardAvoidance = rivalDef.hazardAvoidance || 0.88;
     this.quotes = rivalDef.quotes || ['Out of my way, rookie!'];
+    // Defaults restored by clearTuning() (Quick Race and non-career modes)
+    this.baseSkill = this.skill;
+    this.baseAggression = this.aggression;
+    /** Career radio (seeded persona lines); null = classic quotes. @type {import('./careerGridTuning.js').CareerRadio|null} */
+    this.radio = null;
+    /** Aggression-driven tactics (lane hunting, wider boost window), career events only. */
+    this.tactics = false;
 
     this.gridIndex = gridIndex;
     this.positionRank = gridIndex + 1;
@@ -86,6 +94,25 @@ export class RivalDriver {
     this.root.add(this.hypercarAssembly.group);
   }
 
+  /**
+   * Apply career event tuning (skill, aggression, seeded radio).
+   * @param {import('./careerGridTuning.js').RivalTuning} tuning
+   */
+  applyTuning(tuning) {
+    this.skill = tuning.skill;
+    this.aggression = tuning.aggression;
+    this.radio = tuning.radio;
+    this.tactics = true;
+  }
+
+  /** Back to the CONFIG.AI_RIVALS defaults. */
+  clearTuning() {
+    this.skill = this.baseSkill;
+    this.aggression = this.baseAggression;
+    this.radio = null;
+    this.tactics = false;
+  }
+
   resetToGrid(gridSlot, lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS) {
     // 2x6 Staggered Formula 1 Starting Grid
     const row = Math.floor(gridSlot / 2);
@@ -110,7 +137,7 @@ export class RivalDriver {
     this.boostEnergy = 80;
     this.isBoosting = false;
     this.hitStunTimer = 0;
-    this.quoteCooldown = 8.0 + Math.random() * 12.0;
+    this.quoteCooldown = this.radio ? this.radio.startDelay() : 8.0 + Math.random() * 12.0;
 
     this.root.visible = true;
   }
@@ -127,8 +154,9 @@ export class RivalDriver {
    * @param {number} playerS Player longitudinal position
    * @param {Array<object>} obstacles Active obstacles on track
    * @param {number} lapLength
+   * @param {number} [playerD] Player lateral offset (used by career tactics)
    */
-  update(dt, playerS, obstacles, lapLength) {
+  update(dt, playerS, obstacles, lapLength, playerD = 0) {
     if (this.isFinished) {
       // Coasting to stop after finish line
       this.speed *= Math.exp(-2.0 * dt);
@@ -149,7 +177,7 @@ export class RivalDriver {
     }
 
     // 2. Evaluate Lane Utility (Left: -5, Center: 0, Right: +5)
-    this._evaluateTargetLane(obstacles);
+    this._evaluateTargetLane(obstacles, playerS, playerD);
 
     // 3. Lateral Steering towards Target Lane
     const steerSpeed = CONFIG.PHYSICS.STEER_SPEED * 0.85 * this.skill;
@@ -176,7 +204,13 @@ export class RivalDriver {
     }
   }
 
-  _evaluateTargetLane(obstacles) {
+  _evaluateTargetLane(obstacles, playerS = 0, playerD = 0) {
+    // Career tactics: aggressive rivals near the player go for the player's lane
+    // (blocking from ahead, hunting the bumper from behind).
+    const huntDs = playerS - this.s;
+    const hunting = this.tactics && Math.abs(huntDs) < CAREER_AI_TUNING.HUNT_RANGE;
+    const huntWeight = hunting ? CAREER_AI_TUNING.HUNT_WEIGHT * this.aggression * (1 - Math.abs(huntDs) / CAREER_AI_TUNING.HUNT_RANGE) : 0;
+
     const candidateLanes = [-5.0, 0.0, 5.0];
     let bestLane = this.targetD;
     let highestScore = -Infinity;
@@ -187,6 +221,7 @@ export class RivalDriver {
 
       // Penalize lane switching slightly for smooth driving
       laneScore -= Math.abs(laneX - this.d) * 0.45;
+      if (huntWeight > 0) laneScore += huntWeight * Math.max(0, 1 - Math.abs(laneX - playerD) / 10);
 
       // Lookahead window: 15m to 75m ahead
       if (Array.isArray(obstacles)) {
@@ -221,7 +256,8 @@ export class RivalDriver {
 
     // Tactical Boost Decision
     const distToPlayer = this.s - playerS;
-    if (this.boostEnergy > 25 && (distToPlayer < -20 || (distToPlayer > 0 && distToPlayer < 25))) {
+    const defendWindow = this.tactics ? 25 + CAREER_AI_TUNING.BOOST_WINDOW_BONUS * this.aggression : 25;
+    if (this.boostEnergy > 25 && (distToPlayer < -20 || (distToPlayer > 0 && distToPlayer < defendWindow))) {
       this.isBoosting = true;
       this.boostEnergy = Math.max(0, this.boostEnergy - 30 * dt);
       targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (0.94 + this.skill * 0.12);
@@ -246,9 +282,17 @@ export class RivalDriver {
   }
 
   triggerRadioQuote() {
-    if (this.quoteCooldown <= 0 && this.quotes.length > 0) {
+    if (this.quoteCooldown > 0) return;
+    let quote = null;
+    if (this.radio) {
+      // Career: persona contact lines from the race's seeded stream
+      quote = this.radio.line(this.id);
+      if (quote) this.quoteCooldown = this.radio.cooldown(this.aggression);
+    } else if (this.quotes.length > 0) {
       this.quoteCooldown = 22.0 + Math.random() * 15.0;
-      const quote = this.quotes[Math.floor(Math.random() * this.quotes.length)];
+      quote = this.quotes[Math.floor(Math.random() * this.quotes.length)];
+    }
+    if (quote) {
       eventBus.emit(Events.RADIO_COMMS, {
         sender: this.callsign,
         name: this.name,

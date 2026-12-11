@@ -43,6 +43,8 @@ import { raceHud } from './ui/raceHud.js';
 import { raceResultsPanel } from './ui/raceResultsPanel.js';
 import { QuickRaceUI } from './ui/quickRaceUI.js';
 import { licenceRun } from './race/licenceRun.js';
+import { LicenceGates } from './race/licenceGates.js';
+import { LicenceHud } from './ui/licenceHud.js';
 import { LICENCE_MODE_ID } from './modes/gameModes.js';
 import { CIRCUIT_REGISTRY } from './track/circuitRegistry.js';
 import { registerCareerScene } from './ui/careerHub.js';
@@ -120,7 +122,10 @@ class GameEngine {
       };
       raceHud.init();
       raceResultsPanel.init();
-      this.quickRace = new QuickRaceUI(raceSession).init();
+      // Circuits follow the career unlock tree (circuits outside the tree stay open).
+      this.quickRace = new QuickRaceUI(raceSession, {
+        isCircuitLocked: (circuitId) => saveSystem.getCareer().isCircuitLocked(circuitId)
+      }).init();
       this._initCareer();
 
       // 3. Bind State Transitions & Events
@@ -166,7 +171,12 @@ class GameEngine {
       if (ev.code === 'KeyC' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openCareer();
     });
 
+    // Rivals only carry career tuning during a career event; Quick Race and the
+    // other modes always start from the hangar or the hub with defaults.
+    gameState.on(GameState.MENU, () => grandPrixGrid.clearCareerTuning());
+
     gameState.on(GameState.CAREER_HUB, () => {
+      grandPrixGrid.clearCareerTuning();
       menuManager.setScreen(GameState.CAREER_HUB);
       cockpitHUD.setVisible(false);
       cameraSystem.setHangarMode(true);
@@ -185,6 +195,11 @@ class GameEngine {
         this.pendingCareerSummary = null;
       }
     });
+
+    // Licence drill HUD (brief, time left, progress) and the steer test's 3D gates
+    // follow the drill: built on start, updated per step, removed on finish or quit.
+    licenceRun.addObserver(new LicenceHud());
+    licenceRun.addObserver(new LicenceGates(renderEngine.scene));
 
     licenceRun.onComplete = (evaluation) => {
       this.careerLaunch = null;
@@ -207,6 +222,7 @@ class GameEngine {
     const circuitIndex = Math.max(0, CIRCUIT_REGISTRY.findIndex((c) => c.id === launch.circuitId));
     this.careerLaunch = launch;
     this.pendingCareerSummary = null;
+    grandPrixGrid.configureCareer(launch); // skill/aggression/radio for events, defaults for drills
     if (launch.kind === 'licence') {
       raceSession.configure({
         modeId: LICENCE_MODE_ID,
