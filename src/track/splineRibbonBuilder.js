@@ -138,7 +138,8 @@ export class SplineRibbonBuilder {
     const splitArr = chunk.splitGeo.attributes.position.array;
     const pitArr = chunk.pitGeo.attributes.position.array;
 
-    let hasSplit = false;
+    let firstSplitRow = rows + 1;
+    let lastSplitRow = -1;
     let hasPit = false;
     let maxRampHeight = 0;
     let rampEndS = startS + len * 0.5;
@@ -152,7 +153,10 @@ export class SplineRibbonBuilder {
       const halfW = _frame.halfWidth;
       const rampY = _frame.rampHeight;
 
-      if (_frame.splitFactor > 0.05) hasSplit = true;
+      if (_frame.splitUpperY > 0) {
+        firstSplitRow = Math.min(firstSplitRow, r);
+        lastSplitRow = r;
+      }
       if (_frame.pitLaneSide !== 0) hasPit = true;
       if (_frame.tunnelFactor > maxTunnel) maxTunnel = _frame.tunnelFactor;
       if (rampY > maxRampHeight) {
@@ -202,11 +206,11 @@ export class SplineRibbonBuilder {
       const splitY = _frame.splitUpperY;
       const splitHalfW = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
       splitArr[railBase2] = _vCenter.x - _frame.binormal.x * splitHalfW + _frame.normal.x * splitY;
-      splitArr[railBase2 + 1] = _vCenter.y + _frame.normal.y * splitY;
+      splitArr[railBase2 + 1] = _vCenter.y - _frame.binormal.y * splitHalfW + _frame.normal.y * splitY;
       splitArr[railBase2 + 2] = _vCenter.z - _frame.binormal.z * splitHalfW + _frame.normal.z * splitY;
 
       splitArr[railBase2 + 3] = _vCenter.x + _frame.binormal.x * splitHalfW + _frame.normal.x * splitY;
-      splitArr[railBase2 + 4] = _vCenter.y + _frame.normal.y * splitY;
+      splitArr[railBase2 + 4] = _vCenter.y + _frame.binormal.y * splitHalfW + _frame.normal.y * splitY;
       splitArr[railBase2 + 5] = _vCenter.z + _frame.binormal.z * splitHalfW + _frame.normal.z * splitY;
 
       // Pit-Lane Repair Shoulder Strip
@@ -227,8 +231,13 @@ export class SplineRibbonBuilder {
     chunk.leftRailGeo.attributes.position.needsUpdate = true;
     chunk.rightRailGeo.attributes.position.needsUpdate = true;
 
-    chunk.splitMesh.visible = hasSplit;
-    if (hasSplit) {
+    chunk.splitMesh.visible = lastSplitRow >= 0;
+    if (chunk.splitMesh.visible) {
+      // Include the two joins but skip flat quads coincident with the lower road.
+      // Each strip of the indexed plane uses two triangles (six indices).
+      const first = Math.max(0, firstSplitRow - 1);
+      const end = Math.min(rows, lastSplitRow + 1);
+      chunk.splitGeo.setDrawRange(first * 6, (end - first) * 6);
       chunk.splitGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.computeVertexNormals();
     }

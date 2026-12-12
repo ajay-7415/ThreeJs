@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { Quaternion, Vector3 } from 'three';
+import { SplineRibbonBuilder } from '../src/track/splineRibbonBuilder.js';
+import { MeshBasicMaterial, Quaternion, Vector3 } from 'three';
 import { CONFIG } from '../src/config/constants.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { resolveVehicleBumperImpulse } from '../src/math/obbCollider.js';
@@ -49,6 +50,27 @@ describe('raised roads', () => {
         expect(car.isAirborne).toBe(false);
       }
     }
+  });
+
+  it('draws only raised segments and matches the banked deck at each edge', () => {
+    trackSpline.configureCircuit(0, null, CIRCUIT_REGISTRY[0].featureZones);
+    const builder = new SplineRibbonBuilder(10);
+    const mat = new MeshBasicMaterial();
+    const chunk = builder.createDeformableChunk({ roadMat: mat, railMat: mat, archMat: mat }, 0);
+    builder.deformChunk(chunk, 700, trackSpline);
+    expect(chunk.splitGeo.drawRange).toEqual({ start: 4 * 6, count: 6 * 6 });
+    builder.deformChunk(chunk, 850, trackSpline);
+    expect(chunk.splitGeo.drawRange).toEqual({ start: 0, count: 10 * 6 });
+    const pos = new Vector3();
+    const edge = new Vector3();
+    for (const side of [-1, 1]) {
+      const h = trackSpline.evaluateFrame(875).splitUpperY;
+      trackSpline.trackToWorldSpace(875, side * CONFIG.PHYSICS.SKYWAY_HALF_WIDTH, h, pos);
+      edge.fromBufferAttribute(chunk.splitGeo.attributes.position, side === -1 ? 10 : 11);
+      expect(edge.distanceTo(pos)).toBeLessThan(0.0001);
+    }
+    builder.deformChunk(chunk, 1050, trackSpline);
+    expect(chunk.splitMesh.visible).toBe(false);
   });
 
   it('keeps outside traffic below the skyway even when it steers back to the center', () => {
