@@ -75,6 +75,7 @@ export class InputSystem {
     this.useMouseSteer = false;
     this.touchSteer = 0;
     this.touchBoost = false;
+    this.touchPointers = new Map();
     this.abortController = new AbortController();
 
     this._bindListeners();
@@ -135,6 +136,7 @@ export class InputSystem {
 
   reset() {
     this.keys.clear();
+    this.touchPointers.clear();
     this.mouseNormalizedX = 0;
     this.useMouseSteer = false;
     this.touchSteer = 0;
@@ -209,12 +211,30 @@ export class InputSystem {
       { signal }
     );
 
+    // Track each finger separately so releasing boost never releases steering.
+    const syncTouch = () => {
+      let steer = 0;
+      this.touchBoost = false;
+      for (const id of this.touchPointers.values()) {
+        if (id === 'touch-left-btn') steer--;
+        if (id === 'touch-right-btn') steer++;
+        if (id === 'touch-boost-btn') this.touchBoost = true;
+      }
+      this.touchSteer = Math.sign(steer);
+    };
+    const release = (e) => {
+      if (this.touchPointers.delete(e.pointerId)) syncTouch();
+    };
+    window.addEventListener('pointerup', release, { signal });
+    window.addEventListener('pointercancel', release, { signal });
+    window.addEventListener('lostpointercapture', release, { signal });
+
     // Mouse Steering
     window.addEventListener(
       'pointermove',
       (e) => {
         if (!gameState.is(GameState.PLAYING)) return;
-        if (e.pointerType === 'touch') return;
+        if (e.pointerType === 'touch' || this.touchPointers.has(e.pointerId)) return;
         const halfW = window.innerWidth * 0.5;
         this.mouseNormalizedX = (e.clientX - halfW) / halfW;
         this.useMouseSteer = true;
@@ -227,7 +247,20 @@ export class InputSystem {
       (e) => {
         if (!gameState.is(GameState.PLAYING)) return;
         const target = e.target;
-        if (target && (target.closest('button') || target.closest('.glass-card') || target.closest('input') || target.closest('.touch-zone'))) {
+        const control = target?.closest?.('.touch-zone');
+        if (control) {
+          e.preventDefault();
+          this.useMouseSteer = false;
+          control.setPointerCapture?.(e.pointerId);
+          if (control.id === 'touch-emp-btn') eventBus.emit(Events.PLAYER_EMP);
+          else if (control.id === 'touch-fire-btn') eventBus.emit(Events.PLAYER_FIRE);
+          else {
+            this.touchPointers.set(e.pointerId, control.id);
+            syncTouch();
+          }
+          return;
+        }
+        if (target && (target.closest('button') || target.closest('.glass-card') || target.closest('input'))) {
           return;
         }
 

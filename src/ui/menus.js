@@ -147,6 +147,9 @@ class MenuManager {
     });
 
     // 3. Pause Screen & Fullscreen Controls
+    document.getElementById('btn-race-pause')?.addEventListener('click', () => {
+      if (gameState.is(GameState.PLAYING)) eventBus.emit(Events.TOGGLE_PAUSE);
+    });
     const btnResume = document.getElementById('btn-resume');
     const btnRestart = document.getElementById('btn-restart');
     const btnQuitHangar = document.getElementById('btn-quit-hangar');
@@ -338,6 +341,11 @@ class MenuManager {
         return;
       }
 
+      if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented &&
+          (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED))) {
+        eventBus.emit(Events.TOGGLE_PAUSE);
+        return;
+      }
       if (e.target?.closest?.('button, select, input, textarea')) return;
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
         this.tryLaunch();

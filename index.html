@@ -165,12 +165,12 @@
     <!-- Top Bar: Scores, Position & Multipliers -->
     <header class="hud-top-bar">
       <div class="hud-card glass-hud">
-        <div class="hud-meta">SECTOR // <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
+        <div class="hud-meta">SECTOR <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
         <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
       </div>
 
       <div class="hud-card glass-hud pos-card">
-        <div class="hud-meta">RACE POS // <span id="hud-overtakes" class="hud-seed-tag">0 OVERTAKES</span></div>
+        <div class="hud-meta">POSITION <span id="hud-overtakes" class="hud-seed-tag">0 OVERTAKES</span></div>
         <div id="hud-position" class="hud-val neon-accent">12th / 12</div>
       </div>
 
@@ -185,6 +185,10 @@
         <div class="combo-timer-bar"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
       </div>
     </header>
+
+    <button type="button" id="btn-race-pause" class="glass-hud" aria-label="Pause race" title="Pause (Esc)">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M3 2h4v14H3zm8 0h4v14h-4z"/></svg>
+    </button>
 
     <!-- 12-Car Grand Prix Standings Ticker (§6) -->
     <div id="standings-ticker" class="standings-ticker glass-hud hidden" aria-label="Race standings"></div>
@@ -273,7 +277,7 @@
       <!-- Shield Matrix -->
       <div class="hud-gauge-group glass-hud">
         <div class="gauge-header">
-          <span>SHIELD INTEGRITY</span>
+          <span>SHIELD</span>
           <span id="hud-shield-val">100%</span>
         </div>
         <div class="hud-gauge-bar">
@@ -294,14 +298,14 @@
       <!-- Overdrive / Boost Capacitor & EMP Nova Matrix -->
       <div class="hud-gauge-group glass-hud dual-gauge-group">
         <div class="gauge-header">
-          <span>NITROUS OVERDRIVE [SPACE]</span>
+          <span>BOOST</span>
           <span id="hud-boost-val">100%</span>
         </div>
         <div class="hud-gauge-bar">
           <div id="hud-boost-bar" class="gauge-fill boost-fill"></div>
         </div>
         <div class="gauge-header emp-header">
-          <span>EMP NOVA SHOCKWAVE [E]</span>
+          <span>EMP</span>
           <span id="hud-emp-val">50%</span>
         </div>
         <div class="hud-gauge-bar emp-gauge-bar">
@@ -327,11 +331,11 @@
 
     <!-- Mobile Virtual Controls -->
     <div id="mobile-controls" class="mobile-controls-layer">
-      <div class="touch-zone touch-left" id="touch-left-btn">◄</div>
-      <div class="touch-zone touch-right" id="touch-right-btn">►</div>
-      <div class="touch-zone touch-emp" id="touch-emp-btn">EMP</div>
-      <div class="touch-zone touch-boost" id="touch-boost-btn">BOOST</div>
-      <div class="touch-zone touch-fire" id="touch-fire-btn">FIRE</div>
+      <button type="button" class="touch-zone touch-left" id="touch-left-btn" aria-label="Steer left">◄</button>
+      <button type="button" class="touch-zone touch-right" id="touch-right-btn" aria-label="Steer right">►</button>
+      <button type="button" class="touch-zone touch-emp" id="touch-emp-btn" aria-label="EMP">EMP</button>
+      <button type="button" class="touch-zone touch-boost" id="touch-boost-btn" aria-label="BOOST">BOOST</button>
+      <button type="button" class="touch-zone touch-fire" id="touch-fire-btn" aria-label="FIRE">FIRE</button>
     </div>
 
     <!-- Achievement Unlocked Banner -->
@@ -353,13 +357,13 @@
   <!-- Pause Menu Screen -->
   <div id="pause-screen" class="screen-overlay hidden">
     <div class="glass-card modal-card">
-      <div class="glitch-title">SIMULATION PAUSED</div>
+      <div class="glitch-title">RACE PAUSED</div>
       <div class="pause-options">
-        <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME FLIGHT</button>
+        <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME RACE</button>
         <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
         <button id="btn-pause-fullscreen" class="cyber-btn secondary">TOGGLE FULLSCREEN</button>
-        <button id="btn-restart" class="cyber-btn secondary">RESTART MISSION</button>
-        <button id="btn-quit-hangar" class="cyber-btn outline">RETURN TO HANGAR</button>
+        <button id="btn-restart" class="cyber-btn secondary">RESTART RACE</button>
+        <button id="btn-quit-hangar" class="cyber-btn outline">RETURN TO GARAGE</button>
       </div>
     </div>
   </div>

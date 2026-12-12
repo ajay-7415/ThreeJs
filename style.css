@@ -971,48 +971,6 @@ html, body {
   display: none;
 }
 
-@media (max-width: 1024px) {
-  .mobile-controls-layer {
-    display: flex;
-    position: absolute;
-    bottom: 15px;
-    left: 0;
-    width: 100%;
-    justify-content: space-between;
-    padding: 0 20px;
-    pointer-events: auto;
-    z-index: 15;
-  }
-
-  .touch-zone {
-    width: 65px;
-    height: 65px;
-    border-radius: 50%;
-    background: rgba(0, 255, 255, 0.15);
-    border: 2px solid var(--neon-cyan);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-display);
-    font-weight: 900;
-    font-size: 1.2rem;
-    color: #fff;
-    touch-action: none;
-  }
-
-  .touch-boost {
-    background: rgba(255, 153, 0, 0.2);
-    border-color: var(--neon-amber);
-    font-size: 0.75rem;
-  }
-
-  .touch-fire {
-    background: rgba(255, 0, 127, 0.2);
-    border-color: var(--neon-magenta);
-    font-size: 0.75rem;
-  }
-}
-
 /* Modals, Pause, Error & Debrief Screens */
 .modal-card {
   width: 560px;
@@ -1854,12 +1812,6 @@ input[type="checkbox"] {
   color: #fff;
 }
 
-.touch-emp {
-  background: rgba(153, 51, 255, 0.25);
-  border-color: var(--neon-violet);
-  font-size: 0.75rem;
-}
-
 /* Colorblind Palette Modes (§8 Accessibility) */
 body[data-colorblind="deuteranopia"] {
   --neon-cyan: #38bdf8;
@@ -2695,30 +2647,123 @@ body[data-colorblind="tritanopia"] {
   display: none;
 }
 
-/* ==========================================================================
-   In-race HUD stacking. The top cards end near 111 px (1.5rem + 74 px + padding):
-   the standings, LAP/TIME box and sector toast started inside them.
-   ========================================================================== */
-.standings-ticker {
-  top: 7.4rem;
+/* Keep live numbers stable as digits change. Reserve a separate strip for touch. */
+.hud-container {
+  --edge: clamp(12px, 2vw, 32px);
+  --hud-row: 86px;
+  padding: 14px var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.hud-container .glass-hud {
+  background: #060f1fe6;
+  border-color: #b8d9ff36;
+  border-radius: 9px;
+  box-shadow: 0 4px 16px #0003;
+}
+.hud-top-bar {
+  display: flex;
+  gap: 10px;
+  padding-right: 54px;
+}
+.hud-card { padding: 8px 14px; min-height: 62px; flex: 1; }
+.hud-card:first-child { flex: 1.6; }
+.hud-meta, .gauge-header { color: #bfd1e4; font-weight: 700; letter-spacing: .08em; }
+.hud-val.big, .combo-val { font-size: 1.35rem; letter-spacing: .04em; text-shadow: none; }
+#hud-sector { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(.9rem, 1.2vw, 1.2rem); }
+#btn-race-pause {
+  position: absolute;
+  top: 14px;
+  right: var(--edge);
+  min-height: 44px;
+  width: 44px;
+  pointer-events: auto;
+  padding: 0;
+  color: white;
+  cursor: pointer;
+}
+#btn-race-pause:hover { border-color: var(--neon-cyan); }
+.standings-ticker, .race-hud, .hud-radar-container { top: var(--hud-row); }
+.standings-ticker { left: var(--edge); }
+.hud-radar-container { right: var(--edge); }
+.radio-banner { top: calc(var(--hud-row) + 160px); right: var(--edge); }
+.hud-toast { top: calc(var(--hud-row) + 65px); }
+.hud-bottom-bar { gap: 12px; align-items: end; }
+.hud-gauge-group { width: auto; min-width: 0; flex: 1; padding: 12px 16px; }
+.hud-center-speed { min-width: 170px; padding: 10px 18px; }
+.speed-number { font-size: 2rem; white-space: nowrap; }
+.hud-gauge-bar { height: 7px; }
+
+@media (max-width: 1024px), (max-height: 600px) {
+  .hud-container { padding: 8px 10px; --edge: 10px; --hud-row: 68px; }
+  .hud-top-bar { gap: 6px; padding-right: 50px; }
+  .hud-card { min-height: 52px; padding: 6px 9px; }
+  #btn-race-pause { top: 8px; }
+  .hud-seed-tag, .hud-radar-container, .radio-banner, .mach-badge { display: none; }
+  .hud-val, .hud-val.big, .combo-val { font-size: 1rem; }
+  .hud-meta, .gauge-header { font-size: .7rem; letter-spacing: .04em; }
+  .hud-bottom-bar { gap: 6px; }
+  .hud-gauge-group { padding: 8px; }
+  .hud-center-speed { padding: 6px 12px; min-width: 120px; }
+  .speed-number { font-size: 1.4rem; }
+  .race-hud { padding: 5px 10px; gap: 10px; }
+  .race-hud-cell { min-width: 0; }
+  .race-hud-val, .race-hud-best .race-hud-val { font-size: .85rem; }
+  .hud-stats { max-width: calc(100vw - 8px); overflow: hidden; font-size: .6rem; }
 }
 
-.race-hud {
-  top: 7.4rem;
+@media (max-width: 1024px) {
+  .hud-container { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .mobile-controls-layer {
+    display: flex;
+    position: absolute;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    left: 0;
+    width: 100%;
+    gap: 6px;
+    padding: 0 10px;
+    pointer-events: auto;
+    z-index: 15;
+  }
+  .touch-zone {
+    min-width: 0;
+    height: 54px;
+    flex: 1;
+    max-width: 92px;
+    background: #0d2337ee;
+    border: 1px solid #86d1ed;
+    border-radius: 12px;
+    color: #e7fbff;
+    font: 700 .9rem var(--font-tech);
+    touch-action: none;
+  }
+  .touch-left, .touch-right { font-size: 1.2rem; }
+  .touch-emp { margin-left: auto; border-color: #b692ff; }
+  .touch-boost { border-color: #ffca70; color: #ffca70; }
+  .touch-fire { border-color: #ff82af; }
+  .touch-zone:active { background: #216681; }
 }
 
-.hud-toast {
-  top: 11.6rem;
+@media (max-width: 700px), (max-height: 540px) {
+  .standings-ticker, .combo-card, .weapons-gauge-group, .distance-ticker { display: none; }
+  .hud-top-bar { gap: 4px; }
+  .hud-card { padding: 4px 6px; }
+  .hud-val, .hud-val.big, #hud-sector { font-size: clamp(.68rem, 2.8vw, .88rem); }
+  .hud-meta { font-size: .63rem; }
+  .hud-center-speed { min-width: 80px; padding: 6px; }
+  .speed-number { font-size: 1.18rem; }
+  .speed-unit { display: block; font-size: .65rem; margin: 2px 0 0; }
+  .gauge-header { margin-bottom: 3px; gap: 4px; letter-spacing: 0; }
+  .emp-header { margin-top: 5px; }
+  .hud-gauge-bar { height: 5px; }
+  .hud-toast { max-width: 90vw; }
 }
-
-#hud-sector {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: clamp(0.9rem, 1.6vw, 1.35rem);
-}
-
-.hud-card {
-  min-width: 0;
+@media (max-height: 500px) {
+  .hud-container { --hud-row: 58px; padding-block: 6px; }
+  .hud-card { min-height: 44px; }
+  .race-hud { padding-block: 3px; }
+  .race-hud-cell { flex-direction: row; gap: 5px; }
+  .hud-gauge-group { padding: 4px 8px; }
+  .hud-reticle { transform: translate(-50%, -50%) scale(.72); }
+  .touch-zone { height: 44px; }
+  .hud-bottom-bar { margin-bottom: calc(52px + env(safe-area-inset-bottom)); }
 }
