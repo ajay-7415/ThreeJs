@@ -261,10 +261,13 @@ class MenuManager {
 
     const toggleMotion = document.getElementById('toggle-reduced-motion');
     if (toggleMotion) {
-      toggleMotion.checked = !!saveSystem.getSetting('reducedMotion');
+      toggleMotion.checked = saveSystem.getSetting('steadyCamera') !== false;
+      const shake = document.getElementById('slider-shake');
+      if (shake) shake.disabled = toggleMotion.checked;
       toggleMotion.addEventListener('change', (e) => {
-        saveSystem.setSetting('reducedMotion', e.target.checked);
-        eventBus.emit('SETTINGS_CHANGED');
+        saveSystem.setSetting('steadyCamera', e.target.checked);
+        if (shake) shake.disabled = e.target.checked;
+        eventBus.emit('SETTINGS_CHANGED', { reducedMotion: e.target.checked });
       });
     }
 

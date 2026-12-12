@@ -126,7 +126,10 @@ class PhysicsSystem {
     const STEP = CONFIG.PHYSICS.STEP;
     const MAX_STEPS = CONFIG.PHYSICS.MAX_SUB_STEPS;
 
-    while (this.accumulator >= STEP && steps++ < MAX_STEPS) {
+    const hasRivals = gameModeDirector.spec?.hasRivals;
+    while (this.accumulator >= STEP && steps < MAX_STEPS) {
+      steps++;
+      if (hasRivals) grandPrixGrid.savePrevState();
       playerVessel.savePrevState();
       obstacleManager.savePrevState();
       this._fixedUpdate(STEP, inputActions, difficultyFactor);
@@ -134,14 +137,15 @@ class PhysicsSystem {
     }
 
     // Spiral of death safeguard
-    if (steps >= MAX_STEPS) {
-      this.accumulator = 0;
+    if (this.accumulator >= STEP) {
+      this.accumulator %= STEP;
     }
 
     // Render Interpolation between previous and current fixed physics states (§4.1 & §12)
     const alpha = this.accumulator / STEP;
     playerVessel.interpolate(alpha, clampedDt);
     obstacleManager.interpolate(alpha);
+    if (hasRivals) grandPrixGrid.interpolate(alpha, clampedDt);
     return alpha;
   }
 

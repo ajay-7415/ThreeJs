@@ -553,20 +553,20 @@
 
         <!-- Accessibility Category -->
         <div class="setting-group">
-          <h3>ACCESSIBILITY & COMFORT (§8)</h3>
+          <h3>CAMERA &amp; COMFORT</h3>
+          <label class="toggle-row">
+            <span>STEADY CAMERA · NO SHAKE, ROLL OR ZOOM</span>
+            <input type="checkbox" id="toggle-reduced-motion" checked />
+          </label>
           <div class="slider-row">
-            <span>SCREEN SHAKE INTENSITY</span>
-            <input type="range" id="slider-shake" min="0" max="100" value="80" />
+            <label for="slider-shake">IMPACT SHAKE</label>
+            <input type="range" id="slider-shake" min="0" max="100" value="80" disabled />
             <span id="slider-shake-txt">80%</span>
           </div>
           <div class="slider-row">
             <span>BASE FIELD OF VIEW (FOV)</span>
             <input type="range" id="slider-fov" min="60" max="85" value="66" />
             <span id="slider-fov-txt">66°</span>
-          </div>
-          <div class="toggle-row">
-            <span>REDUCED MOTION (DISABLE ROLL & FOV KICKS)</span>
-            <input type="checkbox" id="toggle-reduced-motion" />
           </div>
           <div class="choice-row">
             <span>COLORBLIND PALETTE FILTER</span>

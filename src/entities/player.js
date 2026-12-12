@@ -64,6 +64,7 @@ export class PlayerVessel {
     this.position = new THREE.Vector3(0, 0.45, 0);
     this.prevPosition = new THREE.Vector3(0, 0.45, 0);
     this.renderPosition = new THREE.Vector3(0, 0.45, 0);
+    this.renderS = 0;
     this.lateralVelocity = 0;
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED;
     this.verticalVelocity = 0;
@@ -254,6 +255,7 @@ export class PlayerVessel {
     this.position.y += 0.45;
     this.prevPosition.copy(this.position);
     this.renderPosition.copy(this.position);
+    this.renderS = startS;
     this.root.position.copy(this.position);
     this.root.visible = true;
 
@@ -418,6 +420,7 @@ export class PlayerVessel {
    * Render Interpolation (60-144+ FPS)
    */
   interpolate(alpha, rawDt) {
+    this.renderS = this.physics.prevS + (this.physics.s - this.physics.prevS) * alpha;
     this.physics.getInterpolatedTransform(alpha, this.renderPosition, _qInterpRot);
     this.renderPosition.y += 0.45;
     this.root.position.copy(this.renderPosition);
@@ -481,15 +484,11 @@ export class PlayerVessel {
       }
     }
 
-    // Suspension micro-vibration
-    if (!this.isAirborne) {
-      this.meshGroup.position.y = Math.sin(performance.now() * 0.025) * 0.012;
-    }
   }
 
   updateHangar(dt) {
     this.meshGroup.position.y = 0;
-    this.meshGroup.rotation.set(0, Math.sin(performance.now() * 0.0008) * 0.12, 0);
+    this.meshGroup.rotation.set(0, 0, 0);
     this.wheelSpin -= dt * 3.5;
     if (this.currentHypercar) {
       for (let i = 0; i < this.currentHypercar.wheels.length; i++) {

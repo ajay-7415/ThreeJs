@@ -121,7 +121,7 @@ export const DEFAULT_SAVE = {
     weatherEnabled: true,
     shakeIntensity: 80,
     baseFov: 66,
-    reducedMotion: false,
+    steadyCamera: true,
     colorblindMode: 'none',
     cameraMode: 'CHASE_DYNAMIC',
     hudScale: 100,

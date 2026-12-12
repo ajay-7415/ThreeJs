@@ -172,6 +172,8 @@ export class InputSystem {
 
         this.keys.add(e.code);
 
+        // Menu shortcuts (notably C for Career) must not switch camera views.
+        if (!gameState.is(GameState.PLAYING) || e.repeat) return;
         // Gameplay Shortcuts
         if (e.code === 'KeyP') {
           eventBus.emit(Events.PHOTO_MODE_TOGGLE);
@@ -212,6 +214,7 @@ export class InputSystem {
       'pointermove',
       (e) => {
         if (!gameState.is(GameState.PLAYING)) return;
+        if (e.pointerType === 'touch') return;
         const halfW = window.innerWidth * 0.5;
         this.mouseNormalizedX = (e.clientX - halfW) / halfW;
         this.useMouseSteer = true;

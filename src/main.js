@@ -120,6 +120,7 @@ class GameEngine {
       if (!success) return;
 
       cameraSystem.init(renderEngine.width / renderEngine.height);
+      renderEngine.reducedMotion = cameraSystem.reducedMotion;
       postProcessing.init(
         renderEngine.renderer,
         renderEngine.scene,
@@ -781,7 +782,7 @@ class GameEngine {
         playerVessel.lateralVelocity,
         playerVessel.isBoosting,
         playerVessel.isBraking,
-        playerVessel.physics ? playerVessel.physics.s : undefined
+        playerVessel.renderS
       );
 
       // Procedural Audio Engine (Pitch & Tempo matching velocity)
@@ -790,8 +791,8 @@ class GameEngine {
 
       // Custom GLSL Mach Distortion & Chromatic Aberration (§3.1 & §3.3)
       postProcessing.setWarpEffects(
-        Math.max(0, Math.min(1, speedNorm)),
-        playerVessel.isBoosting ? 1.0 : 0.0
+        cameraSystem.reducedMotion ? 0 : Math.max(0, Math.min(1, speedNorm)),
+        !cameraSystem.reducedMotion && playerVessel.isBoosting ? 1.0 : 0.0
       );
 
       // Cockpit HUD Updates

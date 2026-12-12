@@ -147,6 +147,7 @@ export class RivalDriver {
     this.quoteCooldown = this.radio ? this.radio.startDelay() : 8.0 + Math.random() * 12.0;
 
     this.root.visible = true;
+    this.interpolate(1, 0);
   }
 
   savePrevState() {
@@ -334,6 +335,9 @@ export class RivalDriver {
     const hInterp = this.prevH + (this.h - this.prevH) * alpha;
 
     trackSpline.trackToWorldSpace(sInterp, dInterp, hInterp, _vInterpPos);
+    // Open circuits clamp negative spline positions to zero. Extend the straight
+    // behind the grid so the starting pack does not pile up at the origin.
+    if (sInterp < 0 && !trackSpline.closedLoop) _vInterpPos.z = -sInterp;
     _vInterpPos.y += 0.45;
     this.root.position.copy(_vInterpPos);
 

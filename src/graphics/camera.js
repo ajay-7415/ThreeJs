@@ -30,8 +30,6 @@ const CAMERA_ROLL_LAMBDA = 6;
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
-const _playerTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
-const _aheadTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
 // Custom (editor) loops can face any heading: the chase camera follows the track frame.
 const _camFrame = createTrackFrame();
 const _camAheadFrame = createTrackFrame();
@@ -58,7 +56,10 @@ export class CameraSystem {
     this.camera = null;
     this.trauma = 0;
     this.shakeIntensitySetting = 0.8;
-    this.reducedMotion = false;
+    this.reducedMotion = true;
+    this.followOffset = new THREE.Vector3();
+    this.aimOffset = new THREE.Vector3();
+    this.resetFollow = true;
     this.isHangarMode = true;
     this.hangarOrbitAngle = 0;
 
@@ -87,10 +88,7 @@ export class CameraSystem {
 
     this.shakeIntensitySetting = (saveSystem.getSetting('shakeIntensity') ?? 80) / 100;
     this.baseFov = Number(saveSystem.getSetting('baseFov') || CONFIG.CAMERA.BASE_FOV);
-    const osReducedMotion = typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.reducedMotion = !!(saveSystem.getSetting('reducedMotion') ?? osReducedMotion);
+    this.reducedMotion = saveSystem.getSetting('steadyCamera') !== false;
 
     const savedMode = saveSystem.getSetting('cameraMode');
     if (savedMode && PLAYABLE_CAMERA_MODES.indexOf(savedMode) !== -1) {
@@ -107,17 +105,21 @@ export class CameraSystem {
     });
 
     eventBus.on(Events.REAR_VIEW_TOGGLE, (lookingBack) => {
+      if (this.isRearView !== !!lookingBack) this.resetFollow = true;
       this.isRearView = !!lookingBack;
     });
 
     eventBus.on('SETTINGS_CHANGED', () => {
       this.shakeIntensitySetting = (saveSystem.getSetting('shakeIntensity') ?? 80) / 100;
       this.baseFov = Number(saveSystem.getSetting('baseFov') || CONFIG.CAMERA.BASE_FOV);
-      this.reducedMotion = !!saveSystem.getSetting('reducedMotion');
+      this.reducedMotion = saveSystem.getSetting('steadyCamera') !== false;
+      if (this.reducedMotion || this.shakeIntensitySetting === 0) this.trauma = 0;
+      if (this.reducedMotion) this.customRoll = 0;
     });
   }
 
   cycleMode() {
+    this.resetFollow = true;
     this.modeIndex = (this.modeIndex + 1) % PLAYABLE_CAMERA_MODES.length;
     this.mode = PLAYABLE_CAMERA_MODES[this.modeIndex];
     saveSystem.setSetting('cameraMode', this.mode);
@@ -130,6 +132,7 @@ export class CameraSystem {
   setMode(modeId) {
     const idx = PLAYABLE_CAMERA_MODES.indexOf(modeId);
     if (idx !== -1) {
+      this.resetFollow = true;
       this.modeIndex = idx;
       this.mode = modeId;
       saveSystem.setSetting('cameraMode', this.mode);
@@ -158,7 +161,7 @@ export class CameraSystem {
   }
 
   addTrauma(amount) {
-    if (this.reducedMotion) return;
+    if (this.reducedMotion || !this.shakeIntensitySetting) return;
     this.trauma = Math.min(1.0, this.trauma + amount * this.shakeIntensitySetting);
   }
 
@@ -183,7 +186,7 @@ export class CameraSystem {
     if (this.isHangarMode) {
       // Orbit the car itself (at the origin) far enough to frame its full ~5 m length, and
       // aim slightly to the camera's left so the car sits right of the garage panel.
-      this.hangarOrbitAngle += dt * 0.32;
+      if (!this.reducedMotion) this.hangarOrbitAngle += dt * 0.18;
       const radius = HANGAR_ORBIT_RADIUS;
       const sx = Math.sin(this.hangarOrbitAngle);
       const cz = Math.cos(this.hangarOrbitAngle);
@@ -212,9 +215,8 @@ export class CameraSystem {
     // Shipped circuits run forward along -z and keep the z-keyed camera below unchanged;
     // custom loops orient the same offsets along the track tangent at the player's s.
     const headingAware = trackS !== undefined && trackManager.spline.isCustomTrack;
-    const trackInfo = headingAware
-      ? this._customTrackInfo(trackS, _playerTrackTransform)
-      : trackManager.getTrackTransform(playerPosition.z, _playerTrackTransform);
+    const s = headingAware ? trackS : Math.max(0, -playerPosition.z);
+    trackManager.spline.evaluateFrame(s, _camFrame);
 
     // 1. Mode-Specific Offsets & Look-Ahead
     let offsetY = CONFIG.CAMERA.CHASE_OFFSET_Y;
@@ -248,7 +250,7 @@ export class CameraSystem {
       lookAheadZ = 24;
     }
 
-    const boostLift = isBoosting && this.mode === CameraModeId.CHASE_DYNAMIC ? 0.32 : 0;
+    const boostLift = !this.reducedMotion && isBoosting && this.mode === CameraModeId.CHASE_DYNAMIC ? 0.32 : 0;
     if (headingAware) {
       // "behind" is against the horizontal tangent (offsetZ > 0 behind, < 0 in rear view)
       const t = _camFrame.tangent;
@@ -262,15 +264,17 @@ export class CameraSystem {
       _vDesiredCamPos.set(
         this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER
           ? _vTargetPos.x
-          : _vTargetPos.x * 0.95 + trackInfo.x * 0.05,
+          : _vTargetPos.x * 0.95 + _camFrame.position.x * 0.05,
         _vTargetPos.y + offsetY + boostLift,
         _vTargetPos.z + offsetZ
       );
     }
 
-    // 2. Frame-rate independent exponential damping (§12)
-    const factor = 1 - Math.exp(-dampingLambda * dt);
-    this.camera.position.lerp(_vDesiredCamPos, factor);
+    // Smooth the offset, never the car's forward travel or last frame's impact shake.
+    // Otherwise frame-time variations change the distance to the car even at constant speed.
+    const factor = this.resetFollow ? 1 : 1 - Math.exp(-dampingLambda * dt);
+    this.followOffset.lerp(_vDesiredCamPos.sub(_vTargetPos), factor);
+    this.camera.position.copy(_vTargetPos).add(this.followOffset);
 
     // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8)
     const baseFov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
@@ -286,31 +290,24 @@ export class CameraSystem {
 
     // 4. Look-Ahead Point following 3D track curve ahead
     const lookLift = this.mode === CameraModeId.COCKPIT_3D ? 0.65 : 0.8;
-    if (headingAware) {
-      // lookAheadZ < 0 means ahead (+s); the rear view flips it to look back down the track
-      trackManager.spline.evaluateFrame(/** @type {number} */ (trackS) - lookAheadZ, _camAheadFrame);
-      const a = _camAheadFrame.position;
-      const t = _camFrame.tangent;
-      const reach = -lookAheadZ;
-      _vLookAt.set(
-        a.x * 0.7 + (_vTargetPos.x + t.x * reach) * 0.3,
-        a.y + _camAheadFrame.rampHeight + lookLift,
-        a.z * 0.7 + (_vTargetPos.z + t.z * reach) * 0.3
-      );
-    } else {
-      const aheadTrackInfo = trackManager.getTrackTransform(playerPosition.z + lookAheadZ, _aheadTrackTransform);
-      _vLookAt.set(
-        aheadTrackInfo.x * 0.7 + _vTargetPos.x * 0.3,
-        aheadTrackInfo.y + lookLift,
-        _vTargetPos.z + lookAheadZ
-      );
-    }
-    this.camera.lookAt(_vLookAt);
+    // Use the centerline grade relative to the car. A ramp lip disappearing
+    // ahead of the car must not pull the view down before takeoff.
+    trackManager.spline.evaluateFrame(s - lookAheadZ, _camAheadFrame);
+    const a = _camAheadFrame.position;
+    const t = _camFrame.tangent;
+    _vLookAt.set(
+      (a.x - _vTargetPos.x) * 0.7 - (headingAware ? t.x * lookAheadZ * 0.3 : 0),
+      a.y - _camFrame.position.y + lookLift - 0.45,
+      headingAware ? (a.z - _vTargetPos.z) * 0.7 - t.z * lookAheadZ * 0.3 : lookAheadZ
+    );
+    this.aimOffset.lerp(_vLookAt, this.resetFollow ? 1 : 1 - Math.exp(-9 * dt));
+    this.resetFollow = false;
+    this.camera.lookAt(_vLookAt.copy(_vTargetPos).add(this.aimOffset));
 
     // 5. Dynamic Banking / Roll on Steering & Highway curves (§3.3)
     if (!this.reducedMotion) {
       const rollScale = (this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER) ? 0.85 : 0.55;
-      const targetRoll = (-playerLateralVelocity * 0.012 + trackInfo.roll * rollScale) * CAMERA_ROLL_GAIN;
+      const targetRoll = (-playerLateralVelocity * 0.012 + _camFrame.roll * rollScale) * CAMERA_ROLL_GAIN;
       // Smoothed over time and applied about the view axis (valid on any heading). Writing
       // Euler z after lookAt re-applied only a fraction of the roll each frame, so it
       // jittered frame to frame while steering.
@@ -319,7 +316,7 @@ export class CameraSystem {
     }
 
     // 6. Multi-Axis Trauma² Screen Shake (§3.3)
-    if (this.trauma > 0.001) {
+    if (!this.reducedMotion && this.trauma > 0.001) {
       const shake = this.trauma * this.trauma;
       const shakeFreq = performance.now() * 0.035;
       const offsetX = Math.sin(shakeFreq) * shake * 0.45;
@@ -334,22 +331,11 @@ export class CameraSystem {
     }
   }
 
-  /**
-   * Track transform at arc position s (custom loops), filling _camFrame for the caller.
-   * @param {number} s
-   * @param {{ x: number, y: number, pitch: number, yaw: number, roll: number }} out
-   */
-  _customTrackInfo(s, out) {
-    trackManager.spline.evaluateFrame(s, _camFrame);
-    out.x = _camFrame.position.x;
-    out.y = _camFrame.position.y + _camFrame.rampHeight;
-    out.pitch = _camFrame.pitch + _camFrame.rampSlope * 0.45;
-    out.yaw = _camFrame.yaw;
-    out.roll = _camFrame.roll;
-    return out;
-  }
-
   setHangarMode(active) {
+    this.resetFollow = true;
+    this.trauma = 0;
+    this.customRoll = 0;
+    this.hangarOrbitAngle = -0.95;
     this.isHangarMode = active;
     this.isPhotoMode = false;
     this.isRearView = false;
