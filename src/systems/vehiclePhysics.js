@@ -49,6 +49,9 @@ export class VehiclePhysics {
     this.prevS = 0;
     this.prevD = 0;
     this.prevH = 0;
+    this.onSkyway = false;
+    this.rampHeight = 0;
+    this.prevRampHeight = 0;
 
     // Velocities
     this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED; // m/s along tangent
@@ -119,6 +122,9 @@ export class VehiclePhysics {
     // Start aligned with the track: custom loops can start on any heading, and a
     // body yaw of 0 would make the car swing round during the first seconds.
     trackSpline.evaluateFrame(startS, _trackFrame);
+    this.onSkyway = _trackFrame.splitFactor > 0 && Math.abs(startD) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
+    this.h = this.prevH = this.onSkyway ? _trackFrame.splitUpperY : 0;
+    this.rampHeight = this.prevRampHeight = _trackFrame.rampHeight;
     this.pitch = _trackFrame.pitch;
     this.yaw = _trackFrame.yaw;
     this.roll = _trackFrame.roll;
@@ -160,6 +166,7 @@ export class VehiclePhysics {
     this.prevS = this.s;
     this.prevD = this.d;
     this.prevH = this.h;
+    this.prevRampHeight = this.rampHeight;
     this.prevPitch = this.pitch;
     this.prevYaw = this.yaw;
     this.prevRoll = this.roll;
@@ -185,10 +192,14 @@ export class VehiclePhysics {
     if (_trackFrame.boostPad > 0 && !this.isAirborne) this._applyBoostPad(dt, _trackFrame.boostPad);
 
     // 3. Lateral Steering & Drift Dynamics
-    this._updateLateral(dt, inputs.steer, inputs.brake, shipConfig, halfWidth);
+    this._updateLateral(dt, inputs.steer, inputs.brake, shipConfig,
+      this.onSkyway ? CONFIG.PHYSICS.SKYWAY_HALF_WIDTH : halfWidth);
 
-    // 4. Vertical Dynamics & Airborne Ballistics
-    this._updateVertical(dt, inputs, halfWidth);
+    // 4. Sample both ends of this step. At the start of the live tick prevS === s.
+    this.s += this.forwardVelocity * dt;
+    trackSpline.evaluateFrame(this.s, _nextFrame);
+    this.rampHeight = _nextFrame.rampHeight;
+    this._updateVertical(dt, inputs);
 
     // 5. Angular Body Dynamics (Pitch, Yaw, Roll, Banking, Suspension Lean)
     this._updateOrientation(dt, inputs.steer, shipConfig);
@@ -196,8 +207,6 @@ export class VehiclePhysics {
     // 6. 4-Corner Suspension Simulation
     this._updateSuspension(dt);
 
-    // 7. Advance Longitudinal Distance
-    this.s += this.forwardVelocity * dt;
   }
 
   /**
@@ -360,20 +369,27 @@ export class VehiclePhysics {
     }
   }
 
-  _updateVertical(dt, inputs, halfWidth) {
-    // 1. Check Launch Ramp Trigger
-    const rampCheck = trackSpline.checkRampLaunch(this.prevS, this.s);
-    if (rampCheck.triggered && !this.isAirborne) {
-      const launchVelY = rampCheck.isMega
-        ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y
-        : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y;
-      this.launchAirborne(launchVelY, rampCheck.isMega);
+  _updateVertical(dt, inputs) {
+    const insideDeck = Math.abs(this.d) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
+    const hasDeck = _nextFrame.splitFactor > 0;
+    // Choose a route at the fork. Moving under an existing bridge must never teleport the car up.
+    if (!hasDeck) this.onSkyway = false;
+    else if (!this.isAirborne && !_trackFrame.splitFactor) this.onSkyway = insideDeck;
+
+    if (!this.isAirborne && _trackFrame.rampHeight > 0 && !this.rampHeight) {
+      const lip = trackSpline.checkRampLaunch(_trackFrame.s, this.s);
+      if (lip.triggered) {
+        this.h = lip.launchHeight;
+        this.launchAirborne(lip.isMega ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y
+          : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y, lip.isMega);
+      }
     }
 
     // 2. Airborne Ballistic Trajectory
     if (this.isAirborne) {
       this.airTime += dt;
       this.verticalVelocity -= CONFIG.PHYSICS.GRAVITY * dt;
+      const before = this.h;
       this.h += this.verticalVelocity * dt;
 
       // In-air pitch control authority
@@ -396,18 +412,22 @@ export class VehiclePhysics {
       }
 
       // Check Landing on Track Deck
-      if (this.h <= 0) {
+      if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && this.h <= _nextFrame.splitUpperY) {
+        this.onSkyway = true;
+        this._landOnTrack();
+      } else if (this.h <= 0) {
         this._landOnTrack();
       }
     } else {
       // Ground-clamped to road surface
-      this.h = 0;
+      this.h = this.onSkyway ? _nextFrame.splitUpperY : 0;
       this.verticalVelocity = 0;
       this.airTime = 0;
     }
   }
 
   launchAirborne(launchVelY = 16.5, isMega = false) {
+    this.onSkyway = false;
     this.isAirborne = true;
     this.verticalVelocity = launchVelY;
     this.airTime = 0;
@@ -422,7 +442,7 @@ export class VehiclePhysics {
 
   _landOnTrack() {
     this.isAirborne = false;
-    this.h = 0;
+    this.h = this.onSkyway ? _nextFrame.splitUpperY : 0;
 
     // Calculate landing compression based on impact speed
     const impactSpeed = Math.abs(this.verticalVelocity);
@@ -465,8 +485,9 @@ export class VehiclePhysics {
     }
 
     // 2. Pitch Dynamics: Track Slope + Acceleration Squat / Brake Dive
-    let targetPitch = _trackFrame.pitch;
+    let targetPitch = _nextFrame.pitch;
     if (!this.isAirborne) {
+      targetPitch += Math.atan(this.onSkyway ? _nextFrame.splitSlope : _nextFrame.rampSlope);
       if (this.forwardVelocity > CONFIG.PHYSICS.BOOST_SPEED) targetPitch += 0.032;
       else if (this.isDrifting) targetPitch -= 0.025;
     }
@@ -507,12 +528,12 @@ export class VehiclePhysics {
   getInterpolatedTransform(alpha, outPos, outQuat) {
     const sInterp = this.prevS + (this.s - this.prevS) * alpha;
     const dInterp = this.prevD + (this.d - this.prevD) * alpha;
-    const hInterp = this.prevH + (this.h - this.prevH) * alpha;
-
-    trackSpline.trackToWorldSpace(sInterp, dInterp, hInterp, outPos);
-
-    // Orientation: blend spline frame with body pitch/yaw/roll
+    // Interpolate the total elevation. At takeoff the ramp height becomes airborne height.
+    const startHeight = this.prevH + this.prevRampHeight;
+    const hInterp = startHeight + (this.h + this.rampHeight - startHeight) * alpha;
     trackSpline.evaluateFrame(sInterp, _trackFrame);
+    outPos.copy(_trackFrame.position).addScaledVector(_trackFrame.binormal, dInterp)
+      .addScaledVector(_trackFrame.normal, hInterp);
 
     // Compute basis vectors
     _vForward.copy(_trackFrame.tangent);

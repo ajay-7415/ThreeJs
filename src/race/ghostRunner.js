@@ -68,7 +68,7 @@ export function simulateGhost(ghost) {
       const ev = sim.step(input);
       traj.s[i] = sim.physics.s;
       traj.d[i] = sim.physics.d;
-      traj.h[i] = sim.physics.h;
+      traj.h[i] = sim.physics.h + sim.physics.rampHeight;
       traj.length = i + 1;
       if (ev & RaceEvent.FINISH) {
         traj.finishMs = sim.tracker.finishMs;
@@ -364,8 +364,8 @@ export class GhostRunner {
     const s = traj.s[i0] + (traj.s[i1] - traj.s[i0]) * k;
     const d = traj.d[i0] + (traj.d[i1] - traj.d[i0]) * k;
     const h = traj.h[i0] + (traj.h[i1] - traj.h[i0]) * k;
-    this.spline.trackToWorldSpace(s, d, h, _pos);
     this.spline.evaluateFrame(s, _frame);
+    this.spline.trackToWorldSpace(s, d, h - _frame.rampHeight, _pos);
     mesh.group.position.copy(_pos).addScaledVector(_frame.normal, RIDE_HEIGHT);
     _back.copy(_frame.tangent).negate();
     _basis.makeBasis(_frame.binormal, _frame.normal, _back);

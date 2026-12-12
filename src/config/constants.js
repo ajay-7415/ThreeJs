@@ -64,6 +64,7 @@ export const CONFIG = {
     BRAKE_DECEL: 48,                // Deceleration during air brakes / drift entry
     STEER_SPEED: 27,                // Lateral strafing base speed
     MAX_LANE_X: 14.5,               // Half-width of standard 3-lane highway (-14.5 to +14.5)
+    SKYWAY_HALF_WIDTH: 5.2,         // Shared by the raised road mesh and its driving surface
     TRACK_SEGMENT_LENGTH: 50,       // Length of each procedural spline ribbon chunk
     VISIBLE_SEGMENTS: 14,           // Ribbon chunks streamed ahead of camera
     SPLINE_SUBDIVISIONS: 12,        // Longitudinal cross-sections per 50m ribbon chunk

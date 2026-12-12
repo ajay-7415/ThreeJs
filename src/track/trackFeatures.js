@@ -59,7 +59,8 @@ export class TrackFeatureSystem {
 
     // 2. Split-Route Upper Skyway Deck Support
     if (_featFrame.splitFactor > 0.25) {
-      const onUpper = heightH >= (_featFrame.splitUpperY - 1.8) && Math.abs(lateralD) <= 5.4;
+      const onUpper = !playerVessel.isAirborne && Math.abs(heightH - _featFrame.splitUpperY) < 0.05 &&
+        Math.abs(lateralD) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
       if (onUpper && !this.wasOnSplitUpper) {
         this.wasOnSplitUpper = true;
         this.skywayEntriesCount++;

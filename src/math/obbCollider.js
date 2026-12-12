@@ -302,6 +302,8 @@ export function segmentToSegmentDistSq(
  * Modifies `bodyA` and `bodyB` lateral positions/velocities in place (zero allocation).
  */
 export function resolveVehicleBumperImpulse(bodyA, bodyB, restitution = 0.65) {
+  // Cars on opposite decks (or jumping over one another) cannot exchange impulses.
+  if (Math.abs((bodyA.h || 0) - (bodyB.h || 0)) > 1.5) return false;
   const dd = bodyB.d - bodyA.d;
   const ds = bodyB.s - bodyA.s;
   const minWidth = (bodyA.halfWidth || 1.1) + (bodyB.halfWidth || 1.1);

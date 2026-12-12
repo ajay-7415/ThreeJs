@@ -32,7 +32,7 @@ import { RaceProgressTracker, RaceEvent } from './raceRules.js';
 import { createStepInput, MAX_TAPE_STEPS } from './inputTape.js';
 
 export const SIM_STEP = CONFIG.PHYSICS.STEP;
-export const SIM_VERSION = 2; // 2: boost re-arm hysteresis (boostModel BOOST_REARM_ENERGY)
+export const SIM_VERSION = 3; // 3: skyway routing, ramp launches and landing rewards
 
 /**
  * Everything besides the inputs that influences a Time Trial run.
@@ -162,6 +162,7 @@ export class TimeTrialSim {
     pi.brake = car.isBraking;
     pi.pitchUp = input.pitchUp;
     pi.pitchDown = input.pitchDown;
+    this.physics.savePrevState();
     this.physics.update(dt, pi, this.stats);
     car.isAirborne = this.physics.isAirborne;
 

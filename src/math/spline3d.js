@@ -45,6 +45,7 @@ export function createTrackFrame() {
     tunnelFactor: 0,
     splitFactor: 0,
     splitUpperY: 0,
+    splitSlope: 0,
     pitLaneSide: 0, // -1 left, 0 none, +1 right
     boostZone: 0,
     boostPad: 0, // editor boost strip strength (0 = none)
@@ -428,6 +429,7 @@ export class FrenetTrackSpline {
     outFrame.tunnelFactor = 0;
     outFrame.splitFactor = 0;
     outFrame.splitUpperY = 0;
+    outFrame.splitSlope = 0;
     outFrame.pitLaneSide = 0;
     outFrame.boostZone = 0;
     outFrame.boostPad = 0;
@@ -454,9 +456,10 @@ export class FrenetTrackSpline {
         outFrame.rampSlope = Math.max(outFrame.rampSlope, (2 * t * (f.height || 4.8)) / span);
         outFrame.boostZone = f.mega ? 2 : 1;
       } else if (f.type === 'split') {
-        const archBlend = Math.sin(t * Math.PI);
+        const archBlend = t >= 1 ? 0 : Math.sin(t * Math.PI);
         outFrame.splitFactor = archBlend;
         outFrame.splitUpperY = archBlend * (f.upperY || 6.0);
+        outFrame.splitSlope = Math.cos(t * Math.PI) * Math.PI * (f.upperY || 6.0) / span;
         // Slightly widen main deck at entry/exit of split
         outFrame.halfWidth = this.baseHalfWidth + archBlend * 2.5;
       } else if (f.type === 'pit') {
@@ -516,7 +519,8 @@ export class FrenetTrackSpline {
     result.d = d;
     result.h = h;
     result.inBounds = Math.abs(d) <= finalFrame.halfWidth;
-    result.onSplitUpper = finalFrame.splitFactor > 0.25 && rawH >= (finalFrame.splitUpperY - 1.5);
+    result.onSplitUpper = finalFrame.splitFactor > 0 && Math.abs(d) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH &&
+      Math.abs(h - finalFrame.splitUpperY) < 0.1 && h > 0;
     return result;
   }
 
@@ -532,7 +536,8 @@ export class FrenetTrackSpline {
     for (let i = 0; i < this.featureZones.length; i++) {
       const f = this.featureZones[i];
       if (f.type !== 'ramp') continue;
-      if (prevMod <= f.endS && currMod >= f.endS) {
+      // The sample exactly at the lip is still on the ramp. Launch on the first step beyond it.
+      if (prevMod <= f.endS && currMod > f.endS) {
         return {
           triggered: true,
           isMega: !!f.mega,

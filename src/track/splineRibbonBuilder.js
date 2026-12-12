@@ -64,6 +64,7 @@ export class SplineRibbonBuilder {
     // 3. Upper Split-Route Skyway Ribbon (visible when chunk overlaps a `split` zone)
     const splitGeo = new THREE.PlaneGeometry(11.0, this.segmentLength, 1, rows);
     splitGeo.rotateX(-Math.PI / 2);
+    flipWinding(splitGeo);
     const splitMesh = new THREE.Mesh(splitGeo, materials.splitMat || materials.roadMat);
     splitMesh.visible = false;
     splitMesh.frustumCulled = false;
@@ -199,7 +200,7 @@ export class SplineRibbonBuilder {
 
       // Upper Split-Route Skyway Deck (elevated by splitUpperY in center-top)
       const splitY = _frame.splitUpperY;
-      const splitHalfW = 5.2;
+      const splitHalfW = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
       splitArr[railBase2] = _vCenter.x - _frame.binormal.x * splitHalfW + _frame.normal.x * splitY;
       splitArr[railBase2 + 1] = _vCenter.y + _frame.normal.y * splitY;
       splitArr[railBase2 + 2] = _vCenter.z - _frame.binormal.z * splitHalfW + _frame.normal.z * splitY;
@@ -229,6 +230,7 @@ export class SplineRibbonBuilder {
     chunk.splitMesh.visible = hasSplit;
     if (hasSplit) {
       chunk.splitGeo.attributes.position.needsUpdate = true;
+      chunk.splitGeo.computeVertexNormals();
     }
 
     chunk.pitMesh.visible = hasPit;
