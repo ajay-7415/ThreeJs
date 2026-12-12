@@ -160,6 +160,7 @@ export class PlayerVessel {
       neonHex: loadout.neonColor
     });
     this.meshGroup.add(this.currentHypercar.group);
+    for (const flame of this.currentHypercar.thrusterFlames) flame.visible = !this.showroom;
 
     // Set engine / shield color
     this.engineColor.setStyle(loadout.neonColor || '#00ffff');
@@ -242,6 +243,14 @@ export class PlayerVessel {
    */
   setShowroom(active) {
     this.showroom = active;
+    if (active) this.root.position.set(0, 0.45, 0);
+    if (this.currentHypercar) {
+      for (const flame of this.currentHypercar.thrusterFlames) flame.visible = !active;
+      if (active) {
+        for (const wheel of this.currentHypercar.wheels) wheel.rotation.x = 0;
+        for (const pivot of this.currentHypercar.frontPivots) pivot.rotation.y = 0;
+      }
+    }
     this.shieldDome.visible = !active && this.shield > 0;
   }
 
@@ -489,12 +498,6 @@ export class PlayerVessel {
   updateHangar(dt) {
     this.meshGroup.position.y = 0;
     this.meshGroup.rotation.set(0, 0, 0);
-    this.wheelSpin -= dt * 3.5;
-    if (this.currentHypercar) {
-      for (let i = 0; i < this.currentHypercar.wheels.length; i++) {
-        this.currentHypercar.wheels[i].rotation.x = this.wheelSpin;
-      }
-    }
     this.shieldMat.uniforms.uTime.value += dt;
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);
     this.shieldMat.uniforms.uShieldIntegrity.value = 0.50;

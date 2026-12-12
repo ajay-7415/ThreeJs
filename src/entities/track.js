@@ -108,6 +108,32 @@ export class TrackManager {
     this.root.add(this.megacity.root);
     this.root.add(weatherSystem.root);
     this._buildStarfield();
+
+    // Reuse a single plinth for every car. Its top meets the tires at rest.
+    this.showroom = new THREE.Group();
+    const platform = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.65, 3.85, 0.32, 96),
+      new THREE.MeshStandardMaterial({ color: 0x142439, roughness: 0.39, metalness: 0.58 })
+    );
+    platform.position.y = -0.08;
+    this.showroom.add(platform);
+    for (const radius of [3.25, 3.56]) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(radius, radius + (radius > 3.5 ? 0.045 : 0.012), 96),
+        new THREE.MeshBasicMaterial({ color: 0x44f4df })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.085;
+      this.showroom.add(ring);
+    }
+    this.showroom.visible = false;
+    this.root.add(this.showroom);
+  }
+
+  setShowroom(active) {
+    this.showroom.visible = active;
+    for (const chunk of this.chunks) chunk.group.visible = !active;
+    this.starfield.material.opacity = active ? 0.16 : 0.75;
   }
 
   /**

@@ -101,7 +101,6 @@ class MenuManager {
     };
     if (btnLaunch) {
       btnLaunch.addEventListener('click', launchFlight);
-      btnLaunch.addEventListener('pointerdown', launchFlight);
     }
 
     // 2. Ship Navigation
@@ -132,9 +131,14 @@ class MenuManager {
     // Color Dots
     const colorDots = document.querySelectorAll('.color-dot');
     colorDots.forEach((dot) => {
+      const selected = dot.getAttribute('data-color') === this.engineColor;
+      dot.classList.toggle('active', selected);
+      dot.setAttribute('aria-pressed', String(selected));
       dot.addEventListener('click', () => {
-        colorDots.forEach((d) => d.classList.remove('active'));
-        dot.classList.add('active');
+        colorDots.forEach((d) => {
+          d.classList.toggle('active', d === dot);
+          d.setAttribute('aria-pressed', String(d === dot));
+        });
         const color = dot.getAttribute('data-color');
         this.engineColor = color;
         saveSystem.set('engineColor', color);
@@ -182,10 +186,6 @@ class MenuManager {
     const btnCloseSettings = document.getElementById('btn-close-settings');
     if (btnSettings) btnSettings.addEventListener('click', () => this.openSettings());
     if (btnCloseSettings) btnCloseSettings.addEventListener('click', () => this.closeSettings());
-
-    // Garage Customizer Modal Controls
-    const btnGarage = document.getElementById('btn-open-garage');
-    if (btnGarage) btnGarage.addEventListener('click', () => garageUI.open());
 
     // Tech Lab Modal Controls
     const btnTechLab = document.getElementById('btn-tech-lab');
@@ -319,6 +319,10 @@ class MenuManager {
     // Escape or Spacebar Quick Start Shortcuts
     window.addEventListener('keydown', (e) => {
       if (document.activeElement === this.seedInput || inputSystem.listeningForAction) return;
+      if (garageUI.modal && !garageUI.modal.classList.contains('hidden')) {
+        if (e.code === 'Escape') garageUI.close();
+        return;
+      }
       const modalOpen =
         (this.settingsModal && !this.settingsModal.classList.contains('hidden')) ||
         (this.techlabModal && !this.techlabModal.classList.contains('hidden')) ||
@@ -334,6 +338,7 @@ class MenuManager {
         return;
       }
 
+      if (e.target?.closest?.('button, select, input, textarea')) return;
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
         this.tryLaunch();
       } else if (gameState.is(GameState.GAMEOVER) && (e.code === 'Space' || e.code === 'Enter')) {

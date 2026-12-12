@@ -67,6 +67,8 @@ import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
 function setShowroom(active) {
   cameraSystem.setHangarMode(active);
   playerVessel.setShowroom(active);
+  trackManager.setShowroom(active);
+  particleSystem.root.visible = !active;
   if (active) grandPrixGrid.root.visible = false;
 }
 

@@ -20,9 +20,8 @@ import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
 import { createTrackFrame } from '../math/spline3d.js';
 
-/** Hangar orbit distance from the car (m) and sideways aim shift that clears the left panel. */
-const HANGAR_ORBIT_RADIUS = 8.4;
-const HANGAR_FRAME_SHIFT = 1.9;
+/** Base showroom radius in meters, extended for narrow previews. */
+const HANGAR_ORBIT_RADIUS = 7.8;
 /** Chase-camera roll: share of the steering/banking roll applied, and its smoothing rate (1/s). */
 const CAMERA_ROLL_GAIN = 0.35;
 const CAMERA_ROLL_LAMBDA = 6;
@@ -61,7 +60,10 @@ export class CameraSystem {
     this.aimOffset = new THREE.Vector3();
     this.resetFollow = true;
     this.isHangarMode = true;
-    this.hangarOrbitAngle = 0;
+    this.hangarOrbitAngle = -0.95;
+    this.viewportWidth = 1280;
+    this.viewportHeight = 720;
+    this.hangarRadius = HANGAR_ORBIT_RADIUS;
 
     this.modeIndex = 0;
     this.mode = CameraModeId.CHASE_DYNAMIC;
@@ -83,6 +85,8 @@ export class CameraSystem {
       0.1,
       1250
     );
+    this.viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth;
+    this.viewportHeight = this.viewportWidth / aspect;
     this.camera.position.set(0, 4, 10);
     this.camera.lookAt(0, 0, -10);
 
@@ -166,9 +170,25 @@ export class CameraSystem {
   }
 
   setAspect(width, height) {
-    if (this.camera && height > 0) {
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
+    if (!this.camera || width <= 0 || height <= 0) return;
+    this.viewportWidth = width;
+    this.viewportHeight = height;
+    this.camera.aspect = width / height;
+    this.camera.clearViewOffset();
+    if (!this.isHangarMode) return;
+
+    // At wide sizes the preview sits between two panels. On smaller screens
+    // its center is above the controls, in the space reserved by .grid-setup.
+    const compact = width < 1080;
+    const panel = Math.min(384, Math.max(320, width * 0.25));
+    const space = Math.max(1, compact ? width - 32 : width * 0.94 - 2 * panel);
+    const previewHeight = Math.min(260, Math.max(136, height * 0.24));
+    const scale = compact ? Math.min(space / 6.4, previewHeight / 2.9) : space / 6.4;
+    const focalLength = height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    this.hangarRadius = Math.max(HANGAR_ORBIT_RADIUS, focalLength / scale);
+    if (compact && height > 500) {
+      const centerY = (width < 720 ? 128 : 80) + previewHeight / 2;
+      this.camera.setViewOffset(width, height, 0, height / 2 - centerY, width, height);
     }
   }
 
@@ -184,15 +204,12 @@ export class CameraSystem {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
-      // Orbit the car itself (at the origin) far enough to frame its full ~5 m length, and
-      // aim slightly to the camera's left so the car sits right of the garage panel.
       if (!this.reducedMotion) this.hangarOrbitAngle += dt * 0.18;
-      const radius = HANGAR_ORBIT_RADIUS;
+      const radius = this.hangarRadius;
       const sx = Math.sin(this.hangarOrbitAngle);
       const cz = Math.cos(this.hangarOrbitAngle);
-      this.camera.position.set(sx * radius, 2.1 + Math.sin(this.hangarOrbitAngle * 0.8) * 0.25, cz * radius);
-      // view direction is (-sx, -cz); its left-hand side is (-cz, +sx)
-      this.camera.lookAt(-cz * HANGAR_FRAME_SHIFT, 0.5, sx * HANGAR_FRAME_SHIFT);
+      this.camera.position.set(sx * radius, 0.55 + radius * 0.24, cz * radius);
+      this.camera.lookAt(0, 0.55, 0);
       return;
     }
 
@@ -339,9 +356,9 @@ export class CameraSystem {
     this.isHangarMode = active;
     this.isPhotoMode = false;
     this.isRearView = false;
-    if (!active && this.camera) {
-      this.camera.fov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
-      this.camera.updateProjectionMatrix();
+    if (this.camera) {
+      this.camera.fov = active ? 42 : (this.baseFov || CONFIG.CAMERA.BASE_FOV);
+      this.setAspect(this.viewportWidth, this.viewportHeight);
     }
   }
 }

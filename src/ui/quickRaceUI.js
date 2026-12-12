@@ -114,6 +114,9 @@ export class QuickRaceUI {
     const laps = field('LAPS', 'qr-laps');
     for (let n = 1; n <= MAX_RACE_LAPS; n++) laps.select.add(new Option(String(n), String(n)));
 
+    const seed = anchor?.querySelector('.seed-config-row');
+    if (seed) row.appendChild(seed);
+
     const subtitle = doc.createElement('div');
     subtitle.className = 'quick-race-subtitle';
     subtitle.setAttribute('aria-live', 'polite');
@@ -172,7 +175,10 @@ export class QuickRaceUI {
     if (this.subtitle) {
       const circuit = CIRCUIT_REGISTRY[cfg.circuitIndex];
       const pb = spec.hasLaps ? this.session.pbStore.get(cfg.modeId, circuit.id) : null;
-      this.subtitle.textContent = pb ? `${spec.subtitle} // PB ${formatRaceTime(pb.lapMs)}` : spec.subtitle;
+      const description = cfg.modeId === GameModeId.GRAND_PRIX
+        ? '12 cars · ' + cfg.laps + (cfg.laps === 1 ? ' lap' : ' laps') + ' · Championship points'
+        : spec.subtitle.split(' // ').join(' · ');
+      this.subtitle.textContent = pb ? description + ' · PB ' + formatRaceTime(pb.lapMs) : description;
     }
     if (this.launchText) this.launchText.textContent = LAUNCH_LABELS[cfg.modeId] || 'START RACE';
   }

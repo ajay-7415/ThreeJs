@@ -51,23 +51,31 @@
   <!-- Main Menu / 3D Hangar UI -->
   <div id="menu-screen" class="screen-overlay hidden">
     <div class="menu-layout">
-      <!-- Header -->
       <header class="menu-header">
-        <div class="cyber-logo small">CYBERDRIVE<span>2099</span></div>
-        <div class="badge pulse-badge">TOP 1% ENGINE STANDARD</div>
+        <div class="cyber-logo small"><svg width="42" height="26" viewBox="0 0 42 26" aria-hidden="true"><path fill="currentColor" d="M0 24 13 2h7L7 24zm11 0L24 2h7L18 24z"/><path fill="#42f5db" d="M22 24 35 2h7L29 24z"/></svg>CYBERDRIVE<span>2099</span></div>
+        <nav class="menu-modes" aria-label="Game modes">
+          <button id="btn-career" class="cyber-btn">Career <kbd>C</kbd></button>
+          <button id="btn-editor" class="cyber-btn">Track editor <kbd>T</kbd></button>
+        </nav>
         <div class="header-right-group">
-          <div class="credits-display">CREDITS: <span id="player-credits">0</span> CR</div>
-          <button id="btn-fullscreen" class="cyber-btn icon-btn" title="Toggle Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
+          <div class="credits-display"><span id="player-credits">0</span> CR</div>
+          <button id="btn-fullscreen" class="cyber-btn icon-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
         </div>
       </header>
 
-      <!-- Central Hangar Controls -->
-      <div class="hangar-panel glass-card">
-        <div class="panel-header">
-          <span class="sector-tag">GARAGE BAY 04</span>
-          <h2 id="ship-name">APEX V12 GT</h2>
-          <span id="ship-class" class="ship-badge">CYBER HYPERCAR</span>
-        </div>
+      <main class="grid-setup">
+        <section class="hangar-panel glass-card" aria-labelledby="ship-name">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span class="sector-tag">Vehicle</span>
+              <div class="ship-nav-row">
+                <button id="btn-prev-ship" class="cyber-btn icon-btn" aria-label="Previous car">‹</button>
+                <button id="btn-next-ship" class="cyber-btn icon-btn" aria-label="Next car">›</button>
+              </div>
+            </div>
+            <h2 id="ship-name" aria-live="polite">APEX V12 GT</h2>
+            <span id="ship-class" class="ship-badge">CYBER HYPERCAR</span>
+          </div>
 
         <div class="ship-stats">
           <div class="stat-row">
@@ -81,7 +89,7 @@
             <span id="stat-accel-val" class="stat-val">0-100 1.9S</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">ARMOR MATRIX</span>
+            <span class="stat-label">ARMOR</span>
             <div class="stat-bar"><div id="stat-shield" class="stat-fill" style="width: 72%;"></div></div>
             <span id="stat-shield-val" class="stat-val">720 GW</span>
           </div>
@@ -92,10 +100,7 @@
           </div>
         </div>
 
-        <!-- Ship Selection Carousel -->
-        <div class="ship-nav-row">
-          <button id="btn-prev-ship" class="cyber-btn icon-btn" title="Previous Ship">◄ PREV</button>
-          <div class="ship-selector-pills">
+        <div class="ship-selector-pills" role="group" aria-label="Choose car">
             <button class="ship-pill active" data-ship="0">APEX</button>
             <button class="ship-pill" data-ship="1">VIPER</button>
             <button class="ship-pill" data-ship="2">TITAN</button>
@@ -104,13 +109,11 @@
             <button class="ship-pill" data-ship="5">SPECTRE</button>
             <button class="ship-pill" data-ship="6">JUGGERNAUT</button>
             <button class="ship-pill" data-ship="7">SERAPHIM</button>
-          </div>
-          <button id="btn-next-ship" class="cyber-btn icon-btn" title="Next Ship">NEXT ►</button>
         </div>
 
         <!-- Color Customizer -->
         <div class="paint-customizer">
-          <span class="custom-label">NEON ENGINE MATRIX:</span>
+          <span class="custom-label">NEON COLOR</span>
           <div class="color-options">
             <button class="color-dot active" data-color="#00ffff" style="--c: #00ffff;" title="Cyan Neon"></button>
             <button class="color-dot" data-color="#ff007f" style="--c: #ff007f;" title="Magenta Pulse"></button>
@@ -120,41 +123,39 @@
           </div>
         </div>
 
-        <!-- Deterministic Seed Replay Bar (§4.3 & §9) -->
-        <div class="seed-config-row">
-          <span class="custom-label">MISSION SEED:</span>
-          <input type="text" id="input-run-seed" class="cyber-seed-input" placeholder="AUTO RANDOM" maxlength="14" title="Enter a custom seed for deterministic procedural pattern replay" />
-        </div>
+        </section>
 
-        <!-- Action Buttons -->
-        <div class="hangar-actions">
-          <button id="btn-launch" class="cyber-btn primary huge glow-pulse">
-            <span class="btn-text">START STREET RACE</span>
-            <span class="btn-sub">[SPACE / CLICK]</span>
-          </button>
-          <button id="btn-career" class="cyber-btn primary">
-            <span class="btn-text">CAREER</span>
-            <span class="btn-sub">[C] LEAGUES // LICENCES // RIVALS</span>
-          </button>
-          <button id="btn-editor" class="cyber-btn secondary">
-            <span class="btn-text">TRACK EDITOR</span>
-            <span class="btn-sub">[T] BUILD // SHARE // TEST DRIVE</span>
-          </button>
-          <div class="secondary-btn-row">
-            <button id="btn-open-garage" class="cyber-btn secondary">GARAGE BAY</button>
-            <button id="btn-tech-lab" class="cyber-btn secondary accent-glow">TECH LAB</button>
-            <button id="btn-achievements" class="cyber-btn secondary">MEDALS</button>
-            <button id="btn-how-to-play" class="cyber-btn secondary">HOW TO PLAY</button>
-            <button id="btn-settings" class="cyber-btn secondary">SETTINGS</button>
+        <section class="race-panel glass-card" aria-labelledby="race-title">
+          <div class="panel-title">
+            <h2 id="race-title" class="sector-tag">Quick race</h2>
+            <span class="finish-flag" aria-hidden="true"></span>
           </div>
-        </div>
-      </div>
+          <div class="hangar-actions">
+            <label class="seed-config-row">
+              <span class="custom-label">RACE SEED</span>
+              <input type="text" id="input-run-seed" class="cyber-seed-input" placeholder="Random" maxlength="14" title="Reuse a seed to replay the same traffic patterns" />
+            </label>
+            <button id="btn-launch" class="cyber-btn primary">
+              <span class="btn-text">START RACE</span>
+              <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><path d="M1 10h20M13 2l8 8-8 8" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
+            </button>
+          </div>
+        </section>
+      </main>
 
-      <!-- Footer Info -->
       <footer class="menu-footer">
-        <div class="footer-stat">PERSONAL RECORD: <span id="menu-high-score">0</span> PTS</div>
-        <div class="footer-stat">SECTORS DISCOVERED: <span id="menu-max-sector">SECTOR 1</span></div>
-        <div class="footer-stat">TOTAL FLIGHT TIME: <span id="menu-flight-time">00:00</span></div>
+        <nav class="secondary-btn-row" aria-label="Garage and game options">
+          <button id="btn-open-garage" class="cyber-btn secondary">Garage</button>
+          <button id="btn-tech-lab" class="cyber-btn secondary">Tech lab</button>
+          <button id="btn-achievements" class="cyber-btn secondary">Medals</button>
+          <button id="btn-how-to-play" class="cyber-btn secondary">How to play</button>
+          <button id="btn-settings" class="cyber-btn secondary">Settings</button>
+        </nav>
+        <div class="driver-record">
+          <div class="footer-stat">Best score <span id="menu-high-score">0</span></div>
+          <div class="footer-stat">Furthest sector <span id="menu-max-sector">SECTOR 1</span></div>
+          <div class="footer-stat">Drive time <span id="menu-flight-time">00:00</span></div>
+        </div>
       </footer>
     </div>
   </div>
@@ -504,7 +505,7 @@
   <div id="settings-modal" class="screen-overlay hidden">
     <div class="glass-card modal-card settings-card">
       <div class="panel-header">
-        <h2>FLIGHT SYSTEM CONFIGURATION</h2>
+        <h2>SETTINGS</h2>
         <button id="btn-close-settings" class="close-x-btn">✕</button>
       </div>
 
@@ -531,7 +532,7 @@
 
         <!-- Graphics & Performance Category -->
         <div class="setting-group">
-          <h3>GRAPHICS PIPELINE (§1.4 ADAPTIVE ENGINE)</h3>
+          <h3>GRAPHICS</h3>
           <div class="choice-row">
             <span>QUALITY PRESET</span>
             <div class="btn-toggle-group" id="quality-selector">
@@ -582,7 +583,7 @@
         <!-- Remappable Controls (§4.4 & §8) -->
         <div class="setting-group">
           <div class="rebind-header-row">
-            <h3>CONTROL REMAPPING (§4.4)</h3>
+            <h3>KEY BINDINGS</h3>
             <button id="btn-reset-keys" class="toggle-btn">RESET DEFAULTS</button>
           </div>
           <div class="rebind-grid">
@@ -634,15 +635,15 @@
   <div id="howtoplay-modal" class="screen-overlay hidden">
     <div class="glass-card modal-card help-card">
       <div class="panel-header">
-        <h2>FLIGHT MANUAL & TACTICS</h2>
+        <h2>DRIVING GUIDE</h2>
         <button id="btn-close-howtoplay" class="close-x-btn">✕</button>
       </div>
 
       <div class="help-grid">
         <div class="help-box">
           <div class="key-icon">A / D or ← / →</div>
-          <h4>LATERAL THRUST</h4>
-          <p>Strafe cleanly between lanes. Mouse cursor or touch swipe also steers smoothly.</p>
+          <h4>STEERING</h4>
+          <p>Steer into the center lane to climb the green skyway. Use either outer lane to stay below. Jump ramps launch the car automatically.</p>
         </div>
         <div class="help-box">
           <div class="key-icon">SPACEBAR / W</div>
