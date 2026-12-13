@@ -29,7 +29,10 @@ const LOCAL_BOARD_MAX = 200;
 /** @returns {string} */
 export function resolveApiBase() {
   try {
-    const env = /** @type {any} */ (import.meta).env;
+    // Must stay the literal expression `import.meta.env`: Vite only rewrites that
+    // exact text. Keep the type cast outside the complete expression.
+    // @ts-ignore -- import.meta.env is provided by Vite
+    const env = /** @type {any} */ (import.meta.env);
     const url = env && typeof env.VITE_LEADERBOARD_URL === 'string' ? env.VITE_LEADERBOARD_URL.trim() : '';
     if (url) return url.replace(/\/+$/, '');
   } catch {

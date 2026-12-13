@@ -156,6 +156,17 @@ export class InputSystem {
     if (typeof window === 'undefined') return;
     const { signal } = this.abortController;
 
+    // Read the state before bubble-phase handlers dismiss an overlay.
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code !== 'Escape' || e.repeat || this._rebindCallback || this.listeningForAction) return;
+        if (e.defaultPrevented || document.querySelector('#settings-modal:not(.hidden), #runtime-error-overlay:not(.hidden)')) return;
+        if (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED)) eventBus.emit(Events.TOGGLE_PAUSE);
+      },
+      { signal, capture: true }
+    );
+
     window.addEventListener(
       'keydown',
       (e) => {

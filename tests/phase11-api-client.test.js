@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { ApiClient, ApiError, LocalLeaderboard, generateDeviceId, DEVICE_ID_KEY, resolveApiBase, DEFAULT_API_BASE } from '../src/net/apiClient.js';
 import { startServer } from '../server/index.js';
 import { TimeTrialSim, SIM_VERSION, withMutedEvents } from '../shared/simCore.js';
@@ -106,6 +107,21 @@ describe('ApiClient transport', () => {
     c.playerName = 'x'.repeat(40);
     expect(c.playerName).toHaveLength(16);
     expect(resolveApiBase()).toBe(DEFAULT_API_BASE);
+  });
+
+  it('takes the server URL from VITE_LEADERBOARD_URL', () => {
+    vi.stubEnv('VITE_LEADERBOARD_URL', 'http://127.0.0.1:9999/');
+    try {
+      expect(resolveApiBase()).toBe('http://127.0.0.1:9999');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(resolveApiBase()).toBe(DEFAULT_API_BASE);
+    // Vitest resolves any form, but Vite in the browser only rewrites the literal
+    // text `import.meta.env`; `(import.meta).env` read undefined there.
+    const src = readFileSync(new URL('../src/net/apiClient.js', import.meta.url), 'utf8');
+    expect(src).toMatch(/\(import\.meta\.env\)/);
+    expect(src).not.toMatch(/\(import\.meta\)\.env/);
   });
 });
 

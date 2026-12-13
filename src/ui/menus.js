@@ -341,11 +341,6 @@ class MenuManager {
         return;
       }
 
-      if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented &&
-          (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED))) {
-        eventBus.emit(Events.TOGGLE_PAUSE);
-        return;
-      }
       if (e.target?.closest?.('button, select, input, textarea')) return;
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
         this.tryLaunch();
