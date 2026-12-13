@@ -117,7 +117,7 @@
 ## 🚀 Getting Started
 
 ### Prerequisites
-* [Node.js](https://nodejs.org/) (version 18 or higher recommended)
+* [Node.js](https://nodejs.org/) (24.x recommended for development and CI)
 * Modern web browser with WebGL2 and Web Audio support (Chrome, Edge, Firefox, Safari)
 
 ### Installation

@@ -16,7 +16,7 @@ It must run from the repo root: it imports `shared/*` (protocol, simulation) and
 | `HOST`          | `127.0.0.1`                    |
 | `CYBERDRIVE_DB` | `server/data/leaderboard.db`   |
 
-Requires Node 22+ (`node:http`, `node:sqlite`; Node prints an "experimental" warning for
+Use Node 24.x (`node:http`, `node:sqlite`; Node prints an "experimental" warning for
 SQLite, which is expected). There are no dependencies to install.
 
 ## How a run gets on the board

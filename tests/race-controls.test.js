@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { beforeAll, describe, it, expect } from 'vitest';
+import './helpers/noCanvas.js';
+import { FakeAudioContext } from './helpers/fakeAudio.js';
+import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gameState, GameState } from '../src/core/state.js';
 import { inputSystem } from '../src/systems/input.js';
@@ -11,7 +13,10 @@ function pointer(id, type, pointerId) {
   document.getElementById(id).dispatchEvent(event);
 }
 
+afterAll(() => vi.unstubAllGlobals());
+
 beforeAll(async () => {
+  vi.stubGlobal('AudioContext', FakeAudioContext);
   const html = readFileSync('index.html', 'utf8');
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
   await import('../src/ui/menus.js');

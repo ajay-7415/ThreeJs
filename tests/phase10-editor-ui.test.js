@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import './helpers/noCanvas.js';
 /**
  * Expansion Phase 2b: the track editor screen, its scene registration and the draft
  * that survives leaving the editor.

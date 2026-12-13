@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import './helpers/noCanvas.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Vector3 } from 'three';
