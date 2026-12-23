@@ -36,6 +36,7 @@ describe('objects along the road', () => {
           const at = trackSpline.evaluateFrame(lip).position;
           expect(gates.some((g) => Math.abs(g.z - at.z) < 1.5)).toBe(true);
         }
+        expect(trackManager.props.rampGates.visible).toBe(gates.length > 0);
         expect(drawCalls()).toBeLessThan(56);
       }
     }
@@ -48,6 +49,18 @@ describe('objects along the road', () => {
     const below = trackManager.props.piers.geometry;
     below.computeBoundingBox();
     expect(below.boundingBox.max.y).toBeLessThan(0); // nothing sticks through the road
+  });
+
+  it('hold up the skyway without standing in anyone\'s way', () => {
+    trackManager.setSector(0, true);
+    trackManager.update(-800, 1 / 60);
+    const legs = shown(trackManager.props.portalLegs);
+    expect(shown(trackManager.props.portals).length).toBeGreaterThan(4);
+    for (const leg of legs) {
+      const track = trackSpline.evaluateFrame(-leg.z);
+      expect(track.splitUpperY).toBeGreaterThan(2);
+      expect(leg.sub(track.position).dot(track.binormal) ** 2).toBeGreaterThan((track.halfWidth + 1) ** 2);
+    }
   });
 
   it('are hidden in the showroom', () => {

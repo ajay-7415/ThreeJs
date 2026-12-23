@@ -28,6 +28,38 @@ function createPierGeometry() {
   return paintedParts(parts);
 }
 
+/** Portals carry the skyway from above, so nothing stands in the way under or beside the deck. */
+const PORTALS_PER_CHUNK = 2;
+const PORTAL_HEIGHT = 9;
+const PORTAL_HALF_WIDTH = 20.8;
+/** Below this deck height the skyway is still a ramp resting on the road. */
+const PORTAL_MIN_DECK = 2.5;
+
+/** Beam with lamps and the cables down to both sides of the deck; the origin is on the deck. */
+function createPortalGeometry() {
+  const parts = [
+    box([0, PORTAL_HEIGHT, 0], [PORTAL_HALF_WIDTH * 2 + 1.6, 0.9, 1.4], PAINT.concrete),
+    box([0, PORTAL_HEIGHT - 0.5, 0], [PORTAL_HALF_WIDTH * 1.7, 0.14, 0.7], PAINT.accent)
+  ];
+  const foot = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + 0.4;
+  const spread = 5;
+  for (const side of [-1, 1]) {
+    const cable = box([0, 0, 0], [0.12, Math.hypot(spread, PORTAL_HEIGHT), 0.12], PAINT.accentGlow);
+    cable.geometry.rotateZ(-side * Math.atan2(spread, PORTAL_HEIGHT)).translate(side * (foot + spread / 2), PORTAL_HEIGHT / 2, 0);
+    parts.push(cable);
+  }
+  return paintedParts(parts);
+}
+
+/** One leg of a portal; the origin is at its top. */
+function createPortalLegGeometry() {
+  return paintedParts([
+    box([0, -24, 0], [1.6, 50, 1.6], PAINT.concrete),
+    box([0, 1.1, 0], [0.5, 0.4, 0.5], PAINT.accent),
+    box([0, -PORTAL_HEIGHT + 1, 0], [1.75, 0.2, 1.75], PAINT.accent)
+  ]);
+}
+
 const _frame = createTrackFrame();
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -47,6 +79,8 @@ export class TrackProps {
     this.arches = this._addKind(new THREE.TorusGeometry(width * 0.52, 0.32, 6, 20, Math.PI), materials.archMat, chunkCount * ARCHES_PER_CHUNK);
     this.rampGates = this._addKind(new THREE.BoxGeometry(width * 0.85, 0.35, 2.2), materials.rampMat, chunkCount);
     this.piers = this._addKind(createPierGeometry(), materials.structureMat, chunkCount);
+    this.portals = this._addKind(createPortalGeometry(), materials.structureMat, chunkCount * PORTALS_PER_CHUNK);
+    this.portalLegs = this._addKind(createPortalLegGeometry(), materials.structureMat, chunkCount * PORTALS_PER_CHUNK * 2);
   }
 
   /**
@@ -58,6 +92,9 @@ export class TrackProps {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.frustumCulled = false; // spread over the whole visible road
     for (let i = 0; i < count; i++) mesh.setMatrixAt(i, _hidden);
+    mesh.visible = false;
+    mesh.userData.shown = new Uint8Array(count);
+    mesh.userData.total = 0;
     this.root.add(mesh);
     return mesh;
   }
@@ -82,6 +119,18 @@ export class TrackProps {
 
     spline.evaluateFrame(startS + length / 2, _frame);
     this._putUpright(this.piers, slot, true, 0);
+
+    for (let p = 0; p < PORTALS_PER_CHUNK; p++) {
+      spline.evaluateFrame(startS + ((p + 0.5) / PORTALS_PER_CHUNK) * length, _frame);
+      const deck = _frame.splitUpperY;
+      const show = deck > PORTAL_MIN_DECK;
+      const index = slot * PORTALS_PER_CHUNK + p;
+      this._put(this.portals, index, show, deck);
+      for (let side = 0; side < 2; side++) {
+        _frame.position.addScaledVector(_frame.binormal, side === 0 ? -PORTAL_HALF_WIDTH : PORTAL_HALF_WIDTH * 2);
+        this._putUpright(this.portalLegs, index * 2 + side, show, deck + PORTAL_HEIGHT);
+      }
+    }
   }
 
   /** Like _put, but upright whatever the slope and banking of the road. @param {THREE.InstancedMesh} mesh @param {number} index @param {boolean} show @param {number} height */
@@ -100,6 +149,10 @@ export class TrackProps {
       mesh.setMatrixAt(index, _hidden);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    const { shown } = mesh.userData;
+    mesh.userData.total += Number(show) - shown[index];
+    shown[index] = Number(show);
+    mesh.visible = mesh.userData.total > 0; // no draw call for a kind that is nowhere in sight
   }
 
   /**
