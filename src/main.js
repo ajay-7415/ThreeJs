@@ -796,6 +796,7 @@ class GameEngine {
 
       // Cockpit HUD Updates
       cockpitHUD.updateBoost(playerVessel.boostEnergy);
+      cockpitHUD.updateGapWarning(playerVessel.physics);
       cockpitHUD.updateDodge(1 - playerVessel.physics.dodgeCooldown / CONFIG.PHYSICS.DODGE_COOLDOWN);
       cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 

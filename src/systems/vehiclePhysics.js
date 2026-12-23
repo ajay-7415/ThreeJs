@@ -46,6 +46,16 @@ const _nextFrame = createTrackFrame();
 const _aheadFrame = createTrackFrame();
 const _eTemp = new THREE.Euler(0, 0, 0, 'YXZ');
 
+/** Share of the speed above cruising that still counts over one second without boost. */
+const COASTING_SHARE = 0.46;
+
+/** Distance (m) a jump covers at least, even if the boost runs out in the air. @param {number} speed */
+export function jumpReach(speed) {
+  const { BASE_SPEED, JUMP_VELOCITY, GRAVITY } = CONFIG.PHYSICS;
+  const mean = speed > BASE_SPEED ? BASE_SPEED + (speed - BASE_SPEED) * COASTING_SHARE : speed;
+  return mean * 0.92 * (2 * JUMP_VELOCITY / GRAVITY); // a little in reserve
+}
+
 /** Shortest signed angle from a to b, in (-PI, PI]. */
 export function angleDelta(a, b) {
   let d = (b - a) % (Math.PI * 2);

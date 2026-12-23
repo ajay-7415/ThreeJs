@@ -2000,6 +2000,17 @@ body[data-colorblind="tritanopia"] {
   pointer-events: none;
 }
 
+.hud-gap-warning {
+  top: 14rem;
+  border-width: 2px;
+}
+
+.hud-gap-warning.is-now {
+  color: #10060a;
+  background: var(--neon-amber);
+  text-shadow: none;
+}
+
 .hud-route-banner.hidden {
   display: none;
 }

@@ -31,3 +31,25 @@ describe('dodge gauge', () => {
     inputSystem.resetBindings();
   });
 });
+
+describe('gap warning', () => {
+  it('appears in time, lights up when a jump will clear the gap, and goes away in the air', async () => {
+    const { trackSpline } = await import('../src/math/spline3d.js');
+    trackSpline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }]);
+    const warning = document.getElementById('hud-gap-warning');
+    const at = (s, isAirborne = false) => {
+      hud.updateGapWarning({ s, forwardVelocity: 60, isAirborne });
+      return warning.classList.contains('hidden') ? 'off' : warning.classList.contains('is-now') ? 'now' : 'soon';
+    };
+    hud.refreshKeyHints();
+    expect(warning.textContent).toContain('[V]');
+    expect(at(300)).toBe('off');
+    expect(at(360)).toBe('soon');
+    expect(at(425)).toBe('soon');
+    expect(at(435)).toBe('now');
+    expect(at(464)).toBe('now');
+    expect(at(464, true)).toBe('off');
+    expect(at(490)).toBe('off');
+    expect(at(360 + trackSpline.lapLength)).toBe('soon');
+  });
+});

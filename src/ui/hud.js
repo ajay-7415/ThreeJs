@@ -9,10 +9,15 @@
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
+import { jumpReach } from '../systems/vehiclePhysics.js';
+import { trackSpline } from '../math/spline3d.js';
 import { seededRng } from '../core/rng.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
 import { inputSystem } from '../systems/input.js';
+
+/** Seconds before a gap at which the driver is told. */
+const GAP_NOTICE_S = 2;
 
 class CockpitHUD {
   constructor() {
@@ -44,6 +49,7 @@ class CockpitHUD {
     this.elTouchDodge = document.getElementById('touch-dodge-btn');
     this.elCrosshair = document.getElementById('hud-crosshair');
     this.elRouteBanner = document.getElementById('hud-route-banner');
+    this.elGapWarning = document.getElementById('hud-gap-warning');
     this.elRadarBlips = document.getElementById('radar-blips');
     this.elGrazePopup = document.getElementById('graze-notice');
     this.elHitmarker = document.getElementById('hud-hitmarker');
@@ -385,8 +391,28 @@ class CockpitHUD {
     this.elTouchDodge?.classList.toggle('is-charging', !ready);
   }
 
+  /**
+   * Announce a gap in the road in time to react, and light up when a jump will clear it.
+   * @param {import('../systems/vehiclePhysics.js').VehiclePhysics} car
+   */
+  updateGapWarning(car) {
+    let step = 0;
+    const speed = Math.max(car.forwardVelocity, 30);
+    if (!car.isAirborne) {
+      const zone = trackSpline.featureAhead('gap', car.s, speed * GAP_NOTICE_S);
+      const L = trackSpline.lapLength;
+      const ahead = zone ? (((zone.startS - car.s) % L) + L) % L : Infinity;
+      if (zone) step = ahead + zone.endS - zone.startS < jumpReach(car.forwardVelocity) ? 2 : 1;
+    }
+    if (step === this._lastGapStep) return;
+    this._lastGapStep = step;
+    this.elGapWarning?.classList.toggle('hidden', step === 0);
+    this.elGapWarning?.classList.toggle('is-now', step === 2);
+  }
+
   /** Show the keys the player has bound. */
   refreshKeyHints() {
+    if (this.elGapWarning) this.elGapWarning.textContent = `GAP AHEAD // JUMP [${inputSystem.getKeyLabel(inputSystem.bindings.jump)}]`;
     if (this.elDodgeLabel) this.elDodgeLabel.textContent = `DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
   }
 
