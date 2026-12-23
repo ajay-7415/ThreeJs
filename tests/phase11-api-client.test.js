@@ -95,6 +95,19 @@ describe('ApiClient transport', () => {
     expect(c.online).toBe(false);
   });
 
+  it('times out when the body stalls after the headers arrived', async () => {
+    const stalled = (_url, init) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: () => new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      })
+    });
+    const c = client(fakeFetch([stalled]), { timeoutMs: 10, retries: 0 });
+    await expect(c.health()).rejects.toMatchObject({ network: true, message: expect.stringContaining('timed out') });
+  }, 3000);
+
   it('creates and keeps an anonymous device id', () => {
     const c = client(fakeFetch([]));
     const id = c.deviceId;
@@ -151,6 +164,17 @@ describe('offline fallback', () => {
     const c = client(fakeFetch([{ status: 422, body: { error: { code: 'NAME_REJECTED', message: 'name is not allowed' } } }]));
     await expect(c.submitRun(RUN, { name: 'x' })).rejects.toMatchObject({ code: 'NAME_REJECTED' });
     expect(c.local.query({ circuitId: CIRCUIT_REGISTRY[2].id, laps: 1, period: 'all', week: '', limit: 10 }).total).toBe(0);
+  });
+
+  it('a full local board keeps the best of every circuit, not only the short ones', () => {
+    const board = new LocalLeaderboard(new MemoryStorage());
+    const run = { laps: 1, shipIndex: 0, name: 'ACE', now: 1 };
+    board.submit({ ...run, circuitId: 'long', timeMs: 300_000 });
+    for (let i = 0; i < 250; i++) board.submit({ ...run, circuitId: 'short', timeMs: 40_000 + i });
+    const q = { laps: 1, period: 'all', week: '', limit: 500 };
+    expect(board.query({ ...q, circuitId: 'long' }).total).toBe(1);
+    expect(board.query({ ...q, circuitId: 'short' }).total).toBe(199);
+    expect(board.submit({ ...run, circuitId: 'long', timeMs: 290_000 }).rank.all).toBe(1);
   });
 
   it('ignores corrupt local data', () => {

@@ -139,6 +139,31 @@ describe('LeaderboardDebrief', () => {
     expect(rejected.panel.root.querySelector('.lb-status').textContent).toContain('time mismatch');
   });
 
+  it('a late answer for the previous race does not mark the new one as submitted', async () => {
+    let answer;
+    const client = fakeClient();
+    client.submitRun.mockImplementationOnce(() => new Promise((_resolve, reject) => { answer = reject; }));
+    const { panel, root } = setup(client);
+    panel.show(RESULT, RUN);
+    const first = panel.submit();
+    const next = { ...RUN, finishMs: RUN.finishMs - 1000 };
+    panel.show(RESULT, next);
+    const before = root.querySelector('.lb-status').textContent;
+    answer(new ApiError('no', { status: 422, code: 'RUN_REJECTED' }));
+    await first;
+    expect(root.querySelector('.lb-status').textContent).toBe(before);
+
+    let accept;
+    const accepted = await client.submitRun(next, { name: 'NEON' });
+    client.submitRun.mockImplementationOnce(() => new Promise((resolve) => { accept = resolve; }));
+    const second = panel.submit();
+    panel.show(RESULT, RUN);
+    accept(accepted);
+    await second;
+    expect(panel.submitted).toBe(false);
+    expect(root.querySelector('.lb-submit').disabled).toBe(false);
+  });
+
   it('validates the name locally, submits on Enter and keeps keys from the game', async () => {
     const { panel, client, root } = setup();
     const windowKeys = vi.fn();
@@ -169,6 +194,18 @@ describe('LeaderboardsView', () => {
     const view = new LeaderboardsView({ client, doc: document, onGhostSelected, getSelectedGhost: () => selected, onClearGhost: () => { selected = null; } }).init();
     return { view, client, row, onGhostSelected, overlay: document.querySelector('.lb-overlay') };
   }
+
+  it('keeps the ghost picked last when an earlier download ends after it', async () => {
+    const { view, client, onGhostSelected } = setup();
+    const slowGhost = await client.ghost(10);
+    let finishSlow;
+    client.ghost.mockImplementationOnce(() => new Promise((resolve) => { finishSlow = resolve; }));
+    const slow = view.raceGhost(10);
+    await view.raceGhost(20);
+    finishSlow(slowGhost);
+    await slow;
+    expect(onGhostSelected.mock.calls.map(([g]) => g.entryId)).toEqual([20]);
+  });
 
   it('adds a LEADERBOARDS button that opens an accessible dialog', async () => {
     const { view, row, overlay, client } = setup();

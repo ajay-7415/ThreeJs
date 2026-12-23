@@ -104,6 +104,26 @@ export function generateDeviceId() {
 }
 
 /**
+ * Trim a list of runs evenly: every board (circuit + laps) keeps its fastest runs. Trimming by
+ * time alone would delete the long circuits first.
+ * @template {{ id: number, circuitId: string, laps: number, timeMs: number }} T
+ * @param {T[]} runs
+ * @param {number} max
+ * @returns {T[]}
+ */
+function keepBestPerBoard(runs, max) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  const placed = [...runs].sort((a, b) => a.timeMs - b.timeMs || a.id - b.id).map((run) => {
+    const key = `${run.circuitId}:${run.laps}`;
+    const place = (counts.get(key) || 0) + 1;
+    counts.set(key, place);
+    return { run, place };
+  });
+  return placed.sort((a, b) => a.place - b.place).slice(0, max).map((p) => p.run);
+}
+
+/**
  * Leaderboard kept in localStorage when the server is unreachable. It only
  * holds this player's own runs and they are unverified, so the UI labels it.
  */
@@ -129,9 +149,7 @@ export class LocalLeaderboard {
     const id = all.reduce((m, e) => Math.max(m, Number(e.id) || 0), 0) + 1;
     const prevBest = this._best(all, run.circuitId, run.laps, null);
     all.push({ id, circuitId: run.circuitId, laps: run.laps, timeMs: run.timeMs, shipIndex: run.shipIndex, name: run.name, createdAt: run.now, week: isoWeekKey(run.now) });
-    // keep the fastest entries if the list grows too long
-    all.sort((a, b) => a.timeMs - b.timeMs || a.id - b.id);
-    writeJson(this.storage, LOCAL_BOARD_KEY, all.slice(0, LOCAL_BOARD_MAX));
+    writeJson(this.storage, LOCAL_BOARD_KEY, keepBestPerBoard(all, LOCAL_BOARD_MAX));
     const q = { circuitId: run.circuitId, laps: run.laps };
     return {
       entryId: id,
@@ -287,6 +305,7 @@ export class ApiClient {
     const timer = setTimeout(() => ctrl?.abort(), this.timeoutMs);
     /** @type {Response} */
     let res;
+    let data = null;
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, {
         method,
@@ -294,17 +313,16 @@ export class ApiClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: ctrl?.signal
       });
+      // Read the body under the same timeout: a server can stall after sending its headers.
+      data = await res.json().catch((err) => {
+        if (err?.name === 'AbortError') throw err;
+        return null; // not JSON
+      });
     } catch (err) {
       const aborted = /** @type {any} */ (err)?.name === 'AbortError';
       throw new ApiError(aborted ? 'leaderboard server timed out' : 'leaderboard server unreachable', { network: true });
     } finally {
       clearTimeout(timer);
-    }
-    let data = null;
-    try {
-      data = await res.json();
-    } catch {
-      data = null;
     }
     if (!res.ok) {
       const info = data && data.error ? data.error : {};

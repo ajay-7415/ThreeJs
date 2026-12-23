@@ -232,6 +232,7 @@ export class LeaderboardDebrief {
     if (this.submitBtn) this.submitBtn.disabled = true;
     this._status('Verifying your run…');
     this.pending = this._submit(run, name).finally(() => {
+      if (this.run !== run) return;
       this.busy = false;
       if (this.submitBtn && !this.submitted) this.submitBtn.disabled = false;
     });
@@ -239,6 +240,7 @@ export class LeaderboardDebrief {
   }
 
   /**
+   * The player can finish another race while this waits; the panel then belongs to that run.
    * @param {import('../../shared/protocol.js').RunPackage} run
    * @param {string} name
    */
@@ -246,6 +248,7 @@ export class LeaderboardDebrief {
     try {
       const res = await this.client.submitRun(run, { name });
       this.client.playerName = res.name;
+      if (this.run !== run) return;
       this.submitted = true;
       if (this.input) this.input.disabled = true;
       if (this.submitBtn) this.submitBtn.textContent = 'SUBMITTED';
@@ -254,10 +257,11 @@ export class LeaderboardDebrief {
         ? `Server offline: saved to your local board (unverified). ${formatRaceTime(res.timeMs)} · ${ranks}`
         : `Verified ${formatRaceTime(res.timeMs)} · ${ranks}`, res.offline ? 'offline' : 'ok');
       const data = await this.client.leaderboard({ circuitId: res.circuitId, laps: res.laps, period: Period.ALL_TIME, limit: 10 });
-      if (this.board && this.doc) {
+      if (this.run === run && this.board && this.doc) {
         this.board.replaceChildren(renderLeaderboardTable(this.doc, data, { caption: data.offline ? 'LOCAL BOARD (OFFLINE)' : 'TOP 10 · ALL TIME' }));
       }
     } catch (err) {
+      if (this.run !== run) return;
       this._status(describeApiError(err), 'error');
       if (err instanceof ApiError && err.code === 'NAME_REJECTED') this.input?.focus();
     }
@@ -283,6 +287,7 @@ export class LeaderboardsView {
     /** @type {HTMLElement|null} */ this.opener = null;
     /** @type {'all'|'week'} */ this.period = Period.ALL_TIME;
     this._seq = 0;
+    this._ghostSeq = 0;
     /** @type {Promise<void>|null} */ this.pending = null;
   }
 
@@ -427,19 +432,23 @@ export class LeaderboardsView {
    * @param {number} entryId
    */
   async raceGhost(entryId) {
+    const seq = ++this._ghostSeq; // only the latest pick counts, whichever download ends first
     this._status('Downloading ghost…');
     try {
       const ghost = await this.client.ghost(entryId);
+      if (seq !== this._ghostSeq) return;
       this.onGhostSelected(ghost);
       const laps = ghost.run.setup.laps;
       this._status(`Ghost of ${ghost.name} (${formatRaceTime(ghost.timeMs)}) selected. Start a TIME TRIAL on ${circuitLabel(ghost.run.setup.circuitIndex)}, ${laps} lap${laps === 1 ? '' : 's'}, to race it.`, 'ok');
       this._renderGhostLine();
     } catch (err) {
+      if (seq !== this._ghostSeq) return;
       this._status(describeApiError(err), 'error');
     }
   }
 
   clearGhost() {
+    this._ghostSeq++;
     this.onClearGhost();
     this._renderGhostLine();
     this._status('Ghost cleared: Time Trials use your own best again.');
