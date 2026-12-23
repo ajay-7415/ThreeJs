@@ -17,9 +17,15 @@ export { checkDeviceId };
  * small local leaderboard, not a moderation system.
  */
 const BLOCKED_SUBSTRINGS = Object.freeze([
-  'fuck', 'shit', 'cunt', 'bitch', 'whore', 'slut', 'nigg', 'fag', 'retard', 'rapist', 'nazi', 'hitler',
+  'fuck', 'shit', 'cunt', 'bitch', 'whore', 'slut', 'fag', 'retard', 'rapist', 'nazi', 'hitler',
   'pussy', 'penis', 'vagina', 'asshole', 'dickhead', 'wank', 'twat', 'bollock'
 ]);
+
+/**
+ * Blocked anywhere, but only with a doubled "g": matched before repeats are folded, because
+ * the folded form is also inside NIGHT, KNIGHT and MIDNIGHT.
+ */
+const BLOCKED_UNFOLDED = /n+i+g{2,}/;
 
 /** Blocked only as a whole word (they appear inside innocent names: Cassandra, Hancock). */
 const BLOCKED_WORDS = Object.freeze(['ass', 'cock', 'dick', 'cum', 'sex', 'rape', 'tit', 'tits', 'porn', 'anal']);
@@ -46,6 +52,7 @@ export function containsProfanity(name) {
   for (const bad of BLOCKED_SUBSTRINGS) {
     if (flat.includes(bad.replace(/(.)\1+/g, '$1'))) return true;
   }
+  if (BLOCKED_UNFOLDED.test(normaliseForFilter(name, false))) return true;
   // Whole words are compared without folding repeats, so "AS" is not "ASS".
   const words = name.normalize('NFKD').toLowerCase().split(/[^a-z0-9@$!|]+/).map((w) => normaliseForFilter(w, false)).filter(Boolean);
   for (const w of words) {
