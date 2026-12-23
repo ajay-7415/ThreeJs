@@ -20,6 +20,9 @@ import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 /** Lateral speed into a guardrail (m/s) that counts as an impact rather than a slide. */
 export const WALL_IMPACT_SPEED = 8;
 
+/** Distance from the middle of the car to its wheels (m): how far one side drops when it leans. */
+const HALF_TRACK = 0.95;
+
 // Pre-allocated module scratch objects (§1.2)
 const _vWorldPos = new THREE.Vector3();
 const _vForward = new THREE.Vector3();
@@ -582,8 +585,11 @@ export class VehiclePhysics {
     const dInterp = this.prevD + (this.d - this.prevD) * alpha;
     // Interpolate the total elevation. At takeoff the ramp height becomes airborne height.
     const startHeight = this.prevH + this.prevRampHeight;
-    const hInterp = startHeight + (this.h + this.rampHeight - startHeight) * alpha;
+    let hInterp = startHeight + (this.h + this.rampHeight - startHeight) * alpha;
     trackSpline.evaluateFrame(sInterp, _trackFrame);
+    const rollInterp = this.prevRoll + (this.roll - this.prevRoll) * alpha - _trackFrame.roll;
+    // Lean on the low wheels instead of pushing them through the road.
+    if (!this.isBarrelRolling) hInterp += Math.abs(Math.sin(rollInterp)) * HALF_TRACK;
     outPos.copy(_trackFrame.position).addScaledVector(_trackFrame.binormal, dInterp)
       .addScaledVector(_trackFrame.normal, hInterp);
 
@@ -597,7 +603,6 @@ export class VehiclePhysics {
 
     // Apply vehicle body pitch, yaw, roll offsets
     const pitchInterp = this.prevPitch + (this.pitch - this.prevPitch) * alpha - _trackFrame.pitch;
-    const rollInterp = this.prevRoll + (this.roll - this.prevRoll) * alpha - _trackFrame.roll;
     const yawInterp = this.prevYaw + (this.yaw - this.prevYaw) * alpha - _trackFrame.yaw;
 
     _qTemp.setFromEuler(_eTemp.set(pitchInterp, angleDelta(0, yawInterp), rollInterp, 'YXZ'));

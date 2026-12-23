@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import * as THREE from 'three';
 import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { CONFIG } from '../src/config/constants.js';
@@ -83,6 +84,27 @@ describe('dodge', () => {
     });
     expect(min).toBeGreaterThanOrEqual(12);
     expect(p.d).toBeLessThan(CONFIG.PHYSICS.MAX_LANE_X + 2);
+  });
+
+  it('leans hard without pushing the low wheels through the road', () => {
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const wheel = new THREE.Vector3();
+    let lean = 0;
+    let lowest = Infinity;
+    for (let i = 0; i < 40; i++) {
+      drive(p, STEP, () => ({ steer: 1, dodge: i === 0 }));
+      p.getInterpolatedTransform(0.5, pos, quat);
+      const s = (p.prevS + p.s) / 2;
+      const road = trackSpline.evaluateFrame(s);
+      for (const side of [-1, 1]) {
+        wheel.set(side * 0.95, 0, 0).applyQuaternion(quat).add(pos).sub(road.position);
+        lowest = Math.min(lowest, wheel.dot(road.normal));
+      }
+      lean = Math.max(lean, Math.abs(p.roll - road.roll));
+    }
+    expect(lean).toBeGreaterThan(0.3);
+    expect(lowest).toBeGreaterThan(-0.03);
   });
 
   it('cannot throw the car off the skyway deck', () => {
