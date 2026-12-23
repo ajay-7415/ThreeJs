@@ -135,6 +135,7 @@ class PhysicsSystem {
       this._fixedUpdate(STEP, inputActions, difficultyFactor);
       this.accumulator -= STEP;
     }
+    if (steps > 0) inputSystem.clearTaps();
 
     // Spiral of death safeguard
     if (this.accumulator >= STEP) {

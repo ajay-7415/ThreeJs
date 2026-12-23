@@ -2,7 +2,7 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Multi-Modal Input System & Controller Hub
  * GEMINI.md §4.4 & §8 Standard:
  * - Decoupled abstract action state
- * - Keyboard: WASD / Arrows / Space / Shift / X / Q / E / F / C / R / P / 1-3
+ * - Keyboard: WASD / Arrows / Space / Shift / X / Q / E / F / C / R / P / Z / 1-3
  * - Mouse cursor-guided steering with lateral interpolation
  * - HTML5 Gamepad API with dead-zone handling and vibration rumble
  * - Full keybinding rebinding API matching menus.js:
@@ -18,6 +18,7 @@ export const DEFAULT_KEYBINDS = {
   steerRight: 'KeyD',
   boost: 'Space',
   brake: 'ShiftLeft',
+  dodge: 'KeyZ',
   fire: 'KeyX',
   secondaryFire: 'KeyQ',
   parry: 'KeyF',
@@ -26,6 +27,16 @@ export const DEFAULT_KEYBINDS = {
   rearView: 'KeyR',
   photoMode: 'KeyP'
 };
+
+/**
+ * Moves that belong to the simulation: they are polled like steering, but a tap shorter than a
+ * frame still counts, because it is remembered until a fixed step has seen it.
+ */
+const TAP_ACTIONS = ['dodge'];
+const TOUCH_TAPS = { 'touch-dodge-btn': 'dodge' };
+
+/** Keys tried for an action added after the save was made, when its default is already taken. */
+const SPARE_KEYS = ['KeyZ', 'KeyV', 'KeyG', 'KeyH', 'KeyB', 'KeyN', 'KeyT', 'KeyY'];
 
 /** Actions fired once per key press. If two share a key, the first one listed wins. */
 const PRESS_ACTIONS = /** @type {Array<[string, () => void]>} */ ([
@@ -46,6 +57,11 @@ const PRESS_ACTIONS = /** @type {Array<[string, () => void]>} */ ([
 function mergeBindings(saved) {
   const merged = { ...DEFAULT_KEYBINDS, ...(saved || {}) };
   if (merged.fire === merged.boost) merged.fire = DEFAULT_KEYBINDS.fire;
+  for (const action of TAP_ACTIONS) {
+    if (saved?.[action]) continue;
+    const used = Object.keys(merged).filter((a) => a !== action).map((a) => merged[a]);
+    if (used.includes(merged[action])) merged[action] = SPARE_KEYS.find((k) => !used.includes(k));
+  }
   return merged;
 }
 
@@ -79,7 +95,8 @@ export class InputSystem {
       fire: false,
       pause: false,
       pitchUp: false,
-      pitchDown: false
+      pitchDown: false,
+      dodge: false
     };
 
     // Remappable Keybindings
@@ -95,6 +112,9 @@ export class InputSystem {
     this.touchSteer = 0;
     this.touchBoost = false;
     this.touchPointers = new Map();
+    /** Taps no fixed step has seen yet. @type {Record<string, boolean>} */
+    this.taps = { dodge: false };
+    this.gamepadHeld = { dodge: false };
     this.abortController = new AbortController();
 
     this._bindListeners();
@@ -170,10 +190,17 @@ export class InputSystem {
     this.actions.pause = false;
     this.actions.pitchUp = false;
     this.actions.pitchDown = false;
+    this.actions.dodge = false;
+    this.clearTaps();
     this.listeningForAction = null;
     this._rebindCallback = null;
     // The key-up is lost when the window loses focus while rear view is held.
     eventBus.emit(Events.REAR_VIEW_TOGGLE, false);
+  }
+
+  /** Forget remembered taps: a fixed step has used them, or they came before the race started. */
+  clearTaps() {
+    this.taps.dodge = false;
   }
 
   _bindListeners() {
@@ -211,6 +238,8 @@ export class InputSystem {
 
         // Menu shortcuts (notably C for Career) must not switch camera views.
         if (!gameState.is(GameState.PLAYING) || e.repeat) return;
+        const tap = TAP_ACTIONS.find((action) => this.bindings[action] === e.code);
+        if (tap) this.taps[tap] = true;
         // Gameplay Shortcuts
         const press = PRESS_ACTIONS.find(([action]) => this.bindings[action] === e.code);
         if (press) {
@@ -280,6 +309,7 @@ export class InputSystem {
           control.setPointerCapture?.(e.pointerId);
           if (control.id === 'touch-emp-btn') eventBus.emit(Events.PLAYER_EMP);
           else if (control.id === 'touch-fire-btn') eventBus.emit(Events.PLAYER_FIRE);
+          else if (TOUCH_TAPS[control.id]) this.taps[TOUCH_TAPS[control.id]] = true;
           else {
             this.touchPointers.set(e.pointerId, control.id);
             syncTouch();
@@ -343,6 +373,7 @@ export class InputSystem {
     this.actions.brake = kbBrake || this.gamepadBrake;
     this.actions.pitchUp = this.keys.has('KeyS') || this.keys.has('ArrowDown');
     this.actions.pitchDown = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    this.actions.dodge = this.taps.dodge || this.gamepadHeld.dodge || this.keys.has(this.bindings.dodge);
 
     return this.actions;
   }
@@ -350,6 +381,7 @@ export class InputSystem {
   _pollGamepad() {
     this.gamepadBoost = false;
     this.gamepadBrake = false;
+    this.gamepadHeld.dodge = false;
 
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads();
@@ -370,9 +402,10 @@ export class InputSystem {
     if (gp.buttons[0]?.pressed || gp.buttons[7]?.value > 0.5) {
       this.gamepadBoost = true;
     }
-    if (gp.buttons[6]?.value > 0.5 || gp.buttons[1]?.pressed) {
+    if (gp.buttons[6]?.value > 0.5) {
       this.gamepadBrake = true;
     }
+    this.gamepadHeld.dodge = !!gp.buttons[1]?.pressed;
 
     if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) {
       if (!this._lastGpFire) eventBus.emit(Events.PLAYER_FIRE);

@@ -104,6 +104,43 @@ describe('remapped keys', () => {
   });
 });
 
+describe('dodge input', () => {
+  it('counts a tap that started and ended between two frames, exactly once', () => {
+    press(DEFAULT_KEYBINDS.dodge);
+    key('keyup', DEFAULT_KEYBINDS.dodge);
+    expect(inputSystem.poll(0.016).dodge).toBe(true);
+    expect(inputSystem.poll(0.016).dodge).toBe(true); // still waiting for a fixed step
+    inputSystem.clearTaps();
+    expect(inputSystem.poll(0.016).dodge).toBe(false);
+  });
+
+  it('is on gamepad button B, which no longer brakes', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    const pads = [{ axes: [0, 0], buttons }];
+    Object.defineProperty(navigator, 'getGamepads', { value: () => pads, configurable: true });
+    try {
+      buttons[1] = { pressed: true, value: 1 };
+      expect(inputSystem.poll(0.016)).toMatchObject({ dodge: true, brake: false });
+      buttons[1] = { pressed: false, value: 0 };
+      buttons[6] = { pressed: true, value: 1 };
+      expect(inputSystem.poll(0.016)).toMatchObject({ dodge: false, brake: true });
+    } finally {
+      delete navigator.getGamepads;
+    }
+  });
+
+  it('takes a free key when an older save already uses its default', () => {
+    const before = { ...DEFAULT_KEYBINDS };
+    delete before.dodge;
+    saveSystem.setSetting('keybinds', { ...before, parry: DEFAULT_KEYBINDS.dodge });
+    const old = new InputSystem();
+    old.destroy();
+    expect(old.bindings.parry).toBe(DEFAULT_KEYBINDS.dodge);
+    const keys = Object.values(old.bindings);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
 describe('weapon selection', () => {
   it('asks once, equips once and announces once', () => {
     const weapons = new WeaponSystem();

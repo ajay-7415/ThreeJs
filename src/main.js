@@ -730,6 +730,7 @@ class GameEngine {
       if (raceSession.holdsPhysics) {
         // Start lights: the grid is held until GO.
         raceSession.tickCountdown(rawDt);
+        inputSystem.clearTaps();
       } else {
         // Fixed-Timestep Physics Simulation (60Hz) with render interpolation
         physicsSystem.step(rawDt, actions, progressionEngine.difficultyFactor);

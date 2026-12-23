@@ -40,6 +40,16 @@ describe('race controls', () => {
     expect(inputSystem.poll(0.016).steer).toBe(0);
   });
 
+  it('dodges once per tap while another finger keeps steering', () => {
+    pointer('touch-right-btn', 'pointerdown', 4);
+    pointer('touch-dodge-btn', 'pointerdown', 5);
+    pointer('touch-dodge-btn', 'pointerup', 5);
+    expect(inputSystem.poll(0.016)).toMatchObject({ steer: 1, dodge: true });
+    inputSystem.clearTaps();
+    expect(inputSystem.poll(0.016)).toMatchObject({ steer: 1, dodge: false });
+    pointer('touch-right-btn', 'pointerup', 4);
+  });
+
   it('requests pause from the button and Escape, ignoring auto-repeat and open settings', () => {
     let requests = 0;
     const off = eventBus.on(Events.TOGGLE_PAUSE, () => requests++);
