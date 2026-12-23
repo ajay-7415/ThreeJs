@@ -474,6 +474,7 @@ export class PlayerVessel {
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * rawDt);
     this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
     this.shieldMat.uniforms.uParryActive.value = this.isParrying ? 1.0 : 0.0;
+    if (this.physics.respawnProtection > 0) this.triggerShieldImpact(0.45 + 0.2 * Math.sin(this.physics.respawnProtection * 20)); // shown as a pulsing shield
     this.shieldDome.visible = this.shield > 0 && !this.showroom;
 
     // Update EMP Shockwave Ring Expansion
