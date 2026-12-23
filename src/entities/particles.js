@@ -4,7 +4,7 @@
  * - Zero hot-path allocations (pre-allocated Float32Array point buffers)
  * - Plasma thruster exhaust sparks
  * - Supersonic warp velocity streaks
- * - Heavy kinetic explosion debris bursts
+ * - Coloured bursts: explosion debris, dodge trails, landing dust and scrape sparks
  * - Dynamic particle caps based on adaptive quality tier
  */
 
@@ -13,6 +13,31 @@ import { CONFIG } from '../config/constants.js';
 
 /** Y coordinate for dead / unspawned pooled particles: far below anything visible. */
 export const PARKED_Y = -1e5;
+
+const SPRITE_SIZE = 32;
+
+/** Soft round dot; without it points are drawn as hard squares. */
+function createDotTexture() {
+  const data = new Uint8Array(SPRITE_SIZE * SPRITE_SIZE * 4);
+  const mid = (SPRITE_SIZE - 1) / 2;
+  for (let i = 0; i < SPRITE_SIZE * SPRITE_SIZE; i++) {
+    const r = Math.hypot((i % SPRITE_SIZE) - mid, Math.floor(i / SPRITE_SIZE) - mid) / mid;
+    const v = Math.round(255 * Math.max(0, 1 - r) ** 1.4);
+    data.fill(v, i * 4, i * 4 + 4);
+  }
+  const texture = new THREE.DataTexture(data, SPRITE_SIZE, SPRITE_SIZE);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Colours for `burst`. */
+export const BurstColor = Object.freeze({
+  EXPLOSION: new THREE.Color(0xffaa00),
+  DUST: new THREE.Color(0x5a7190),
+  SPARK: new THREE.Color(0xffd27a)
+});
 
 class ParticleSystem {
   constructor() {
@@ -38,12 +63,17 @@ class ParticleSystem {
     this.expPos = new Float32Array(this.expCount * 3);
     this.expVel = new Float32Array(this.expCount * 3);
     this.expLife = new Float32Array(this.expCount);
+    this.expMaxLife = new Float32Array(this.expCount);
+    this.expGravity = new Float32Array(this.expCount);
+    this.expBase = new Float32Array(this.expCount * 3); // colour at birth
+    this.expColor = new Float32Array(this.expCount * 3); // colour now, fading to black
 
     this.thrustPoints = null;
     this.warpPoints = null;
     this.expPoints = null;
 
     this.qualityScale = 1.0;
+    this._expCursor = 0;
 
     this._initBuffers();
   }
@@ -54,11 +84,14 @@ class ParticleSystem {
     for (let i = 0; i < this.thrustCount; i++) this.thrustPos[i * 3 + 1] = PARKED_Y;
     for (let i = 0; i < this.expCount; i++) this.expPos[i * 3 + 1] = PARKED_Y;
 
+    const map = createDotTexture();
+
     // 1. Thrusters
     this.thrustGeo.setAttribute('position', new THREE.BufferAttribute(this.thrustPos, 3));
     this.thrustGeo.setAttribute('color', new THREE.BufferAttribute(this.thrustColor, 3));
     const thrustMat = new THREE.PointsMaterial({
-      size: 0.45,
+      size: 0.6,
+      map,
       vertexColors: true,
       transparent: true,
       opacity: 0.85,
@@ -80,7 +113,8 @@ class ParticleSystem {
     this.warpGeo.setAttribute('position', new THREE.BufferAttribute(this.warpPos, 3));
     const warpMat = new THREE.PointsMaterial({
       color: 0x00ffff,
-      size: 0.6,
+      map,
+      size: 0.8,
       transparent: true,
       opacity: 0.65,
       blending: THREE.AdditiveBlending,
@@ -89,14 +123,16 @@ class ParticleSystem {
     this.warpPoints = new THREE.Points(this.warpGeo, warpMat);
     this.root.add(this.warpPoints);
 
-    // 3. Explosions
+    // 3. Bursts
     for (let i = 0; i < this.expCount; i++) {
       this.expLife[i] = 0;
     }
     this.expGeo.setAttribute('position', new THREE.BufferAttribute(this.expPos, 3));
+    this.expGeo.setAttribute('color', new THREE.BufferAttribute(this.expColor, 3));
     const expMat = new THREE.PointsMaterial({
-      color: 0xffaa00,
-      size: 0.85,
+      vertexColors: true,
+      map,
+      size: 1.1,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
@@ -104,6 +140,7 @@ class ParticleSystem {
     });
     this.expPoints = new THREE.Points(this.expGeo, expMat);
     this.expPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
+    this.expPoints.visible = false; // drawn only while something is alive
     this.root.add(this.expPoints);
   }
 
@@ -142,27 +179,58 @@ class ParticleSystem {
 
   spawnExplosion(x, y, z, count = 40) {
     const actualCount = Math.min(count, Math.floor(this.expCount * this.qualityScale));
-    let spawned = 0;
-
-    for (let i = 0; i < this.expCount && spawned < actualCount; i++) {
-      if (this.expLife[i] <= 0) {
-        const idx = i * 3;
-        this.expPos[idx] = x;
-        this.expPos[idx + 1] = y;
-        this.expPos[idx + 2] = z;
-
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.random() * Math.PI;
-        const speed = 12 + Math.random() * 28;
-
-        this.expVel[idx] = Math.sin(phi) * Math.cos(theta) * speed;
-        this.expVel[idx + 1] = Math.cos(phi) * speed * 0.7;
-        this.expVel[idx + 2] = Math.sin(phi) * Math.sin(theta) * speed;
-
-        this.expLife[i] = 0.6 + Math.random() * 0.4;
-        spawned++;
-      }
+    for (let n = 0; n < actualCount; n++) {
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI;
+      const speed = 12 + Math.random() * 28;
+      if (!this._spawn(x, y, z, Math.sin(phi) * Math.cos(theta) * speed, Math.cos(phi) * speed * 0.7,
+        Math.sin(phi) * Math.sin(theta) * speed, BurstColor.EXPLOSION, 0.6 + Math.random() * 0.4, 9.8)) return;
     }
+  }
+
+  /**
+   * Small directed burst. The count follows the quality tier.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} z
+   * @param {number} vx  common velocity (m/s)
+   * @param {number} vy
+   * @param {number} vz
+   * @param {number} spread  random speed added on each axis (m/s)
+   * @param {THREE.Color} color
+   * @param {number} life  seconds
+   * @param {number} gravity  m/s^2
+   * @param {number} count  at full quality
+   */
+  burst(x, y, z, vx, vy, vz, spread, color, life, gravity, count) {
+    const n = Math.ceil(count * this.qualityScale);
+    for (let i = 0; i < n; i++) {
+      if (!this._spawn(x, y, z, vx + (Math.random() - 0.5) * 2 * spread, vy + (Math.random() - 0.5) * spread,
+        vz + (Math.random() - 0.5) * 2 * spread, color, life * (0.7 + Math.random() * 0.6), gravity)) return;
+    }
+  }
+
+  /** @returns {boolean} false when every particle is in use */
+  _spawn(x, y, z, vx, vy, vz, color, life, gravity) {
+    for (let n = 0; n < this.expCount; n++) {
+      const i = this._expCursor;
+      this._expCursor = (i + 1) % this.expCount;
+      if (this.expLife[i] > 0) continue;
+      const idx = i * 3;
+      this.expPos[idx] = x;
+      this.expPos[idx + 1] = y;
+      this.expPos[idx + 2] = z;
+      this.expVel[idx] = vx;
+      this.expVel[idx + 1] = vy;
+      this.expVel[idx + 2] = vz;
+      this.expBase[idx] = this.expColor[idx] = color.r;
+      this.expBase[idx + 1] = this.expColor[idx + 1] = color.g;
+      this.expBase[idx + 2] = this.expColor[idx + 2] = color.b;
+      this.expLife[i] = this.expMaxLife[i] = life;
+      this.expGravity[i] = gravity;
+      return true;
+    }
+    return false;
   }
 
   update(dt, playerZ, isBoosting) {
@@ -201,7 +269,7 @@ class ParticleSystem {
       this.warpGeo.attributes.position.needsUpdate = true;
     }
 
-    // 3. Update Explosions
+    // 3. Update Bursts
     let hasActiveExp = false;
     for (let i = 0; i < this.expCount; i++) {
       if (this.expLife[i] > 0) {
@@ -215,12 +283,18 @@ class ParticleSystem {
         this.expPos[idx] += this.expVel[idx] * dt;
         this.expPos[idx + 1] += this.expVel[idx + 1] * dt;
         this.expPos[idx + 2] += this.expVel[idx + 2] * dt;
-        this.expVel[idx + 1] -= 9.8 * dt; // Gravity on debris
+        this.expVel[idx + 1] -= this.expGravity[i] * dt;
+        const fade = this.expLife[i] / this.expMaxLife[i];
+        this.expColor[idx] = this.expBase[idx] * fade;
+        this.expColor[idx + 1] = this.expBase[idx + 1] * fade;
+        this.expColor[idx + 2] = this.expBase[idx + 2] * fade;
       }
     }
     if (hasActiveExp) {
       this.expGeo.attributes.position.needsUpdate = true;
+      this.expGeo.attributes.color.needsUpdate = true;
     }
+    this.expPoints.visible = hasActiveExp;
   }
 }
 
