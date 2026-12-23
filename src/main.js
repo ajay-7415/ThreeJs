@@ -71,7 +71,10 @@ function setShowroom(active) {
   playerVessel.setShowroom(active);
   trackManager.setShowroom(active);
   particleSystem.root.visible = !active;
-  if (active) grandPrixGrid.root.visible = false;
+  if (active) {
+    grandPrixGrid.root.visible = false;
+    motionFx.ring.visible = false;
+  }
 }
 
 class GameEngine {
@@ -132,6 +135,7 @@ class GameEngine {
       renderEngine.scene.add(playerVessel.root);
       renderEngine.scene.add(obstacleManager.root);
       renderEngine.scene.add(particleSystem.root);
+      renderEngine.scene.add(motionFx.ring);
       renderEngine.scene.add(bossManager.root);
       renderEngine.scene.add(weaponSystem.root);
       renderEngine.scene.add(grandPrixGrid.root);

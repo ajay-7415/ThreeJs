@@ -254,6 +254,8 @@ class ProceduralAudioEngine {
   _bindEvents() {
     eventBus.on(Events.ORB_COLLECTED, () => this.playOrbChime());
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
+    eventBus.on(Events.AIRBORNE_LAUNCH, (_isMega, source) => { if (source === 'jump') this.playJump(); });
+    eventBus.on(Events.AIRBORNE_LANDING, (impact) => this.playLanding(impact));
     eventBus.on(Events.DODGE_START, () => this.playDodgeWhoosh());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
     eventBus.on(Events.HAZARD_SMASHED, () => this.playExplosion(false));
@@ -619,6 +621,37 @@ class ProceduralAudioEngine {
     osc.start(now);
     osc.stop(now + 0.11);
 
+    osc.onended = () => {
+      this.activeVoiceCount--;
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /** Rising thruster chirp. */
+  playJump() {
+    this._playTone('triangle', 170, 520, 0.2, 0.3);
+  }
+
+  /** Suspension thud, louder for a harder landing. @param {number} impact vertical speed (m/s) */
+  playLanding(impact) {
+    this._playTone('sine', 120, 38, 0.24, Math.min(0.7, impact * 0.03));
+  }
+
+  _playTone(type, fromHz, toHz, seconds, level) {
+    if (!this.ctx || !this.isUnlocked || level <= 0 || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(fromHz, now);
+    osc.frequency.exponentialRampToValueAtTime(toHz, now + seconds);
+    strike(gain.gain, now, level, now + seconds);
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + seconds + 0.02);
     osc.onended = () => {
       this.activeVoiceCount--;
       osc.disconnect();

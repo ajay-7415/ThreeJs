@@ -2,13 +2,16 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { particleSystem, BurstColor } from '../src/entities/particles.js';
 import { MotionFx } from '../src/entities/motionFx.js';
+import { eventBus, Events } from '../src/core/eventBus.js';
+import { trackSpline } from '../src/math/spline3d.js';
 
 function fakeCar() {
   return {
     renderPosition: new THREE.Vector3(0, 1, 0),
     meshGroup: new THREE.Group(),
     engineColor: new THREE.Color(0x00ffff),
-    physics: { isDodging: false, dodgeDir: 0 }
+    renderS: 0,
+    physics: { isDodging: false, dodgeDir: 0, isAirborne: false, d: 0, h: 0, rampHeight: 0 }
   };
 }
 
@@ -81,5 +84,43 @@ describe('dodge trail', () => {
     const car = fakeCar();
     for (let i = 0; i < 30; i++) fx.update(1 / 60, car);
     expect(alive()).toBe(0);
+  });
+});
+
+describe('jump effects', () => {
+  it('kick up dust on landing, and sparks when it is hard', () => {
+    const fx = new MotionFx();
+    const car = fakeCar();
+    const count = (impact) => {
+      settle();
+      eventBus.emit(Events.AIRBORNE_LANDING, impact);
+      fx.update(1 / 60, car);
+      return alive();
+    };
+    const soft = count(6);
+    expect(soft).toBeGreaterThan(0);
+    expect(count(16)).toBeGreaterThan(soft);
+    settle();
+  });
+
+  it('put a ring on the surface below the car, only while it is in the air', () => {
+    trackSpline.configureCircuit(0, null, [{ type: 'split', startS: 720, endS: 1020, upperY: 6.2 }]);
+    const fx = new MotionFx();
+    const car = fakeCar();
+    fx.update(1 / 60, car);
+    expect(fx.ring.visible).toBe(false);
+
+    Object.assign(car.physics, { isAirborne: true, h: 3 });
+    const surfaceAt = (s, h) => {
+      car.renderS = s;
+      car.physics.h = h;
+      fx.update(1 / 60, car);
+      const road = trackSpline.evaluateFrame(s);
+      return fx.ring.position.clone().sub(road.position).dot(road.normal);
+    };
+    expect(surfaceAt(300, 3)).toBeCloseTo(0.08, 3);
+    expect(fx.ring.visible).toBe(true);
+    expect(surfaceAt(870, 9)).toBeCloseTo(6.28, 3); // over the deck
+    expect(surfaceAt(870, 3)).toBeCloseTo(0.08, 3); // under it
   });
 });
