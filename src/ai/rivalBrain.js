@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
+import { createDistantModel } from '../entities/vehicles/distantModel.js';
 import { createHypercarMesh } from '../entities/vehicles/vehicleCatalog.js';
 import { CAREER_AI_TUNING } from './careerGridTuning.js';
 
@@ -21,6 +22,9 @@ export const RIVAL_PACE_BASE = 1.12;
 export const RIVAL_PACE_SKILL = 0.3;
 /** Rivals start an attack boost once their tank is this full. */
 export const RIVAL_ATTACK_BOOST_ENERGY = 70;
+
+/** Distance from the camera at which a rival is drawn as a single mesh (m). */
+const DISTANT_MODEL_FROM = 32;
 
 const LANES = [-5.0, 0.0, 5.0];
 /** At a skyway the middle lane goes up and the outer ones pass beside the deck. */
@@ -117,7 +121,11 @@ export class RivalDriver {
       neonHex: `#${this.color.toString(16).padStart(6, '0')}`,
       liveryId: 'factory'
     });
-    this.root.add(this.hypercarAssembly.group);
+    // Most of the field is far away most of the time: one draw call each instead of about 25.
+    const lod = new THREE.LOD();
+    lod.addLevel(this.hypercarAssembly.group, 0);
+    lod.addLevel(createDistantModel(this.hypercarAssembly.group), DISTANT_MODEL_FROM, 0.1);
+    this.root.add(lod);
   }
 
   /**

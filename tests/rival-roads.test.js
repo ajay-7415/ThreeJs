@@ -92,3 +92,29 @@ describe('rivals at a gap', () => {
     }
   });
 });
+
+describe('rivals far away', () => {
+  it('are drawn as one mesh of the same size, and in full when close', async () => {
+    const THREE = await import('three');
+    const { RivalDriver } = await import('../src/ai/rivalBrain.js');
+    const { CONFIG } = await import('../src/config/constants.js');
+    const rival = new RivalDriver(CONFIG.AI_RIVALS[0], 0);
+    const [lod] = rival.root.children;
+    const camera = new THREE.PerspectiveCamera();
+    const meshesAt = (metres) => {
+      camera.position.set(0, 0, metres);
+      camera.updateMatrixWorld();
+      rival.root.updateMatrixWorld(true);
+      lod.update(camera);
+      let n = 0;
+      lod.traverseVisible((o) => { if (o.isMesh) n++; });
+      return n;
+    };
+    expect(meshesAt(10)).toBeGreaterThan(10);
+    expect(meshesAt(60)).toBe(1);
+
+    const [near, far] = lod.levels.map(({ object }) => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()));
+    expect(far.x).toBeCloseTo(near.x, 0);
+    expect(Math.abs(far.z - near.z)).toBeLessThan(1.6); // without the flames
+  });
+});
