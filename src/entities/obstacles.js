@@ -13,9 +13,34 @@ import { seededRng } from '../core/rng.js';
 import { trackManager } from './track.js';
 
 // Pre-allocated scratch structures (§1.2 Zero Hot-Path Allocation)
-const _obsTrackTransform = { x: 0, y: 0, pitch: 0, yaw: 0, roll: 0 };
+const _obsTrackTransform = { x: 0, y: 0, deckHeight: 0, pitch: 0, yaw: 0, roll: 0 };
 const _lanes = [0, 0, 0];
 const _laneOffsets = [-1, 0, 1];
+
+const { SKYWAY_HALF_WIDTH } = CONFIG.PHYSICS;
+/** Room between traffic and the side of the skyway, on it or beside it (m). */
+const DECK_MARGIN = 1.3;
+
+/** Height of the surface that belongs to a lane offset: the skyway's when it runs there. */
+const surfaceHeight = (track, offset) => (Math.abs(offset) <= SKYWAY_HALF_WIDTH ? track.deckHeight : 0);
+
+/**
+ * Keep patrolling traffic on its side of the skyway's edge, turning it round there.
+ * @returns {number} height of the surface under it
+ */
+function patrolSurface(obs, track) {
+  if (track.deckHeight <= 0) {
+    obs.onDeck = Math.abs(obs.laneOffset) <= SKYWAY_HALF_WIDTH; // where it will be when a deck starts
+    return 0;
+  }
+  const side = obs.laneOffset >= 0 ? 1 : -1;
+  const edge = SKYWAY_HALF_WIDTH + (obs.onDeck ? -DECK_MARGIN : DECK_MARGIN);
+  if (obs.onDeck ? Math.abs(obs.laneOffset) > edge : Math.abs(obs.laneOffset) < edge) {
+    obs.laneOffset = side * edge;
+    obs.patrolDir = obs.onDeck ? -side : side;
+  }
+  return obs.onDeck ? track.deckHeight : 0;
+}
 
 export const EntityType = {
   RIVAL_CAR: 'RIVAL_CAR',
@@ -411,8 +436,9 @@ class ObstacleManager {
           obs.laneOffset = Math.sign(obs.laneOffset) * maxOffset;
           obs.patrolDir *= -1;
         }
+        const surface = patrolSurface(obs, tInfo);
         obs.x = tInfo.x + obs.laneOffset;
-        obs.y = tInfo.y + 0.45;
+        obs.y = tInfo.y + surface + 0.45;
         obs.mesh.rotation.z = tInfo.roll - obs.patrolDir * (obs.patrolSpeed > 0.5 ? 0.04 : 0);
         obs.mesh.rotation.x = tInfo.pitch;
         obs.mesh.rotation.y = tInfo.yaw - obs.patrolDir * (obs.patrolSpeed > 0.5 ? 0.05 : 0);
@@ -424,8 +450,9 @@ class ObstacleManager {
           obs.laneOffset = Math.sign(obs.laneOffset) * maxOffset;
           obs.patrolDir *= -1;
         }
+        const surface = patrolSurface(obs, tInfo);
         obs.x = tInfo.x + obs.laneOffset;
-        obs.y = tInfo.y + 1.2;
+        obs.y = tInfo.y + surface + 1.2;
         obs.mesh.rotation.y += dt * 3.0;
         obs.mesh.rotation.x = Math.sin(performance.now() * 0.006) * 0.2;
       } else if (obs.type === EntityType.LASER_BARRIER) {
@@ -474,7 +501,8 @@ class ObstacleManager {
       if (!obs.active) {
         obs.active = true;
         obs.x = laneX;
-        obs.y = trackInfo.y + (obs.type === EntityType.RIVAL_CAR ? 0.45 : (obs.type === EntityType.BARRICADE ? 0.75 : 1.2));
+        obs.onDeck = Math.abs(laneOffset) <= SKYWAY_HALF_WIDTH;
+        obs.y = trackInfo.y + surfaceHeight(trackInfo, laneOffset) + (obs.type === EntityType.RIVAL_CAR ? 0.45 : (obs.type === EntityType.BARRICADE ? 0.75 : 1.2));
         obs.z = z;
         obs.prevX = obs.x;
         obs.prevY = obs.y;
@@ -506,7 +534,7 @@ class ObstacleManager {
       if (!col.active) {
         col.active = true;
         col.x = laneX;
-        col.y = trackInfo.y + (col.type === EntityType.BOOST_PAD ? 0.08 : 1.2);
+        col.y = trackInfo.y + surfaceHeight(trackInfo, laneX - trackInfo.x) + (col.type === EntityType.BOOST_PAD ? 0.08 : 1.2);
         col.z = z;
         col.prevX = col.x;
         col.prevY = col.y;
