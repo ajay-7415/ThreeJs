@@ -11,6 +11,7 @@ import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
+import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager, BossState } from '../entities/boss.js';
 import { runCredits, runRating } from './runRewards.js';
 
@@ -228,9 +229,9 @@ class ProgressionEngine {
     }
 
     // Sector Transition Event (endless runs only; a lap race keeps its circuit)
-    if (this.rotateCircuits && targetSector !== this.currentSector) {
+    if (this.rotateCircuits && targetSector !== this.currentSector && trackManager.trySwitchSector(targetSector - 1, Math.abs(travelled))) {
+      obstacleManager.realign();
       this.currentSector = targetSector;
-      trackManager.setSector(targetSector - 1);
       eventBus.emit(Events.SECTOR_CHANGE, this.currentSector, CONFIG.PROGRESSION.SECTOR_NAMES[targetSector - 1]);
       if (this.currentSector >= 3) {
         this._checkAchievement('sector_veteran');

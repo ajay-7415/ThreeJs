@@ -68,6 +68,13 @@ const SynthSunShader = {
   `
 };
 
+/** Whether no ramp, bridge or gap is close to `s`. */
+function isPlainRoad(zones, s, lapLength) {
+  const at = s % lapLength;
+  return zones.every((zone) => (zone.type !== 'ramp' && zone.type !== 'split' && zone.type !== 'gap') ||
+    zone.endS < at - 20 || zone.startS > at + 90);
+}
+
 /** Markings of the skyway: a dark deck with edge lines and arrows, unlike the lanes of the road. */
 function createDeckTexture() {
   if (typeof document === 'undefined') return null;
@@ -413,6 +420,10 @@ export class TrackManager {
 
     if (rebuildImmediately) {
       this.resetChunksAt(0);
+    } else {
+      // Mid-run: the car follows the new course from now on, so the road in view has to as well.
+      for (let i = 0; i < this.chunks.length; i++) this._placeChunk(i, this.chunks[i].startS);
+      this.megacity.realign(this.spline);
     }
 
     eventBus.emit(Events.CIRCUIT_CHANGED, safeIdx, circuitDef.id);
@@ -445,6 +456,21 @@ export class TrackManager {
     }
     this.resetChunksAt(0);
     eventBus.emit(Events.CIRCUIT_CHANGED, idx, trackId);
+  }
+
+  /**
+   * Change the circuit during a run, once both have plain road around the car: nobody should
+   * lose the bridge they are on, or find a gap under the wheels.
+   * @param {number} sectorIndex
+   * @param {number} s position of the car
+   * @returns {boolean} whether it has changed
+   */
+  trySwitchSector(sectorIndex, s) {
+    const L = this.spline.lapLength;
+    const next = getCircuitByIndex(sectorIndex).featureZones;
+    if (!isPlainRoad(this.spline.featureZones, s, L) || !isPlainRoad(next, s, L)) return false;
+    this.setSector(sectorIndex);
+    return true;
   }
 
   resetChunksAt(playerS = 0) {

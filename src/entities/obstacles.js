@@ -42,6 +42,27 @@ function patrolSurface(obs, track) {
   return obs.onDeck ? track.deckHeight : 0;
 }
 
+/** Height of an object's origin above the surface it stands on or hovers over (m). */
+function standingHeight(type) {
+  switch (type) {
+    case EntityType.RIVAL_CAR: return 0.45;
+    case EntityType.BARRICADE: return 0.75;
+    case EntityType.BOOST_PAD: return 0.08;
+    default: return 1.2;
+  }
+}
+
+/** Put a pooled object on the road at its z and lane, without a trace of where it was. */
+function placeOnTrack(obj, track, laneOffset) {
+  obj.laneOffset = laneOffset;
+  obj.x = obj.prevX = track.x + laneOffset;
+  obj.y = obj.prevY = track.y + surfaceHeight(track, laneOffset) + standingHeight(obj.type);
+  obj.prevZ = obj.z;
+  obj.mesh.position.set(obj.x, obj.y, obj.z);
+  obj.mesh.rotation.z = track.roll;
+  obj.mesh.rotation.x = track.pitch;
+}
+
 export const EntityType = {
   RIVAL_CAR: 'RIVAL_CAR',
   LASER_BARRIER: 'LASER_BARRIER',
@@ -495,19 +516,23 @@ class ObstacleManager {
     }
   }
 
-  _spawnObstacleAt(laneX, laneOffset, trackInfo, z) {
+  /** After the road has changed course, put everything back on it. */
+  realign() {
+    for (const list of [this.obstacles, this.collectibles]) {
+      for (const obj of list) {
+        if (obj.active) placeOnTrack(obj, trackManager.getTrackTransform(obj.z, _obsTrackTransform), obj.laneOffset);
+      }
+    }
+  }
+
+  _spawnObstacleAt(laneOffset, trackInfo, z) {
     for (let i = 0; i < this.obstacles.length; i++) {
       const obs = this.obstacles[i];
       if (!obs.active) {
         obs.active = true;
-        obs.x = laneX;
         obs.onDeck = Math.abs(laneOffset) <= SKYWAY_HALF_WIDTH;
-        obs.y = trackInfo.y + surfaceHeight(trackInfo, laneOffset) + (obs.type === EntityType.RIVAL_CAR ? 0.45 : (obs.type === EntityType.BARRICADE ? 0.75 : 1.2));
         obs.z = z;
-        obs.prevX = obs.x;
-        obs.prevY = obs.y;
-        obs.prevZ = obs.z;
-        obs.laneOffset = laneOffset;
+        placeOnTrack(obs, trackInfo, laneOffset);
         obs.hasGrazed = false;
         obs.hasOvertaken = false;
         obs.health = obs.type === EntityType.CYBER_DRONE ? 1 : 2;
@@ -517,9 +542,6 @@ class ObstacleManager {
           : (obs.type === EntityType.RIVAL_CAR && seededRng.chance(0.55) ? seededRng.range(1.2, 2.8) : 0);
         obs.patrolDir = seededRng.chance(0.5) ? 1 : -1;
         obs.rotationSpeed = obs.type === EntityType.LASER_BARRIER ? seededRng.range(1.2, 2.6) : 0;
-        obs.mesh.position.set(obs.x, obs.y, obs.z);
-        obs.mesh.rotation.z = trackInfo.roll;
-        obs.mesh.rotation.x = trackInfo.pitch;
         obs.mesh.rotation.y = trackInfo.yaw;
         obs.mesh.visible = true;
         return obs;
@@ -533,15 +555,8 @@ class ObstacleManager {
       const col = this.collectibles[i];
       if (!col.active) {
         col.active = true;
-        col.x = laneX;
-        col.y = trackInfo.y + surfaceHeight(trackInfo, laneX - trackInfo.x) + (col.type === EntityType.BOOST_PAD ? 0.08 : 1.2);
         col.z = z;
-        col.prevX = col.x;
-        col.prevY = col.y;
-        col.prevZ = col.z;
-        col.mesh.position.set(col.x, col.y, col.z);
-        col.mesh.rotation.z = trackInfo.roll;
-        col.mesh.rotation.x = trackInfo.pitch;
+        placeOnTrack(col, trackInfo, laneX - trackInfo.x);
         col.mesh.visible = true;
         return col;
       }
@@ -572,11 +587,11 @@ class ObstacleManager {
     const blocked2 = (openLane + 2) % 3;
 
     // Always spawn primary obstacle in blocked1
-    this._spawnObstacleAt(_lanes[blocked1], _laneOffsets[blocked1] * laneOffsetMag, trackInfo, z);
+    this._spawnObstacleAt(_laneOffsets[blocked1] * laneOffsetMag, trackInfo, z);
 
     // Phase 3+ Hyper Speed / Overdrive: Double-obstacle gate pattern (2 lanes blocked, 1 open)
     if (difficulty >= 1.45 && seededRng.chance(Math.min(0.55, (difficulty - 1.3) * 0.45))) {
-      this._spawnObstacleAt(_lanes[blocked2], _laneOffsets[blocked2] * laneOffsetMag, trackInfo, z);
+      this._spawnObstacleAt(_laneOffsets[blocked2] * laneOffsetMag, trackInfo, z);
     }
 
     // Spawn Energy Orb or Boost Pad in the guaranteed solvable open lane

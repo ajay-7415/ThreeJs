@@ -121,6 +121,14 @@ export class MegacityInstancer {
     this.billboardInstanced.instanceMatrix.needsUpdate = true;
   }
 
+  /** Move the city along with a road that has changed course, without recycling anything. */
+  realign(spline) {
+    for (const tower of this.towers) this._placeTower(tower, spline);
+    for (const board of this.billboards) this._placeBillboard(board, spline);
+    this.towerInstanced.instanceMatrix.needsUpdate = true;
+    this.billboardInstanced.instanceMatrix.needsUpdate = true;
+  }
+
   _placeTower(b, spline) {
     spline.evaluateFrame(b.s, _cityFrame);
     _dummyPos.set(
