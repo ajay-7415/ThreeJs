@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SplineRibbonBuilder } from '../src/track/splineRibbonBuilder.js';
 import { CONFIG } from '../src/config/constants.js';
 import { ROAD_THICKNESS } from '../src/track/roadStructure.js';
+import { CIRCUIT_REGISTRY } from '../src/track/circuitRegistry.js';
 import { trackSpline } from '../src/math/spline3d.js';
 
 const mat = new THREE.MeshBasicMaterial();
@@ -62,5 +63,32 @@ describe('road structure', () => {
     expect(chunk.deckGeo.drawRange.start).toBe(6 * perRow);
     builder.deformChunk(chunk, 500, trackSpline);
     expect(chunk.deckMesh.visible).toBe(false);
+  });
+
+  it('ends every ramp exactly at the lip cars leave it from', () => {
+    for (const circuit of CIRCUIT_REGISTRY) {
+      trackSpline.configureCircuit(circuit.index, null, circuit.featureZones);
+      for (const ramp of circuit.featureZones.filter((f) => f.type === 'ramp')) {
+        for (const lap of [0, 2]) { // later laps carry rounding errors
+          const lip = ramp.endS + lap * trackSpline.lapLength;
+          for (const start of new Set([Math.floor((lip - 0.01) / 50) * 50, Math.floor(lip / 50) * 50])) {
+            builder.deformChunk(chunk, start, trackSpline);
+            const pos = chunk.roadGeo.attributes.position;
+            const v = new THREE.Vector3();
+            for (let row = 0; row <= builder.rowsPerChunk; row++) {
+              const s = start + builder.rowAt[row];
+              const frame = trackSpline.evaluateFrame(s);
+              const h = v.fromBufferAttribute(pos, row * 3 + 1).sub(frame.position).dot(frame.normal);
+              if (s > lip + 0.01) expect(h).toBeCloseTo(0, 3);
+              else if (s < lip - 0.01) expect(h).toBeCloseTo(frame.rampHeight, 3);
+            }
+            // nothing slopes: right before and right after the lip there is a row each
+            const near = Array.from(builder.rowAt, (r) => start + r - lip);
+            if (lip > start) expect(near.some((d) => d <= 0 && d > -0.01)).toBe(true);
+            if (lip < start + 50) expect(near.some((d) => d > 0 && d < 0.01)).toBe(true);
+          }
+        }
+      }
+    }
   });
 });

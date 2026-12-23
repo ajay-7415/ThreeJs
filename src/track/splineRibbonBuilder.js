@@ -22,12 +22,24 @@ const _frame = createTrackFrame();
 const _vLeft = new THREE.Vector3();
 const _vRight = new THREE.Vector3();
 const _vCenter = new THREE.Vector3();
+const _vNormal = new THREE.Vector3();
+
+/** Distance (m) between the two cross-sections at a place where the road ends abruptly. */
+const EDGE = 0.002;
+
+/** Point the normals of a row up from a surface that climbs by `slope`. */
+function writeNormals(out, first, count, frame, slope) {
+  _vNormal.copy(frame.normal).addScaledVector(frame.tangent, -slope).normalize();
+  for (let v = first; v < first + count; v++) _vNormal.toArray(out, v * 3);
+}
 
 export class SplineRibbonBuilder {
   constructor(rowsPerChunk = 12) {
     this.rowsPerChunk = rowsPerChunk; // 12 subdivisions along each 50m chunk = 4.16m resolution
     this.segmentLength = CONFIG.PHYSICS.TRACK_SEGMENT_LENGTH;
     this.baseWidth = CONFIG.PHYSICS.MAX_LANE_X * 2 + 4; // 33m wide
+    /** Distance of each row from the start of the chunk being deformed. */
+    this.rowAt = new Float64Array(rowsPerChunk + 1);
   }
 
   /**
@@ -95,6 +107,36 @@ export class SplineRibbonBuilder {
   }
 
   /**
+   * Spread the rows evenly, but put two of them right before and after every ramp lip.
+   * Otherwise the road slopes down over a whole row after the lip, or ends short of it.
+   */
+  _layRows(startS, spline) {
+    const rows = this.rowsPerChunk;
+    const len = this.segmentLength;
+    for (let r = 0; r <= rows; r++) this.rowAt[r] = (r / rows) * len;
+    if (startS + len < 120) return; // no features on the starting straight
+    for (const zone of spline.featureZones) {
+      if (zone.type !== 'ramp') continue;
+      const L = spline.lapLength;
+      const at = (((zone.endS - startS) % L) + L) % L;
+      if (at < len) this._splitRowsAt(at);
+      else if (at > L - EDGE) this._splitRowsAt(0);
+    }
+  }
+
+  /** The first and last row stay where they are: the neighbouring chunks join on to them. */
+  _splitRowsAt(at) {
+    const rows = this.rowsPerChunk;
+    if (at < EDGE) {
+      this.rowAt[1] = EDGE;
+      return;
+    }
+    const r = Math.max(1, Math.min(rows - 2, Math.round((at / this.segmentLength) * rows)));
+    this.rowAt[r] = at - EDGE / 2;
+    this.rowAt[r + 1] = at + EDGE / 2;
+  }
+
+  /**
    * Deform all vertices of `chunk` in-place along `spline` from `startS` to `startS + segmentLength`.
    * Zero heap allocations (§1.2).
    * @param {object} chunk
@@ -122,10 +164,13 @@ export class SplineRibbonBuilder {
     let firstSplitRow = rows + 1;
     let lastSplitRow = -1;
     let hasPit = false;
+    this._layRows(startS, spline);
+    const roadNormals = chunk.roadGeo.attributes.normal.array;
+    const splitNormals = chunk.splitGeo.attributes.normal.array;
 
     for (let r = 0; r <= rows; r++) {
-      const vFrac = r / rows;
-      const s = startS + vFrac * len;
+      const s = startS + this.rowAt[r];
+      const along = 1 - this.rowAt[r] / len;
       spline.evaluateFrame(s, _frame);
 
       const halfW = _frame.halfWidth;
@@ -155,6 +200,10 @@ export class SplineRibbonBuilder {
       roadArr[rowBase3 + 6] = _vRight.x;
       roadArr[rowBase3 + 7] = _vRight.y;
       roadArr[rowBase3 + 8] = _vRight.z;
+
+      writeNormals(roadNormals, r * 3, 3, _frame, _frame.rampSlope);
+      writeNormals(splitNormals, r * 2, 2, _frame, _frame.splitSlope);
+      for (let v = 0; v < 3; v++) chunk.roadGeo.attributes.uv.array[(r * 3 + v) * 2 + 1] = along;
 
       writeStructureRow(structureArr, ROAD_RIBBONS, rows, r, _frame, halfW, rampY);
       writeStructureRow(deckArr, DECK_RIBBONS, rows, r, _frame, CONFIG.PHYSICS.SKYWAY_HALF_WIDTH, rampY + _frame.splitUpperY);
@@ -186,7 +235,8 @@ export class SplineRibbonBuilder {
     }
 
     roadPosAttr.needsUpdate = true;
-    chunk.roadGeo.computeVertexNormals();
+    chunk.roadGeo.attributes.normal.needsUpdate = true;
+    chunk.roadGeo.attributes.uv.needsUpdate = true;
 
     chunk.structureGeo.attributes.position.needsUpdate = true;
 
@@ -201,7 +251,7 @@ export class SplineRibbonBuilder {
       chunk.deckGeo.setDrawRange(first * perRow, (end - first) * perRow);
       chunk.deckGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.attributes.position.needsUpdate = true;
-      chunk.splitGeo.computeVertexNormals();
+      chunk.splitGeo.attributes.normal.needsUpdate = true;
     }
 
     chunk.pitMesh.visible = hasPit;

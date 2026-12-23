@@ -114,7 +114,7 @@ export class TrackProps {
     }
 
     const ramp = this._zoneEndingIn('ramp', startS, length, spline);
-    if (ramp) spline.evaluateFrame(startS + ramp.at, _frame);
+    if (ramp) spline.evaluateFrame(startS + ramp.at - 0.01, _frame); // beyond the lip the ramp is gone
     this._put(this.rampGates, slot, ramp !== null, _frame.rampHeight + 0.18);
 
     spline.evaluateFrame(startS + length / 2, _frame);
