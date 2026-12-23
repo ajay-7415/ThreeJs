@@ -32,6 +32,11 @@ import { stepBoost, addBoost } from '../systems/boostModel.js';
 import { trackSpline } from '../math/spline3d.js';
 import { telemetryMonitor } from '../core/telemetryMonitor.js';
 
+/** Share of the car's height lost per unit of suspension compression (at most 0.45 on landing). */
+const SQUASH = 0.6;
+/** Height of the car's origin above the road (m). */
+const RIDE_HEIGHT = 0.45;
+
 // Pre-allocated scratch vectors and quaternions (§1.2)
 const _vInterpPos = new THREE.Vector3();
 const _qInterpRot = new THREE.Quaternion();
@@ -420,6 +425,10 @@ export class PlayerVessel {
     this.renderPosition.y += 0.45;
     this.root.position.copy(this.renderPosition);
     this.meshGroup.quaternion.copy(_qInterpRot);
+    // Landing: the body sinks towards the wheels, which stay on the road.
+    const squash = this.physics.suspensionCompression[0] * SQUASH;
+    this.meshGroup.scale.y = 1 - squash;
+    this.meshGroup.position.y = -RIDE_HEIGHT * squash;
 
     // Spin hypercar wheels & steer front pivots
     this.wheelSpin -= this.forwardVelocity * rawDt * 1.5;
@@ -483,6 +492,7 @@ export class PlayerVessel {
 
   updateHangar(dt) {
     this.meshGroup.position.y = 0;
+    this.meshGroup.scale.y = 1;
     this.meshGroup.rotation.set(0, 0, 0);
     this.shieldMat.uniforms.uTime.value += dt;
     this.shieldMat.uniforms.uImpact.value *= Math.exp(-6.0 * dt);

@@ -3,6 +3,7 @@ import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { CONFIG } from '../src/config/constants.js';
 import { withMutedEvents } from '../shared/simCore.js';
+import { playerVessel } from '../src/entities/player.js';
 
 const P = CONFIG.PHYSICS;
 const STEP = P.STEP;
@@ -74,6 +75,24 @@ describe('jump', () => {
     drive(STEP, press);
     drive(3, undefined, () => !car.isAirborne);
     expect(car.suspensionCompression[0]).toBeGreaterThan(0.2);
+  });
+
+  it('visibly squashes the car on landing without moving its wheels off the road', () => {
+    playerVessel.reset(130);
+    withMutedEvents(() => {
+      let lowest = 1;
+      for (let i = 0; i < 100; i++) {
+        playerVessel.savePrevState();
+        playerVessel.update(STEP, 0, false, false, press(i));
+        playerVessel.interpolate(1, STEP);
+        const { scale, position } = playerVessel.meshGroup;
+        lowest = Math.min(lowest, scale.y);
+        // the tyres touch the road 0.45 m below the origin of the car
+        expect(position.y - 0.45 * scale.y).toBeCloseTo(-0.45, 6);
+      }
+      expect(lowest).toBeLessThan(0.85);
+      expect(playerVessel.meshGroup.scale.y).toBeGreaterThan(0.99);
+    });
   });
 
   it('adds the climb of a ramp and keeps its height when it passes the lip in the air', () => {
