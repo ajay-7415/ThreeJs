@@ -43,7 +43,7 @@ export const SIM_VERSION = 3; // 3: skyway routing, ramp launches and landing re
  * @property {number} shipIndex
  * @property {string} wingId
  * @property {number} shieldsLevel   1..5
- * @property {number} overdriveLevel 1..3
+ * @property {number} overdriveLevel 1..5
  */
 
 /**
@@ -61,7 +61,7 @@ export function sanitizeRunSetup(raw) {
   if (!int(raw.shipIndex, 0, CONFIG.SHIPS.length - 1)) return { ok: false, error: 'bad shipIndex' };
   if (typeof raw.wingId !== 'string' || raw.wingId.length > 40) return { ok: false, error: 'bad wingId' };
   if (!int(raw.shieldsLevel, 1, 5)) return { ok: false, error: 'bad shieldsLevel' };
-  if (!int(raw.overdriveLevel, 1, 3)) return { ok: false, error: 'bad overdriveLevel' };
+  if (!int(raw.overdriveLevel, 1, CONFIG.UPGRADES.overdrive.maxLevel)) return { ok: false, error: 'bad overdriveLevel' };
   return {
     ok: true,
     value: {

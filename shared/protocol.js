@@ -97,7 +97,7 @@ export function checkRunSetup(v) {
   if (!isInt(v.shipIndex, 0, 255)) return fail('bad setup.shipIndex');
   if (typeof v.wingId !== 'string' || v.wingId.length === 0 || v.wingId.length > LIMITS.ID_MAX || !SLUG_RE.test(v.wingId)) return fail('bad setup.wingId');
   if (!isInt(v.shieldsLevel, 1, 5)) return fail('bad setup.shieldsLevel');
-  if (!isInt(v.overdriveLevel, 1, 3)) return fail('bad setup.overdriveLevel');
+  if (!isInt(v.overdriveLevel, 1, 5)) return fail('bad setup.overdriveLevel');
   return {
     ok: true,
     value: {

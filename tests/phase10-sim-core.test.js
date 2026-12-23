@@ -13,6 +13,8 @@ import { playerVessel } from '../src/entities/player.js';
 import { saveSystem } from '../src/core/save.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { getCircuitByIndex } from '../src/track/circuitRegistry.js';
+import { CONFIG } from '../src/config/constants.js';
+import { checkRunSetup } from '../shared/protocol.js';
 
 const SETUP = Object.freeze({
   simVersion: SIM_VERSION,
@@ -64,6 +66,14 @@ describe('sanitizeRunSetup', () => {
     expect(sanitizeRunSetup({ ...SETUP, simVersion: 99 }).ok).toBe(false);
     expect(sanitizeRunSetup({ ...SETUP, circuitIndex: 42 }).ok).toBe(false);
     expect(sanitizeRunSetup({ ...SETUP, overdriveLevel: 7 }).ok).toBe(false);
+    // every level the Tech Lab sells can be ranked and raced as a ghost
+    for (const [field, id] of [['overdriveLevel', 'overdrive'], ['shieldsLevel', 'shields']]) {
+      for (let level = 1; level <= CONFIG.UPGRADES[id].maxLevel; level++) {
+        const setup = { ...SETUP, [field]: level };
+        expect(sanitizeRunSetup(setup).ok, `${field} ${level}`).toBe(true);
+        expect(checkRunSetup(setup).ok, `${field} ${level}`).toBe(true);
+      }
+    }
     expect(sanitizeRunSetup({ ...SETUP, laps: 0 }).ok).toBe(false);
     expect(sanitizeRunSetup({ ...SETUP, wingId: 'x'.repeat(99) }).ok).toBe(false);
     expect(sanitizeRunSetup(null).ok).toBe(false);

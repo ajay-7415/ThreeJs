@@ -31,7 +31,7 @@ export const BOOST_REARM_ENERGY = 25;
  */
 
 /**
- * Drain multiplier from the Overdrive Cooler upgrade (level 1..3): -15% per level, floor 0.65.
+ * Drain multiplier from the Overdrive Cooler upgrade (level 1..5): -15% per level, floor 0.65.
  * @param {number} overdriveLevel
  */
 export function boostDrainMultiplier(overdriveLevel) {
@@ -53,7 +53,7 @@ export function boostRechargeMultiplier(overdriveLevel) {
  * @param {boolean} wantBoost
  * @param {boolean} wantBrake
  * @param {number} dt
- * @param {number} overdriveLevel  1..3
+ * @param {number} overdriveLevel  1..5
  * @returns {BoostState} the same object
  */
 export function stepBoost(state, wantBoost, wantBrake, dt, overdriveLevel) {
