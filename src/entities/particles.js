@@ -183,7 +183,7 @@ class ParticleSystem {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.random() * Math.PI;
       const speed = 12 + Math.random() * 28;
-      if (!this._spawn(x, y, z, Math.sin(phi) * Math.cos(theta) * speed, Math.cos(phi) * speed * 0.7,
+      if (!this.emit(x, y, z, Math.sin(phi) * Math.cos(theta) * speed, Math.cos(phi) * speed * 0.7,
         Math.sin(phi) * Math.sin(theta) * speed, BurstColor.EXPLOSION, 0.6 + Math.random() * 0.4, 9.8)) return;
     }
   }
@@ -205,13 +205,13 @@ class ParticleSystem {
   burst(x, y, z, vx, vy, vz, spread, color, life, gravity, count) {
     const n = Math.ceil(count * this.qualityScale);
     for (let i = 0; i < n; i++) {
-      if (!this._spawn(x, y, z, vx + (Math.random() - 0.5) * 2 * spread, vy + (Math.random() - 0.5) * spread,
+      if (!this.emit(x, y, z, vx + (Math.random() - 0.5) * 2 * spread, vy + (Math.random() - 0.5) * spread,
         vz + (Math.random() - 0.5) * 2 * spread, color, life * (0.7 + Math.random() * 0.6), gravity)) return;
     }
   }
 
-  /** @returns {boolean} false when every particle is in use */
-  _spawn(x, y, z, vx, vy, vz, color, life, gravity) {
+  /** One particle of the burst pool. @returns {boolean} false when every particle is in use */
+  emit(x, y, z, vx, vy, vz, color, life, gravity) {
     for (let n = 0; n < this.expCount; n++) {
       const i = this._expCursor;
       this._expCursor = (i + 1) % this.expCount;

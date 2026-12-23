@@ -254,6 +254,7 @@ class ProceduralAudioEngine {
   _bindEvents() {
     eventBus.on(Events.ORB_COLLECTED, () => this.playOrbChime());
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
+    eventBus.on(Events.DODGE_START, () => this.playDodgeWhoosh());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
     eventBus.on(Events.HAZARD_SMASHED, () => this.playExplosion(false));
     eventBus.on(Events.SHIELD_HIT, () => this.playShieldImpact());
@@ -621,6 +622,35 @@ class ProceduralAudioEngine {
     osc.onended = () => {
       this.activeVoiceCount--;
       osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  /** Short burst of air: noise through a falling band-pass. */
+  playDodgeWhoosh() {
+    if (!this.ctx || !this.isUnlocked || !this.noiseBuffer || this.activeVoiceCount >= this.MAX_VOICES) return;
+    this.activeVoiceCount++;
+
+    const now = this.ctx.currentTime;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.setValueAtTime(1.1, now);
+    band.frequency.setValueAtTime(2600, now);
+    band.frequency.exponentialRampToValueAtTime(500, now + 0.24);
+    const gain = this.ctx.createGain();
+    strike(gain.gain, now, 0.4, now + 0.26);
+
+    noise.connect(band);
+    band.connect(gain);
+    gain.connect(this.sfxGain);
+    noise.start(now, Math.random() * 0.2);
+    noise.stop(now + 0.28);
+    noise.onended = () => {
+      this.activeVoiceCount--;
+      noise.disconnect();
+      band.disconnect();
       gain.disconnect();
     };
   }

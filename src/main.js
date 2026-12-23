@@ -22,6 +22,7 @@ import { playerVessel } from './entities/player.js';
 import { trackManager } from './entities/track.js';
 import { obstacleManager } from './entities/obstacles.js';
 import { particleSystem } from './entities/particles.js';
+import { motionFx } from './entities/motionFx.js';
 import { bossManager } from './entities/boss.js';
 import { inputSystem } from './systems/input.js';
 import { physicsSystem } from './systems/physics.js';
@@ -649,6 +650,7 @@ class GameEngine {
       menuManager.setScreen(GameState.PLAYING);
       cockpitHUD.setVisible(true);
       setShowroom(false);
+      motionFx.reset(playerVessel.renderPosition);
       inputSystem.reset();
 
       this.lastFrameTime = performance.now();
@@ -762,6 +764,7 @@ class GameEngine {
         playerVessel.engineColor,
         playerVessel.isBoosting
       );
+      motionFx.update(rawDt, playerVessel);
       particleSystem.update(rawDt, playerVessel.renderPosition.z, playerVessel.isBoosting);
 
       // Chase Camera Update with frame-rate-independent damping

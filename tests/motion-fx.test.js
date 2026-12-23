@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
 import { particleSystem, BurstColor } from '../src/entities/particles.js';
+import { MotionFx } from '../src/entities/motionFx.js';
+
+function fakeCar() {
+  return {
+    renderPosition: new THREE.Vector3(0, 1, 0),
+    meshGroup: new THREE.Group(),
+    engineColor: new THREE.Color(0x00ffff),
+    physics: { isDodging: false, dodgeDir: 0 }
+  };
+}
 
 const alive = () => particleSystem.expLife.reduce((n, life) => n + (life > 0 ? 1 : 0), 0);
 const settle = () => {
@@ -34,5 +45,41 @@ describe('particle bursts', () => {
     expect(alive()).toBe(particleSystem.expCount);
     expect(particleSystem.expPos).toBe(buffer);
     settle();
+  });
+});
+
+describe('dodge trail', () => {
+  /** Particles left by one 0.15 s dodge at a frame rate. */
+  function trail(fps) {
+    settle();
+    const fx = new MotionFx();
+    const car = fakeCar();
+    fx.reset(car.renderPosition);
+    car.physics.isDodging = true;
+    car.physics.dodgeDir = 1;
+    for (let t = 0; t < 0.15; t += 1 / fps) {
+      car.renderPosition.z -= 100 / fps;
+      fx.update(1 / fps, car);
+    }
+    return alive();
+  }
+
+  it('is as dense at a low frame rate as at a high one', () => {
+    particleSystem.setQuality(1);
+    const slow = trail(30);
+    const fast = trail(144);
+    expect(slow).toBeGreaterThan(25);
+    expect(Math.abs(slow - fast)).toBeLessThan(12);
+    particleSystem.setQuality(0);
+    expect(trail(60)).toBe(0);
+    particleSystem.setQuality(1);
+  });
+
+  it('leaves nothing while the car just drives', () => {
+    settle();
+    const fx = new MotionFx();
+    const car = fakeCar();
+    for (let i = 0; i < 30; i++) fx.update(1 / 60, car);
+    expect(alive()).toBe(0);
   });
 });
