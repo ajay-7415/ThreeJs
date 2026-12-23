@@ -30,6 +30,9 @@ const LANES_ON_DECK = [-3.0, 0.0, 3.0];
 const FORK_NOTICE = 90;
 /** Room between a car's middle and the side of the deck, on it or beside it (m). */
 const DECK_MARGIN = 1.15;
+/** Rivals hop over gaps: at least at this speed (m/s), landing this far behind them (m). */
+const HOP_MIN_SPEED = 30;
+const HOP_MARGIN = 6;
 /** Speed (m/s) at which a car is moved to its side of the deck. */
 const DECK_SHIFT_SPEED = 24;
 
@@ -182,7 +185,7 @@ export class RivalDriver {
   /** Move along the road, then follow its surface: ramps, their lips and the skyway. */
   _advance(dt) {
     trackSpline.evaluateFrame(this.s, _trackFrame);
-    this.s += this.speed * dt;
+    this.s += (_trackFrame.gap > 0 ? Math.max(this.speed, HOP_MIN_SPEED) : this.speed) * dt;
     trackSpline.evaluateFrame(this.s, _nextFrame);
     this.rampHeight = _nextFrame.rampHeight;
 
@@ -192,6 +195,13 @@ export class RivalDriver {
     else if (!this.isAirborne && !_trackFrame.splitFactor) this.onSkyway = insideDeck;
 
     let elevation = this.h + _trackFrame.rampHeight;
+    if (_nextFrame.gap > 0 && elevation <= 0) {
+      const gap = trackSpline.featureAhead('gap', this.s, 0);
+      const flight = ((1 - _nextFrame.gap) * (gap.endS - gap.startS) + HOP_MARGIN) / Math.max(this.speed, HOP_MIN_SPEED);
+      this.isAirborne = true;
+      this.verticalVelocity = 0.5 * CONFIG.PHYSICS.GRAVITY * flight;
+      elevation = 0;
+    }
     if (!this.isAirborne && _trackFrame.rampHeight > 0 && !this.rampHeight) {
       this.isAirborne = true;
       this.verticalVelocity = _trackFrame.boostZone === 2
@@ -201,11 +211,12 @@ export class RivalDriver {
       const before = elevation;
       this.verticalVelocity -= CONFIG.PHYSICS.GRAVITY * dt;
       elevation += this.verticalVelocity * dt;
+      if (_nextFrame.gap > 0) elevation = Math.max(0, elevation);
       this.h = elevation - this.rampHeight;
       if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && elevation <= _nextFrame.splitUpperY) {
         this.onSkyway = true;
         this.isAirborne = false;
-      } else if (this.h <= 0) {
+      } else if (this.h <= 0 && !_nextFrame.gap) {
         this.isAirborne = false;
       }
     }

@@ -69,3 +69,26 @@ describe('featureAhead', () => {
     expect(trackSpline.featureAhead('ramp', 250, 2000)).toBe(null);
   });
 });
+
+describe('rivals at a gap', () => {
+  it.each([5, 40, 75, 120])('hop over it at %i m/s, straight or while spinning out', (speed) => {
+    trackSpline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }]);
+    for (const stunned of [false, true]) {
+      const rival = new RivalDriver(CONFIG.AI_RIVALS[0], 0);
+      rival.resetToGrid(0);
+      rival.s = 455;
+      rival.speed = speed;
+      let apex = 0;
+      drive(rival, 500, (r) => {
+        if (stunned) r.hitStunTimer = 0.1;
+        r.speed = speed;
+        expect(r.h).toBeGreaterThanOrEqual(0);
+        if (trackSpline.evaluateFrame(r.s).gap > 0) expect(r.isAirborne).toBe(true);
+        apex = Math.max(apex, r.h);
+      });
+      expect(rival.s).toBeGreaterThanOrEqual(500);
+      expect(apex).toBeGreaterThan(0.1);
+      expect(apex).toBeLessThan(4.5);
+    }
+  });
+});
