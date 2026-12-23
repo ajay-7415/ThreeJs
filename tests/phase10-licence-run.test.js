@@ -50,6 +50,22 @@ describe('LicenceRun', () => {
     expect(run.samples.length).toBe(Math.floor(steps / SAMPLE_EVERY_STEPS) + (steps % SAMPLE_EVERY_STEPS ? 1 : 0));
   });
 
+  it('counts landings off ramps, not hops with the jump button', () => {
+    const run = new LicenceRun({ bus: new EventBus() });
+    run.start(launchFor(LICENCE_TESTS.find((t) => t.objective.type === 'landings').id));
+    const c = car(80);
+    const fly = (airSource) => {
+      Object.assign(c.physics, { isAirborne: true, airSource });
+      run.afterStep(STEP, c);
+      Object.assign(c.physics, { isAirborne: false, airSource: '' });
+      run.afterStep(STEP, c);
+    };
+    fly('jump');
+    expect(run.landings).toBe(0);
+    fly('ramp');
+    expect(run.landings).toBe(1);
+  });
+
   it('runs drift drills to the time limit and fails a drill with no drifting', () => {
     const run = new LicenceRun({ bus: new EventBus() });
     const launch = launchFor(LicenceId.DRIFT);
