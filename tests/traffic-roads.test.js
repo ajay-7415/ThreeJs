@@ -61,3 +61,30 @@ describe('traffic at a gap', () => {
     expect(hops).toBeGreaterThan(5);
   });
 });
+
+describe('traffic rows', () => {
+  it('always leave a lane open that can be reached from the last one, even at the highest density', () => {
+    trackSpline.configureCircuit(0, null, [{ type: 'pit', startS: 2000, endS: 2100, side: 1 }]);
+    const lane = (o) => Math.round(o.laneOffset / (CONFIG.PHYSICS.MAX_LANE_X * 0.65)) + 1;
+    let changes = 0;
+    for (const difficulty of [1, 1.6, 2.8]) {
+      obstacleManager.reset();
+      let last = null;
+      for (let row = 0; row < 600; row++) {
+        for (const o of things()) o.active = false;
+        const z = -60 - (row * 22) / difficulty;
+        obstacleManager._spawnPattern(z, difficulty);
+        const blocked = obstacleManager.obstacles.filter((o) => o.active).map(lane);
+        expect(blocked).not.toContain(obstacleManager.openLane);
+        if (last && last.lane !== obstacleManager.openLane) {
+          changes++;
+          expect(Math.abs(last.lane - obstacleManager.openLane)).toBe(1);
+          expect(last.since - z).toBeGreaterThanOrEqual(40);
+          last.since = z;
+        }
+        last = { lane: obstacleManager.openLane, since: last ? last.since : 0 };
+      }
+    }
+    expect(changes).toBeGreaterThan(200);
+  });
+});

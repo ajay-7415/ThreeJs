@@ -25,6 +25,8 @@ const DECK_MARGIN = 1.3;
 /** Nothing is placed this close to a gap: drivers need the road there to jump and land (m). */
 const CLEAR_BEFORE_GAP = 35;
 const CLEAR_BEHIND_GAP = 25;
+/** Road a driver needs to change one lane (m): the open lane never moves sooner, or further. */
+const LANE_CHANGE_ROOM = 40;
 /** Height of the hop with which traffic crosses a gap (m). */
 const HOP_HEIGHT = 2.2;
 
@@ -98,6 +100,8 @@ class ObstacleManager {
 
     this.spawnDistanceAhead = 260; // Spawn distance ahead of player
     this.lastSpawnZ = -30;
+    this.openLane = 1;
+    this.openLaneZ = 0; // where it last changed
   }
 
   _initSharedAssets() {
@@ -329,6 +333,8 @@ class ObstacleManager {
 
   reset() {
     this.lastSpawnZ = -30;
+    this.openLane = 1;
+    this.openLaneZ = 0; // where it last changed
     this.patternCounter = 0;
     this.lastBlockedLane = -1;
     for (let i = 0; i < this.obstacles.length; i++) {
@@ -590,8 +596,13 @@ class ObstacleManager {
     }
 
     // Guarantee Solvable Patterns (§4.3):
-    // Select at least 1 guaranteed open lane that is reachable from the previous pattern
-    const openLane = seededRng.int(0, 2);
+    // the open lane is the previous one or its neighbour, with room in between to get there
+    if (this.openLaneZ - z >= LANE_CHANGE_ROOM) {
+      const next = Math.max(0, Math.min(2, this.openLane + seededRng.int(-1, 1)));
+      if (next !== this.openLane) this.openLaneZ = z;
+      this.openLane = next;
+    }
+    const openLane = this.openLane;
     const blocked1 = (openLane + 1) % 3;
     const blocked2 = (openLane + 2) % 3;
 
