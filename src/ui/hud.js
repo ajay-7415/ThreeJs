@@ -11,6 +11,7 @@
 import { eventBus, Events } from '../core/eventBus.js';
 import { jumpReach } from '../systems/vehiclePhysics.js';
 import { trackSpline } from '../math/spline3d.js';
+import { saveSystem } from '../core/save.js';
 import { seededRng } from '../core/rng.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
@@ -18,6 +19,12 @@ import { inputSystem } from '../systems/input.js';
 
 /** Seconds before a gap at which the driver is told. */
 const GAP_NOTICE_S = 2;
+
+/** Traffic this many seconds ahead brings up the dodge hint, until the player has dodged a few times. */
+const DODGE_HINT_FROM_S = 0.35;
+const DODGE_HINT_UNTIL_S = 1.4;
+const DODGE_HINT_MIN_SHOWN_S = 0.8;
+const DODGES_TO_LEARN = 3;
 
 class CockpitHUD {
   constructor() {
@@ -50,6 +57,9 @@ class CockpitHUD {
     this.elCrosshair = document.getElementById('hud-crosshair');
     this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elGapWarning = document.getElementById('hud-gap-warning');
+    this.elDodgeHint = document.getElementById('hud-dodge-hint');
+    this._dodges = 0;
+    this._hintUntil = -1;
     this.elRadarBlips = document.getElementById('radar-blips');
     this.elGrazePopup = document.getElementById('graze-notice');
     this.elHitmarker = document.getElementById('hud-hitmarker');
@@ -284,6 +294,10 @@ class CockpitHUD {
       }
     });
 
+    eventBus.on(Events.DODGE_START, () => {
+      if (++this._dodges === DODGES_TO_LEARN && !saveSystem.getSetting('dodgeLearned')) saveSystem.setSetting('dodgeLearned', true);
+    });
+
     // Track Split Route Notice
     // (track/trackFeatures.js emits the running count of upper-skyway entries)
     eventBus.on(Events.SPLIT_ROUTE_ENTER, () => {
@@ -410,8 +424,34 @@ class CockpitHUD {
     this.elGapWarning?.classList.toggle('is-now', step === 2);
   }
 
+  /**
+   * Teach the dodge when it is useful: traffic straight ahead, for players who have not used it yet.
+   * @param {import('../systems/vehiclePhysics.js').VehiclePhysics} car
+   * @param {{ x: number, z: number }} position
+   */
+  updateDodgeHint(car, position) {
+    if (!this.elDodgeHint) return;
+    let show = false;
+    if (!saveSystem.getSetting('dodgeLearned') && !this._lastGapStep) {
+      if (car.simTime < this._hintUntil - DODGE_HINT_MIN_SHOWN_S) this._hintUntil = -1; // a new run
+      const list = obstacleManager.obstacles;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
+        if (!o.active || Math.abs(o.x - position.x) > 2.5) continue;
+        const closing = Math.max(10, car.forwardVelocity - (o.forwardSpeed || 0));
+        const seconds = (position.z - o.z) / closing;
+        if (seconds > DODGE_HINT_FROM_S && seconds < DODGE_HINT_UNTIL_S) this._hintUntil = car.simTime + DODGE_HINT_MIN_SHOWN_S;
+      }
+      show = car.simTime < this._hintUntil;
+    }
+    if (show === this._hintShown) return;
+    this._hintShown = show;
+    this.elDodgeHint.classList.toggle('hidden', !show);
+  }
+
   /** Show the keys the player has bound. */
   refreshKeyHints() {
+    if (this.elDodgeHint) this.elDodgeHint.textContent = `TRAFFIC // STEER + DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
     if (this.elGapWarning) this.elGapWarning.textContent = `GAP AHEAD // JUMP [${inputSystem.getKeyLabel(inputSystem.bindings.jump)}]`;
     if (this.elDodgeLabel) this.elDodgeLabel.textContent = `DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
   }

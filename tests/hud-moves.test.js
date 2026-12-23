@@ -53,3 +53,31 @@ describe('gap warning', () => {
     expect(at(360 + trackSpline.lapLength)).toBe('soon');
   });
 });
+
+describe('dodge hint', () => {
+  it('teaches the key at traffic straight ahead until the player has used it three times', async () => {
+    const { obstacleManager } = await import('../src/entities/obstacles.js');
+    const { saveSystem } = await import('../src/core/save.js');
+    const { eventBus, Events } = await import('../src/core/eventBus.js');
+    saveSystem.setSetting('dodgeLearned', false);
+    hud.updateGapWarning({ s: 1000, forwardVelocity: 60, isAirborne: true });
+    const hint = document.getElementById('hud-dodge-hint');
+    const [o] = obstacleManager.obstacles;
+    let now = 0;
+    const shownAt = (x, metres) => {
+      now += 2;
+      Object.assign(o, { active: true, x, z: -metres, forwardSpeed: 0 });
+      hud.updateDodgeHint({ simTime: now, forwardVelocity: 60 }, { x: 0, z: 0 });
+      return !hint.classList.contains('hidden');
+    };
+    hud.refreshKeyHints();
+    expect(hint.textContent).toContain('[Z]');
+    expect(shownAt(0, 200)).toBe(false);
+    expect(shownAt(0, 60)).toBe(true);
+    expect(shownAt(9, 60)).toBe(false);
+    for (let i = 0; i < 3; i++) eventBus.emit(Events.DODGE_START, 1);
+    expect(shownAt(0, 60)).toBe(false);
+    expect(saveSystem.getSetting('dodgeLearned')).toBe(true);
+    o.active = false;
+  });
+});

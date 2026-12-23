@@ -123,6 +123,7 @@ export const DEFAULT_SAVE = {
     shakeIntensity: 80,
     baseFov: 66,
     steadyCamera: true,
+    dodgeLearned: false,
     colorblindMode: 'none',
     cameraMode: 'CHASE_DYNAMIC',
     hudScale: 100,
