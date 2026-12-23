@@ -85,7 +85,8 @@ export const HexShieldShader = {
       }
 
       float glow = (fresnel * 0.5 + hexBorder * (0.35 + cellPulse * 0.15) + ripple * 0.95 + uParryActive * 0.55);
-      float alpha = clamp(glow * uShieldIntegrity * lowShieldFlicker * (0.28 + uImpact * 0.72 + uParryActive * 0.45), 0.0, 0.95);
+      // Faint until something happens: the car has to stay visible inside it
+      float alpha = clamp(glow * uShieldIntegrity * lowShieldFlicker * (0.1 + uImpact * 0.9 + uParryActive * 0.45), 0.0, 0.95);
 
       vec3 baseCol = mix(uColor, uSecondaryColor, clamp((1.0 - uShieldIntegrity) * 0.8 + uParryActive * 0.6, 0.0, 1.0));
       vec3 finalCol = mix(baseCol, vec3(1.0, 1.0, 1.0), clamp(uImpact * 0.65 + hexBorder * 0.25, 0.0, 1.0));
