@@ -245,6 +245,7 @@ export const Events = {
   SPLIT_ROUTE_ENTER: 'SPLIT_ROUTE_ENTER',
   TUNNEL_STATE_CHANGE: 'TUNNEL_STATE_CHANGE',
   WALL_SCRAPE: 'WALL_SCRAPE',
+  DODGE_START: 'DODGE_START', // direction (-1 left, 1 right)
 
   // Grand Prix, Laps, Checkpoints & Ghost Telemetry
   RACE_POSITION_UPDATE: 'RACE_POSITION_UPDATE',

@@ -71,6 +71,10 @@ export const CONFIG = {
     GRAVITY: 32.0,                  // Downward gravity during ramp jumps (m/s^2)
     RAMP_LAUNCH_VELOCITY_Y: 16.5,   // Vertical impulse on standard launch ramp
     MEGA_RAMP_VELOCITY_Y: 23.0,     // Vertical impulse on mega skyway jump ramp
+    DODGE_SPEED: 42,                // Sideways dash speed (m/s): one lane change in about 0.4 s
+    DODGE_DURATION: 0.15,           // Seconds the dash holds that speed
+    DODGE_COOLDOWN: 0.9,            // Seconds from one dodge to the next
+    INPUT_BUFFER: 0.12,             // A press this early still counts once the move is possible
     AIR_PITCH_TORQUE: 2.2,          // Pitch control authority while airborne
     BARREL_ROLL_DURATION: 0.58,     // Seconds to complete a 360° mid-air barrel roll
     BARREL_ROLL_BOOST_REWARD: 35,   // Boost energy granted on clean barrel-roll landing

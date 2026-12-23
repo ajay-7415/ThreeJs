@@ -9,6 +9,7 @@
  * - Dynamic Drift Mechanics with slip-angle calculation, 3-tier charge & release turbo
  * - Airborne Ballistic Trajectories with pitch authority & mid-air Barrel Roll stunts
  * - Elastic Guardrail Collision & Scrape sparks
+ * - Sideways dodge with a cooldown
  */
 
 import * as THREE from 'three';
@@ -83,6 +84,13 @@ export class VehiclePhysics {
     this.simTime = 0;           // seconds of simulated time (deterministic, replay-safe)
     this.tapWindow = 0.28;      // Seconds within which second tap triggers roll
 
+    // Dodge
+    this.dodgeTimer = 0;        // seconds of dash left; > 0 while dodging
+    this.dodgeDir = 0;          // -1 left, +1 right
+    this.dodgeCooldown = 0;     // seconds until the next dodge is ready
+    this.dodgeBuffer = 0;       // seconds an early press is still remembered
+    this.wasDodgeHeld = false;
+
     // Drift & Slip Angle State
     this.isDrifting = false;
     this.driftCharge = 0;       // 0 to 100%
@@ -144,6 +152,12 @@ export class VehiclePhysics {
     this.wasHardSteer = false;
     this.simTime = 0;
 
+    this.dodgeTimer = 0;
+    this.dodgeDir = 0;
+    this.dodgeCooldown = 0;
+    this.dodgeBuffer = 0;
+    this.wasDodgeHeld = false;
+
     this.isDrifting = false;
     this.driftCharge = 0;
     this.driftTier = 0;
@@ -162,6 +176,10 @@ export class VehiclePhysics {
     this.accelMultiplier = 1.0;
   }
 
+  get isDodging() {
+    return this.dodgeTimer > 0;
+  }
+
   savePrevState() {
     this.prevS = this.s;
     this.prevD = this.d;
@@ -175,7 +193,7 @@ export class VehiclePhysics {
   /**
    * Primary Fixed-Step Simulation (60 Hz)
    * @param {number} dt Fixed timestep (e.g. 1/60)
-   * @param {object} inputs { steer, boost, brake, pitchUp, pitchDown }
+   * @param {object} inputs { steer, boost, brake, pitchUp, pitchDown, dodge }
    * @param {object} shipConfig Vehicle handling constants
    */
   update(dt, inputs, shipConfig) {
@@ -192,6 +210,7 @@ export class VehiclePhysics {
     if (_trackFrame.boostPad > 0 && !this.isAirborne) this._applyBoostPad(dt, _trackFrame.boostPad);
 
     // 3. Lateral Steering & Drift Dynamics
+    this._updateDodge(dt, inputs, shipConfig);
     this._updateLateral(dt, inputs.steer, inputs.brake, shipConfig,
       this.onSkyway ? CONFIG.PHYSICS.SKYWAY_HALF_WIDTH : halfWidth);
 
@@ -241,13 +260,43 @@ export class VehiclePhysics {
     }
   }
 
+  /**
+   * Start a dodge in the step that sees the press. Without steering it goes towards the
+   * middle of the road, where there is always room.
+   */
+  _updateDodge(dt, inputs, shipConfig) {
+    if (this.dodgeTimer > 0) {
+      this.dodgeTimer -= dt;
+      if (this.dodgeTimer <= 1e-9) {
+        this.dodgeTimer = 0;
+        // Hand over to normal steering without gliding on.
+        this.lateralVelocity = this.dodgeDir * Math.min(Math.abs(this.lateralVelocity), CONFIG.PHYSICS.STEER_SPEED);
+      }
+    }
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+    this.dodgeBuffer = Math.max(0, this.dodgeBuffer - dt);
+
+    const held = !!inputs.dodge;
+    if (held && !this.wasDodgeHeld) this.dodgeBuffer = CONFIG.PHYSICS.INPUT_BUFFER;
+    this.wasDodgeHeld = held;
+    if (this.dodgeBuffer <= 0 || this.dodgeCooldown > 0 || this.isBarrelRolling) return;
+
+    if (Math.abs(inputs.steer) > 0.15) this.dodgeDir = inputs.steer > 0 ? 1 : -1;
+    else this.dodgeDir = this.d > 0 ? -1 : 1;
+    if (this.isDrifting) this._releaseDrift(shipConfig);
+    this.dodgeBuffer = 0;
+    this.dodgeTimer = CONFIG.PHYSICS.DODGE_DURATION;
+    this.dodgeCooldown = CONFIG.PHYSICS.DODGE_COOLDOWN;
+    eventBus.emit(Events.DODGE_START, this.dodgeDir);
+  }
+
   _updateLateral(dt, steerInput, isBraking, shipConfig, halfWidth) {
     const agility = shipConfig.agility || 85;
     const steerBase = CONFIG.PHYSICS.STEER_SPEED * (agility / 85);
 
     // Check drift entry
     const isSteeringHard = Math.abs(steerInput) > CONFIG.PHYSICS.DRIFT_SLIP_THRESHOLD;
-    const wantsDrift = isBraking && isSteeringHard && !this.isAirborne;
+    const wantsDrift = isBraking && isSteeringHard && !this.isAirborne && !this.isDodging;
 
     if (wantsDrift && !this.isDrifting) {
       this.isDrifting = true;
@@ -258,7 +307,10 @@ export class VehiclePhysics {
       this._releaseDrift(shipConfig);
     }
 
-    if (this.isDrifting) {
+    if (this.isDodging) {
+      this.slipAngle = 0;
+      this.lateralVelocity = this.dodgeDir * CONFIG.PHYSICS.DODGE_SPEED;
+    } else if (this.isDrifting) {
       // Charge drift turbo meter
       const driftBonus = shipConfig.driftBonus || 1.0;
       this.driftCharge = Math.min(100, this.driftCharge + CONFIG.PHYSICS.DRIFT_CHARGE_RATE * driftBonus * dt);
@@ -298,7 +350,7 @@ export class VehiclePhysics {
       this.d = side * boundary;
 
       const into = this.lateralVelocity * side;
-      if (into > WALL_IMPACT_SPEED && this.wallScrapeTimer <= 0) {
+      if (into > WALL_IMPACT_SPEED && this.wallScrapeTimer <= 0 && !this.isDodging) {
         // Real impact: bounce off with restitution, shake once.
         this.lateralVelocity = -this.lateralVelocity * CONFIG.PHYSICS.WALL_BOUNCE_RESTITUTION;
         this.wallScrapeSide = side;
