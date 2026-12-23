@@ -83,6 +83,33 @@ describe('raised roads', () => {
     expect(resolveVehicleBumperImpulse(car, { s: car.s, d: car.d, h: 6.2 })).toBe(false);
   });
 
+  it.each([CONFIG.PHYSICS.BASE_SPEED, CONFIG.PHYSICS.MAX_SPEED])('never lets a car on the lower road touch the slab at %i m/s', (speed) => {
+    const { SKYWAY_THICKNESS, CAR_HEIGHT, SKYWAY_HALF_WIDTH, MAX_SPEED } = CONFIG.PHYSICS;
+    for (const circuit of CIRCUIT_REGISTRY) {
+      trackSpline.configureCircuit(circuit.index, null, circuit.featureZones);
+      const split = circuit.featureZones.find((f) => f.type === 'split');
+      if (!split) continue;
+      for (const steer of [-1, 0]) {
+        const car = new VehiclePhysics();
+        car.reset(split.startS - 2, 8);
+        car.forwardVelocity = speed;
+        let under = 0;
+        while (car.s < split.endS) {
+          car.savePrevState();
+          const wanted = Math.abs(car.d) > 1 ? steer * Math.sign(car.d) : 0;
+          car.update(CONFIG.PHYSICS.STEP, { steer: wanted, boost: speed === MAX_SPEED }, CONFIG.SHIPS[0]);
+          expect(car.onSkyway).toBe(false);
+          if (Math.abs(car.d) < SKYWAY_HALF_WIDTH) {
+            under++;
+            const deck = trackSpline.evaluateFrame(car.s).splitUpperY;
+            expect(deck - SKYWAY_THICKNESS - car.h).toBeGreaterThan(CAR_HEIGHT - 0.35);
+          }
+        }
+        if (steer) expect(under).toBeGreaterThan(10);
+      }
+    }
+  });
+
   it('lands a jump on the upper deck when descending over it', () => {
     trackSpline.configureCircuit(3, null, CIRCUIT_REGISTRY[3].featureZones);
     const car = new VehiclePhysics();

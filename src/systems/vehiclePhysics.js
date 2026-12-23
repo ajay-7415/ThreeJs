@@ -22,6 +22,11 @@ export const WALL_IMPACT_SPEED = 8;
 
 /** Distance from the middle of the car to its wheels (m): how far one side drops when it leans. */
 const HALF_TRACK = 0.95;
+/** Lateral distance at which a car is clear of the skyway's sides. */
+const CLEAR_OF_SKYWAY = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + 1.15;
+/** Speed (m/s) and head start (s) with which a car is steered out from under a descending skyway. */
+const YIELD_SPEED = 24;
+const YIELD_AHEAD_S = 0.4;
 
 // Pre-allocated module scratch objects (§1.2)
 const _vWorldPos = new THREE.Vector3();
@@ -33,6 +38,7 @@ const _qTemp = new THREE.Quaternion();
 const _mRot = new THREE.Matrix4();
 const _trackFrame = createTrackFrame();
 const _nextFrame = createTrackFrame();
+const _aheadFrame = createTrackFrame();
 const _eTemp = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /** Shortest signed angle from a to b, in (-PI, PI]. */
@@ -236,6 +242,7 @@ export class VehiclePhysics {
     trackSpline.evaluateFrame(this.s, _nextFrame);
     this.rampHeight = _nextFrame.rampHeight;
     this._updateVertical(dt, inputs);
+    if (!this.onSkyway && _nextFrame.splitFactor > 0) this._yieldToLowDeck(dt);
 
     // 5. Angular Body Dynamics (Pitch, Yaw, Roll, Banking, Suspension Lean)
     this._updateOrientation(dt, inputs.steer, shipConfig);
@@ -502,6 +509,22 @@ export class VehiclePhysics {
       this.verticalVelocity = 0;
       this.airTime = 0;
     }
+  }
+
+  /**
+   * Near its ends the skyway is too low to drive under. Steer a car on the lower road out to
+   * the side in time, instead of letting it pass through the slab.
+   */
+  _yieldToLowDeck(dt) {
+    const gap = CLEAR_OF_SKYWAY - Math.abs(this.d);
+    if (gap <= 0 || this.h >= _nextFrame.splitUpperY) return;
+    const needed = CONFIG.PHYSICS.SKYWAY_THICKNESS + CONFIG.PHYSICS.CAR_HEIGHT;
+    let deck = _nextFrame.splitUpperY;
+    if (_nextFrame.splitSlope < 0) deck = trackSpline.evaluateFrame(this.s + this.forwardVelocity * YIELD_AHEAD_S, _aheadFrame).splitUpperY;
+    if (deck >= needed) return;
+    const side = this.d >= 0 ? 1 : -1;
+    this.d += side * Math.min(gap, YIELD_SPEED * dt);
+    if (this.lateralVelocity * side < 0) this.lateralVelocity = 0;
   }
 
   /** Jump off the surface under the wheels, keeping the climb of a ramp or bridge. */
