@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { obstacleManager } from '../src/entities/obstacles.js';
 import { trackSpline } from '../src/math/spline3d.js';
+import { progressionEngine } from '../src/systems/progression.js';
 import { CONFIG } from '../src/config/constants.js';
 
 const HALF = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
@@ -86,5 +87,26 @@ describe('traffic rows', () => {
       }
     }
     expect(changes).toBeGreaterThan(200);
+  });
+});
+
+describe('difficulty curve', () => {
+  it('starts with free road and light traffic, then only ever gets harder, without jumps', () => {
+    obstacleManager.reset();
+    progressionEngine.reset();
+    obstacleManager.update(1 / 60, 0, progressionEngine.difficultyFactor);
+    expect(things().length).toBeGreaterThan(0);
+    for (const o of things()) expect(-o.z).toBeGreaterThan(150);
+
+    progressionEngine.configureForMode({ rotateCircuits: false, spawnBosses: false });
+    let last = progressionEngine.difficultyFactor;
+    expect(last).toBeLessThan(0.7);
+    for (let t = 0; t < 30 * 60; t++) {
+      progressionEngine.update(1, 50, 0);
+      expect(progressionEngine.difficultyFactor).toBeGreaterThanOrEqual(last - 1e-9);
+      expect(progressionEngine.difficultyFactor - last).toBeLessThan(0.02);
+      last = progressionEngine.difficultyFactor;
+    }
+    expect(last).toBeCloseTo(2.8, 2);
   });
 });

@@ -40,7 +40,7 @@ class ProgressionEngine {
     this.combo = 1.0;
     this.comboTimer = 0;
     this.currentSector = 1;
-    this.difficultyFactor = 1.0;
+    this.difficultyFactor = 0.6;
 
     // Sector Boss Encounter Flags
     this.bossFoughtSector1 = false;
@@ -141,7 +141,7 @@ class ProgressionEngine {
     this.combo = 1.0;
     this.comboTimer = 0;
     this.currentSector = 1;
-    this.difficultyFactor = 1.0;
+    this.difficultyFactor = 0.6;
     this.maxComboReached = 1.0;
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
@@ -207,7 +207,7 @@ class ProgressionEngine {
     }
 
     // 2. 30-Minute 4-Phase Escalation (§4.3)
-    // Phase 1 (0-3m): Calibration (Difficulty 1.0 - 1.25)
+    // Phase 1 (0-3m): Calibration (Difficulty 0.6 - 1.0 in the first minute, then up to 1.25)
     // Phase 2 (3-8m): Velocity Rush (Difficulty 1.25 - 1.6)
     // Phase 3 (8-15m): Hyper Speed (Difficulty 1.6 - 2.1)
     // Phase 4 (15-30m): Overdrive (Difficulty 2.1 - 2.8)
@@ -216,7 +216,7 @@ class ProgressionEngine {
 
     if (minutes < 3) {
       targetSector = 1;
-      this.difficultyFactor = 1.0 + (minutes / 3) * 0.25;
+      this.difficultyFactor = minutes < 1 ? 0.6 + minutes * 0.4 : 1.0 + ((minutes - 1) / 2) * 0.25;
     } else if (minutes < 8) {
       targetSector = 2;
       this.difficultyFactor = 1.25 + ((minutes - 3) / 5) * 0.35;
