@@ -37,9 +37,11 @@ export const CIRCUIT_REGISTRY = [
       { type: 'tunnel', startS: 200, endS: 420, label: 'AKIHABARA NEON TUBE' },
       { type: 'ramp', startS: 520, endS: 575, height: 4.6, mega: false, label: 'CROSSWAY KICKER' },
       { type: 'split', startS: 720, endS: 1020, upperY: 6.2, label: 'SHINJUKU SKYWAY SPLIT' },
+      { type: 'gap', startS: 1065, endS: 1086, label: 'COLLAPSED OVERPASS' },
       { type: 'pit', startS: 1120, endS: 1280, side: 1, label: 'NANO-SHIELD PIT LANE' },
       { type: 'ramp', startS: 1420, endS: 1490, height: 7.2, mega: true, label: 'BAYSHORE MEGA JUMP' },
       { type: 'tunnel', startS: 1650, endS: 1930, label: 'SUB-HARBOR CONDUIT' },
+      { type: 'gap', startS: 1965, endS: 1986, label: 'HARBOR DRAWBRIDGE' },
       { type: 'pit', startS: 2040, endS: 2180, side: -1, label: 'WESTBAY RECHARGE STRIP' },
       { type: 'ramp', startS: 2240, endS: 2295, height: 5.0, mega: false, label: 'FINISH LINE LAUNCH' }
     ]
@@ -72,6 +74,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'split', startS: 700, endS: 990, upperY: 6.8, label: 'SLAG CRANE OVERPASS' },
       { type: 'ramp', startS: 1080, endS: 1150, height: 7.8, mega: true, label: 'CALDERA ABYSS JUMP' },
       { type: 'pit', startS: 1250, endS: 1410, side: -1, label: 'FORGE REPAIR BAY' },
+      { type: 'gap', startS: 1465, endS: 1486, label: 'MOLTEN CHANNEL' },
       { type: 'tunnel', startS: 1520, endS: 1810, label: 'THERMAL VENT TUNNEL' },
       { type: 'ramp', startS: 1920, endS: 1985, height: 6.2, mega: true, label: 'TURBINE LEAP' },
       { type: 'pit', startS: 2100, endS: 2250, side: 1, label: 'COOLANT RECHARGE STRIP' }
@@ -103,6 +106,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'split', startS: 210, endS: 510, upperY: 6.5, label: 'LOGIC GATE BIFURCATION' },
       { type: 'ramp', startS: 580, endS: 645, height: 6.8, mega: true, label: 'PACKET SWITCH LAUNCH' },
       { type: 'tunnel', startS: 740, endS: 1040, label: 'FIBER-OPTIC DATA CONDUIT' },
+      { type: 'gap', startS: 1065, endS: 1086, label: 'BROKEN LINK' },
       { type: 'pit', startS: 1110, endS: 1270, side: 1, label: 'BUFFER REBUILD NODE' },
       { type: 'split', startS: 1360, endS: 1680, upperY: 7.2, label: 'HYPER-THREAD SKYBRIDGE' },
       { type: 'ramp', startS: 1760, endS: 1830, height: 7.5, mega: true, label: 'ZERO-DAY QUANTUM LEAP' },
@@ -139,7 +143,8 @@ export const CIRCUIT_REGISTRY = [
       { type: 'pit', startS: 1280, endS: 1440, side: -1, label: 'CAPACITOR SURGE LANE' },
       { type: 'split', startS: 1540, endS: 1860, upperY: 7.5, label: 'TWIN HELIX VIADUCT' },
       { type: 'ramp', startS: 1980, endS: 2050, height: 7.6, mega: true, label: 'MACH-3 LAUNCHPAD' },
-      { type: 'pit', startS: 2140, endS: 2290, side: 1, label: 'APEX PIT STRIP' }
+      { type: 'pit', startS: 2140, endS: 2290, side: 1, label: 'APEX PIT STRIP' },
+      { type: 'gap', startS: 2315, endS: 2336, label: 'MISSING SPAN' }
     ]
   },
   {
@@ -169,6 +174,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'split', startS: 580, endS: 900, upperY: 5.8, label: 'RAIN-SLICK EXPRESSWAY' },
       { type: 'ramp', startS: 1010, endS: 1070, height: 5.4, mega: false, label: 'CANAL FLOODGATE JUMP' },
       { type: 'pit', startS: 1180, endS: 1340, side: 1, label: 'SHIBUYA SERVICE PIT' },
+      { type: 'gap', startS: 1365, endS: 1386, label: 'FLOOD BREACH' },
       { type: 'tunnel', startS: 1460, endS: 1750, label: 'METRO DRAINAGE TUBE' },
       { type: 'split', startS: 1840, endS: 2140, upperY: 6.4, label: 'HARAJUKU NEON VIADUCT' },
       { type: 'ramp', startS: 2210, endS: 2270, height: 6.0, mega: true, label: 'TYPHOON FINALE RAMP' }
@@ -201,6 +207,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'tunnel', startS: 340, endS: 680, label: 'VACUUM MAG-LEV ACCELERATOR' },
       { type: 'split', startS: 760, endS: 1100, upperY: 8.0, label: 'SOLAR ARRAY GANTRY' },
       { type: 'pit', startS: 1180, endS: 1350, side: -1, label: 'STATION DOCKING PIT' },
+      { type: 'gap', startS: 1365, endS: 1386, label: 'OPEN AIRLOCK' },
       { type: 'ramp', startS: 1440, endS: 1520, height: 9.0, mega: true, label: 'STARLIGHT GAP LAUNCH' },
       { type: 'tunnel', startS: 1620, endS: 1960, label: 'GEOSTATIONARY RING TUBE' },
       { type: 'ramp', startS: 2080, endS: 2155, height: 7.8, mega: true, label: 'RE-ENTRY CATAPULT' }
@@ -234,6 +241,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'tunnel', startS: 670, endS: 980, label: 'CRYO-COOLANT BOREHOLE' },
       { type: 'split', startS: 1060, endS: 1380, upperY: 6.6, label: 'PERMAFROST SKYBRIDGE' },
       { type: 'pit', startS: 1460, endS: 1620, side: 1, label: 'THERMAL DE-ICE PIT' },
+      { type: 'gap', startS: 1625, endS: 1646, label: 'GLACIER CREVASSE' },
       { type: 'ice', startS: 1680, endS: 1980, grip: 0.70, label: 'FROZEN SPILLWAY' },
       { type: 'ramp', startS: 2060, endS: 2130, height: 7.0, mega: true, label: 'AVALANCHE LAUNCH' }
     ]
@@ -266,6 +274,7 @@ export const CIRCUIT_REGISTRY = [
       { type: 'tunnel', startS: 750, endS: 1090, label: 'HAWKING RADIATION TUBE' },
       { type: 'ramp', startS: 1160, endS: 1240, height: 9.5, mega: true, label: 'SINGULARITY ABYSS LEAP' },
       { type: 'pit', startS: 1320, endS: 1490, side: -1, label: 'QUANTUM STABILIZER PIT' },
+      { type: 'gap', startS: 1515, endS: 1536, label: 'SPACETIME TEAR' },
       { type: 'split', startS: 1560, endS: 1920, upperY: 8.6, label: 'WORMHOLE BIFURCATION' },
       { type: 'tunnel', startS: 1980, endS: 2220, label: 'CHRONOS CONTAINMENT VAULT' },
       { type: 'ramp', startS: 2250, endS: 2320, height: 8.5, mega: true, label: 'OMEGA APEX JUMP' }

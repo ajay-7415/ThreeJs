@@ -171,7 +171,7 @@ export function installAutopilot(page) {
   return page.evaluate(() => {
     const w = /** @type {any} */ (window);
     if (w.__e2eAutopilot) return;
-    const { inputSystem, playerVessel } = w.__cyberdrive;
+    const { inputSystem, playerVessel, trackManager } = w.__cyberdrive;
     const orig = inputSystem.poll.bind(inputSystem);
     inputSystem.poll = (dt) => {
       const a = orig(dt);
@@ -179,6 +179,8 @@ export function installAutopilot(page) {
       a.steer = Math.max(-1, Math.min(1, -p.d * 0.15 - (playerVessel.lateralVelocity || 0) * 0.05));
       a.boost = playerVessel.boostEnergy > 30;
       a.brake = false;
+      // hold off until close, so one press is enough at any speed
+      a.jump = !p.isAirborne && !w.__e2eNoJump && !!trackManager.spline.featureAhead('gap', p.s, p.forwardVelocity * 0.2);
       return a;
     };
     w.__e2eAutopilot = true;

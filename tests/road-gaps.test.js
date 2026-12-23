@@ -1,10 +1,12 @@
 /** Gaps in the road: always clearable, never skimmable, and a miss costs a fall and a respawn. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
+import { VehiclePhysics, jumpReach } from '../src/systems/vehiclePhysics.js';
 import { PlayerVessel } from '../src/entities/player.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { CONFIG } from '../src/config/constants.js';
+import { CIRCUIT_REGISTRY } from '../src/track/circuitRegistry.js';
+import { TimeTrialSim, SIM_VERSION } from '../shared/simCore.js';
 import { eventBus, Events } from '../src/core/eventBus.js';
 
 const P = CONFIG.PHYSICS;
@@ -143,5 +145,61 @@ describe('solid road', () => {
       }
     }
     expect(count.fall).toBe(0);
+  });
+});
+
+describe('gaps of the shipped circuits', () => {
+  const setup = (circuitIndex, shipIndex) => ({
+    simVersion: SIM_VERSION, circuitIndex, laps: 2, shipIndex, wingId: 'stock', shieldsLevel: 1, overdriveLevel: 5
+  });
+  /** Drive two laps; `jumps(ahead, speed)` decides whether to jump at a gap that far ahead. */
+  function race(circuitIndex, shipIndex, boost, jumps) {
+    const sim = new TimeTrialSim(setup(circuitIndex, shipIndex));
+    const { physics } = sim;
+    count.fall = count.respawn = 0;
+    const input = { steer: 0, boost, brake: false, pitchUp: false, pitchDown: false, jump: false, dodge: false };
+    for (let i = 0; i < 60 * 240 && !sim.tracker.finished; i++) {
+      const zone = trackSpline.featureAhead('gap', physics.s, 150);
+      const L = trackSpline.lapLength;
+      const ahead = zone ? (((zone.startS - physics.s) % L) + L) % L : Infinity;
+      input.jump = !physics.isAirborne && jumps(ahead, physics.forwardVelocity);
+      sim.step(input);
+    }
+    return sim;
+  }
+
+  it.each(CIRCUIT_REGISTRY)('can all be cleared on $name, by every ship at any pace', (circuit) => {
+    const gaps = circuit.featureZones.filter((f) => f.type === 'gap');
+    expect(gaps.length).toBeGreaterThan(0);
+    for (let ship = 0; ship < CONFIG.SHIPS.length; ship++) {
+      for (const boost of [false, true]) {
+        // from the moment the warning lights up, and in the last moment
+        for (const jumps of [(ahead, v) => ahead + 21 < jumpReach(v), (ahead, v) => ahead < v * 0.06]) {
+          const sim = race(circuit.index, ship, boost, jumps);
+          expect(sim.tracker.finished).toBe(true);
+          expect(count.fall).toBe(0);
+        }
+      }
+    }
+  });
+
+  it.each(CIRCUIT_REGISTRY)('cost time but never the race on $name', (circuit) => {
+    const gaps = circuit.featureZones.filter((f) => f.type === 'gap').length;
+    const clean = race(circuit.index, 0, false, (ahead, v) => ahead < v * 0.2);
+    const missed = race(circuit.index, 0, false, () => false);
+    expect(missed.tracker.finished).toBe(true);
+    expect(count.fall).toBe(gaps * 2);
+    expect(count.respawn).toBe(gaps * 2);
+    expect(missed.tracker.time).toBeGreaterThan(clean.tracker.time + gaps * 2 * 0.3);
+  });
+
+  it.each(CIRCUIT_REGISTRY)('lie within one stretch of drawn road on $name, away from other features', (circuit) => {
+    for (const gap of circuit.featureZones.filter((f) => f.type === 'gap')) {
+      const chunk = CONFIG.PHYSICS.TRACK_SEGMENT_LENGTH;
+      expect(Math.floor(gap.startS / chunk)).toBe(Math.floor(gap.endS / chunk));
+      for (const other of circuit.featureZones) {
+        if (other !== gap && other.type !== 'ice') expect(other.endS <= gap.startS - 4 || other.startS >= gap.endS + 20).toBe(true);
+      }
+    }
   });
 });
