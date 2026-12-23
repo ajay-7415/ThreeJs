@@ -25,6 +25,37 @@ describe('stable race view', () => {
     }
   });
 
+  it.each([[true, 0.1, 0.4], [false, 0.3, 1]])('trails a jump a little and settles after it (steady: %s)', (steady, least, most) => {
+    const rig = new CameraSystem();
+    rig.init(16 / 9);
+    rig.setHangarMode(false);
+    rig.reducedMotion = steady;
+    const car = new Vector3(0, 0.45, 0);
+    const offset = (vy) => {
+      rig.update(1 / 60, car, 0, false, false, undefined, vy);
+      return rig.camera.position.y - car.y - CONFIG.CAMERA.CHASE_OFFSET_Y;
+    };
+    offset(0);
+    let low = 0;
+    let high = 0;
+    let biggestStep = 0;
+    let last = 0;
+    for (let t = 0; t < 1; t += 1 / 60) {
+      const o = offset(16 - 32 * t);
+      biggestStep = Math.max(biggestStep, Math.abs(o - last));
+      last = o;
+      low = Math.min(low, o);
+      high = Math.max(high, o);
+    }
+    for (const reach of [-low, high]) {
+      expect(reach).toBeGreaterThan(least);
+      expect(reach).toBeLessThan(most);
+    }
+    expect(biggestStep).toBeLessThan(0.13);
+    for (let i = 0; i < 60; i++) last = offset(0);
+    expect(Math.abs(last)).toBeLessThan(0.01);
+  });
+
   it('keeps the horizon smooth as the look-ahead point crosses a ramp lip', () => {
     trackSpline.configureCircuit(0, null, getCircuitByIndex(0).featureZones);
     const rig = new CameraSystem();

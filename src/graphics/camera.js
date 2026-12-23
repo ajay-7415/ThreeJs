@@ -26,6 +26,12 @@ const HANGAR_ORBIT_RADIUS = 7.8;
 const CAMERA_ROLL_GAIN = 0.35;
 const CAMERA_ROLL_LAMBDA = 6;
 
+/** Jumps: the camera trails the car's vertical speed (seconds), and rides lower and calmer in steady mode. */
+const AIR_LAG = 0.05;
+const AIR_LAG_STEADY = 0.02;
+const AIR_LAG_MAX = 1.1;
+const AIR_LAMBDA = 9;
+
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
 const _vLookAt = new THREE.Vector3();
@@ -58,6 +64,8 @@ export class CameraSystem {
     this.reducedMotion = true;
     this.followOffset = new THREE.Vector3();
     this.aimOffset = new THREE.Vector3();
+    /** How far the camera is behind the car's vertical movement (m). */
+    this.airOffset = 0;
     this.resetFollow = true;
     this.isHangarMode = true;
     this.hangarOrbitAngle = -0.95;
@@ -199,8 +207,9 @@ export class CameraSystem {
    * @param {boolean} [isBoosting]
    * @param {boolean} [isBraking]
    * @param {number} [trackS] player arc position; used on custom loops where forward is not -z
+   * @param {number} [verticalVelocity] of the car against the road, while it is in the air (m/s)
    */
-  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false, trackS = undefined) {
+  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false, trackS = undefined, verticalVelocity = 0) {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
@@ -292,6 +301,12 @@ export class CameraSystem {
     const factor = this.resetFollow ? 1 : 1 - Math.exp(-dampingLambda * dt);
     this.followOffset.lerp(_vDesiredCamPos.sub(_vTargetPos), factor);
     this.camera.position.copy(_vTargetPos).add(this.followOffset);
+
+    // The car rises ahead of the camera and drops back into view as it lands.
+    const rigid = this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER;
+    const lag = rigid ? 0 : THREE.MathUtils.clamp(-verticalVelocity * (this.reducedMotion ? AIR_LAG_STEADY : AIR_LAG), -AIR_LAG_MAX, AIR_LAG_MAX);
+    this.airOffset = this.resetFollow ? 0 : this.airOffset + (lag - this.airOffset) * (1 - Math.exp(-AIR_LAMBDA * dt));
+    this.camera.position.y += this.airOffset;
 
     // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8)
     const baseFov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
