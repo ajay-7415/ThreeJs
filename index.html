@@ -207,8 +207,8 @@
 
     <!-- Track Split Route Indicator (§6) -->
     <div id="hud-route-banner" class="hud-route-banner hidden"></div>
-    <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status">GAP AHEAD // JUMP</div>
-    <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE</div>
+    <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status">GAP AHEAD // JUMP<span class="key-hint" data-key="jump"></span></div>
+    <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
 
     <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
     <div id="boss-hud" class="boss-hud-container hidden">
@@ -296,7 +296,7 @@
         <div class="mach-badge" id="hud-mach-text">SUBSONIC</div>
         <div class="distance-ticker">DIST: <span id="hud-distance">0.00</span> KM</div>
         <div id="hud-dodge" class="hud-dodge is-ready">
-          <span id="hud-dodge-label">DODGE [Z]</span>
+          <span id="hud-dodge-label">DODGE<span class="key-hint" data-key="dodge"></span></span>
           <div class="hud-dodge-track"><div id="hud-dodge-fill" class="hud-dodge-fill"></div></div>
         </div>
       </div>

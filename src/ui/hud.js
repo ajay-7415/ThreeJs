@@ -51,7 +51,8 @@ class CockpitHUD {
     this.elHeatVal = document.getElementById('hud-heat-val');
     this.elAmmoVal = document.getElementById('hud-ammo-val');
     this.elDodge = document.getElementById('hud-dodge');
-    this.elDodgeLabel = document.getElementById('hud-dodge-label');
+    /** @type {HTMLElement[]} */
+    this.keyHints = [...document.querySelectorAll('.key-hint')];
     this.elDodgeFill = document.getElementById('hud-dodge-fill');
     this.elTouchDodge = document.getElementById('touch-dodge-btn');
     this.elCrosshair = document.getElementById('hud-crosshair');
@@ -451,9 +452,7 @@ class CockpitHUD {
 
   /** Show the keys the player has bound. */
   refreshKeyHints() {
-    if (this.elDodgeHint) this.elDodgeHint.textContent = `TRAFFIC // STEER + DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
-    if (this.elGapWarning) this.elGapWarning.textContent = `GAP AHEAD // JUMP [${inputSystem.getKeyLabel(inputSystem.bindings.jump)}]`;
-    if (this.elDodgeLabel) this.elDodgeLabel.textContent = `DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
+    for (const hint of this.keyHints) hint.textContent = ` [${inputSystem.getKeyLabel(inputSystem.bindings[hint.dataset.key])}]`;
   }
 
   updateEmp(emp) {

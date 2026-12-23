@@ -2005,6 +2005,11 @@ body[data-colorblind="tritanopia"] {
   border-width: 2px;
 }
 
+/* Touch players press the button of the same name. */
+@media (hover: none) and (pointer: coarse) {
+  .key-hint { display: none; }
+}
+
 .hud-gap-warning.is-now {
   color: #10060a;
   background: var(--neon-amber);
@@ -2776,6 +2781,9 @@ body[data-colorblind="tritanopia"] {
   .emp-header { margin-top: 5px; }
   .hud-gauge-bar { height: 5px; }
   .hud-toast { max-width: 90vw; }
+  /* In the sky: the road and the car stay in view, and both messages fit. */
+  .hud-route-banner { top: calc(var(--hud-row) + 34px); padding: 2px 10px; font-size: .74rem; letter-spacing: .08em; white-space: nowrap; }
+  .hud-gap-warning { top: calc(var(--hud-row) + 60px); }
 }
 @media (max-height: 500px) {
   .hud-container { --hud-row: 58px; padding-block: 6px; }

@@ -28,6 +28,7 @@ describe('dodge gauge', () => {
     inputSystem.rebind('dodge', 'KeyJ');
     hud.refreshKeyHints();
     expect(document.getElementById('hud-dodge-label').textContent).toBe('DODGE [J]');
+    expect(document.getElementById('hud-dodge-label').querySelector('.key-hint').textContent).toBe(' [J]'); // hidden on touch screens
     inputSystem.resetBindings();
   });
 });
