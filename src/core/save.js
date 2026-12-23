@@ -11,6 +11,7 @@
 import { CONFIG, GameModeId, WeaponId } from '../config/constants.js';
 import { CareerState } from '../career/careerState.js';
 import { nodeIdForShip, nodeIdForWeapon } from '../career/unlockTree.js';
+import { repairSaveFields } from './saveRepair.js';
 
 const STORAGE_KEY = 'CYBERDRIVE_2099_SAVE_DATA';
 export const CURRENT_VERSION = 3;
@@ -161,16 +162,17 @@ export class SaveSystem {
   }
 
   _load() {
+    let raw = null;
     try {
       if (typeof localStorage === 'undefined') {
         return this._cloneDefaults();
       }
-      const raw = localStorage.getItem(STORAGE_KEY);
+      raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return this._cloneDefaults();
 
       const parsed = JSON.parse(raw);
       if (typeof parsed !== 'object' || parsed === null) {
-        return this._cloneDefaults();
+        throw new TypeError('save is not an object');
       }
 
       if (parsed.version !== CURRENT_VERSION) {
@@ -180,7 +182,21 @@ export class SaveSystem {
       return this._mergeWithDefaults(parsed);
     } catch (e) {
       console.warn('[SaveSystem] Storage unavailable or corrupted, using in-memory defaults:', e);
+      if (raw) this._keepUnreadable(raw);
       return this._cloneDefaults();
+    }
+  }
+
+  /**
+   * The next save() overwrites the stored text: keep a copy, so a player's progress can still
+   * be recovered by hand.
+   * @param {string} raw
+   */
+  _keepUnreadable(raw) {
+    try {
+      localStorage.setItem(`${STORAGE_KEY}.corrupt`, raw);
+    } catch {
+      // storage full or blocked: nothing more can be done
     }
   }
 
@@ -230,6 +246,7 @@ export class SaveSystem {
         ...(parsed.settings || {})
       }
     };
+    repairSaveFields(merged, base);
     merged.version = CURRENT_VERSION;
     return merged;
   }
