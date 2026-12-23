@@ -39,6 +39,31 @@ describe('Phase 1 Core Engine, 3D Spline Math & Spatial Physics', () => {
     });
   });
 
+  describe('EventBus listeners changed while an event is running', () => {
+    it('skips nobody when a handler unsubscribes, and never calls a removed one', () => {
+      const bus = new EventBus();
+      const calls = [];
+      const offA = bus.on('E', () => { calls.push('a'); offA(); });
+      bus.on('E', () => { calls.push('b'); offC(); });
+      const offC = bus.on('E', () => calls.push('c'));
+      bus.on('E', () => calls.push('d'));
+      bus.emit('E');
+      expect(calls).toEqual(['a', 'b', 'd']);
+      bus.emit('E');
+      expect(calls).toEqual(['a', 'b', 'd', 'b', 'd']);
+    });
+
+    it('runs a one-shot handler once even when it emits the same event', () => {
+      const bus = new EventBus();
+      let n = 0;
+      bus.once('E', () => { n++; bus.emit('E'); });
+      bus.on('E', () => bus.clear());
+      bus.once('E', () => {});
+      expect(() => bus.emit('E')).not.toThrow();
+      expect(n).toBe(1);
+    });
+  });
+
   describe('StateMachine', () => {
     it('executes enter and exit hooks cleanly and tracks transitions', () => {
       const sm = new StateMachine();

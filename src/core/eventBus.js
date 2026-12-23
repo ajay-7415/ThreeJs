@@ -12,7 +12,7 @@ const HISTORY_CAPACITY = 128;
 
 export class EventBus {
   constructor() {
-    /** @type {Map<string, Array<{fn: Function, priority: number, once: boolean, ctx: any}>>} */
+    /** @type {Map<string, Array<{fn: Function, priority: number, once: boolean, ctx: any, removed: boolean}>>} */
     this.events = new Map();
 
     /** @type {Array<Function>} */
@@ -36,21 +36,7 @@ export class EventBus {
    * @returns {() => void} Unsubscribe closure
    */
   on(event, handler, priority = 0, context = null) {
-    if (typeof handler !== 'function') {
-      return () => {};
-    }
-    if (!this.events.has(event)) {
-      this.events.set(event, []);
-    }
-    const queue = this.events.get(event);
-    const entry = { fn: handler, priority, once: false, ctx: context };
-    queue.push(entry);
-
-    if (queue.length > 1 && priority !== 0) {
-      queue.sort((a, b) => b.priority - a.priority);
-    }
-
-    return () => this.off(event, handler);
+    return this._subscribe(event, handler, priority, context, false);
   }
 
   /**
@@ -62,21 +48,7 @@ export class EventBus {
    * @returns {() => void}
    */
   once(event, handler, priority = 0, context = null) {
-    if (typeof handler !== 'function') {
-      return () => {};
-    }
-    if (!this.events.has(event)) {
-      this.events.set(event, []);
-    }
-    const queue = this.events.get(event);
-    const entry = { fn: handler, priority, once: true, ctx: context };
-    queue.push(entry);
-
-    if (queue.length > 1 && priority !== 0) {
-      queue.sort((a, b) => b.priority - a.priority);
-    }
-
-    return () => this.off(event, handler);
+    return this._subscribe(event, handler, priority, context, true);
   }
 
   /**
@@ -87,11 +59,26 @@ export class EventBus {
   off(event, handler) {
     const queue = this.events.get(event);
     if (!queue) return;
-    for (let i = queue.length - 1; i >= 0; i--) {
-      if (queue[i].fn === handler) {
-        queue.splice(i, 1);
-      }
+    for (const entry of queue) {
+      if (entry.fn === handler) entry.removed = true;
     }
+    this._dropRemoved(event);
+  }
+
+  _dropRemoved(event) {
+    const queue = this.events.get(event);
+    if (queue) this.events.set(event, queue.filter((entry) => !entry.removed));
+  }
+
+  /**
+   * Queues are replaced, never edited, so an emit in progress keeps walking the one it started with.
+   */
+  _subscribe(event, handler, priority, ctx, once) {
+    if (typeof handler !== 'function') return () => {};
+    const queue = [...(this.events.get(event) || []), { fn: handler, priority, once, ctx, removed: false }];
+    if (priority !== 0) queue.sort((a, b) => b.priority - a.priority);
+    this.events.set(event, queue);
+    return () => this.off(event, handler);
   }
 
   /**
@@ -123,6 +110,8 @@ export class EventBus {
 
   /**
    * Dispatch an event with up to 5 positional arguments without allocating rest arrays.
+   * Handlers may subscribe or unsubscribe anyone while it runs: no other listener is skipped
+   * or called twice, and handlers added meanwhile first hear the next emit.
    * @param {string} event
    * @param {any} [a]
    * @param {any} [b]
@@ -143,13 +132,12 @@ export class EventBus {
 
     const queue = this.events.get(event);
     if (queue && queue.length > 0) {
-      // Iterate forward with classic index loop; handle `once` removals safely
       for (let i = 0; i < queue.length; i++) {
         const item = queue[i];
-        if (!item) continue;
+        if (item.removed) continue;
         if (item.once) {
-          queue.splice(i, 1);
-          i--;
+          item.removed = true;
+          this._dropRemoved(event);
         }
         try {
           if (item.ctx) {
