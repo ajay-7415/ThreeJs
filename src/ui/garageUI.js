@@ -250,7 +250,10 @@ export class GarageUI {
 
     CONFIG.GARAGE_PARTS.NEON_COLORS.forEach((neon) => {
       const isEquipped = (loadout.neonColor || '#00ffff').toLowerCase() === neon.hex.toLowerCase();
-      const dot = document.createElement('div');
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.setAttribute('aria-label', neon.name);
+      dot.setAttribute('aria-pressed', String(isEquipped));
       dot.className = `neon-color-swatch ${isEquipped ? 'active' : ''}`;
       dot.style.backgroundColor = neon.hex;
       dot.style.boxShadow = `0 0 10px ${neon.hex}`;
