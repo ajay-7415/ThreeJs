@@ -125,8 +125,11 @@ export class InputSystem {
     }
   }
 
+  /** Assign a key. An action that already had it takes over this action's old key. */
   setBinding(actionKey, keyCode) {
     if (!DEFAULT_KEYBINDS[actionKey]) return;
+    const other = Object.keys(this.bindings).find((a) => a !== actionKey && this.bindings[a] === keyCode);
+    if (other) this.bindings[other] = this.bindings[actionKey];
     this.bindings[actionKey] = keyCode;
     saveSystem.setSetting('keybinds', { ...this.bindings });
   }

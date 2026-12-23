@@ -88,6 +88,14 @@ describe('remapped keys', () => {
     expect(others).toEqual([]);
   });
 
+  it('swaps the keys when an action is given a key that is in use', () => {
+    inputSystem.rebind('fire', DEFAULT_KEYBINDS.emp);
+    expect(inputSystem.bindings.fire).toBe(DEFAULT_KEYBINDS.emp);
+    expect(inputSystem.bindings.emp).toBe(DEFAULT_KEYBINDS.fire);
+    const keys = Object.values(inputSystem.bindings);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('releases rear view when the race resumes after the key-up was lost', () => {
     const views = record(Events.REAR_VIEW_TOGGLE);
     press(DEFAULT_KEYBINDS.rearView);
