@@ -196,9 +196,11 @@ export class PlayerVessel {
     loadout.neonColor = hexStr;
     saveSystem.setLoadout(loadout);
 
-    if (this.currentHypercar && this.currentHypercar.underglowMesh) {
-      this.currentHypercar.underglowMesh.material.color.copy(this.engineColor);
-    }
+    // Same parts createHypercarMesh paints in this colour, so a rebuild looks no different.
+    const { neonMat, underglowMat, flameMat } = this.currentHypercar.materials;
+    neonMat.color.copy(this.engineColor);
+    underglowMat.color.copy(this.engineColor);
+    flameMat.uniforms.uOuterColor.value.copy(this.engineColor);
   }
 
   applyUpgrades() {

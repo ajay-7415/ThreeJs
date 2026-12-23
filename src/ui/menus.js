@@ -71,7 +71,8 @@ class MenuManager {
     this.selectedShipIndex = saveSystem.get('selectedShip') || 0;
     // Last car the player owns: races always run in an owned car (career gating).
     this.ownedShipIndex = saveSystem.isShipUnlocked(this.selectedShipIndex) ? this.selectedShipIndex : 0;
-    this.engineColor = saveSystem.get('engineColor') || '#00ffff';
+    // The garage and the hangar dots edit the same colour; the loadout holds the last choice.
+    this.engineColor = saveSystem.getLoadout().neonColor || saveSystem.get('engineColor') || '#00ffff';
 
     this.shipLock = new ShipLockPanel({
       doc: document,
@@ -129,20 +130,12 @@ class MenuManager {
     });
 
     // Color Dots
-    const colorDots = document.querySelectorAll('.color-dot');
-    colorDots.forEach((dot) => {
-      const selected = dot.getAttribute('data-color') === this.engineColor;
-      dot.classList.toggle('active', selected);
-      dot.setAttribute('aria-pressed', String(selected));
+    document.querySelectorAll('.color-dot').forEach((dot) => {
       dot.addEventListener('click', () => {
-        colorDots.forEach((d) => {
-          d.classList.toggle('active', d === dot);
-          d.setAttribute('aria-pressed', String(d === dot));
-        });
         const color = dot.getAttribute('data-color');
-        this.engineColor = color;
         saveSystem.set('engineColor', color);
         playerVessel.setEngineColor(color);
+        this._syncEngineColor();
       });
     });
 
@@ -395,6 +388,16 @@ class MenuManager {
     return true;
   }
 
+  /** Pick up the colour last chosen here or in the garage, and mark its dot. */
+  _syncEngineColor() {
+    this.engineColor = saveSystem.getLoadout().neonColor || this.engineColor;
+    document.querySelectorAll('.color-dot').forEach((dot) => {
+      const selected = dot.getAttribute('data-color')?.toLowerCase() === this.engineColor.toLowerCase();
+      dot.classList.toggle('active', selected);
+      dot.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
   /**
    * Preview a car. Locked cars can be previewed but are not saved as the
    * selected car; the lock panel shows why and offers BUY.
@@ -411,6 +414,7 @@ class MenuManager {
     if (this.shipLock) this.shipLock.show(index, opts);
 
     const ship = CONFIG.SHIPS[index];
+    this._syncEngineColor();
     playerVessel.setShip(index);
     playerVessel.setEngineColor(this.engineColor);
 

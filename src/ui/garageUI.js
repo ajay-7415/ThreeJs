@@ -262,6 +262,7 @@ export class GarageUI {
       dot.addEventListener('click', () => {
         playerVessel.setEngineColor(neon.hex);
         this.render();
+        /** @type {HTMLElement|null} */ (this.neonContainer.querySelector('.active'))?.focus(); // render replaced the button
         proceduralAudio.playUiClick();
         eventBus.emit(Events.FLOATING_TEXT, `NEON: ${neon.name}`, neon.hex);
       });
