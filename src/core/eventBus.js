@@ -280,6 +280,9 @@ export const Events = {
   PLAYER_SECONDARY_FIRE: 'PLAYER_SECONDARY_FIRE',
   PLAYER_EMP: 'PLAYER_EMP',
   EMP_UPDATE: 'EMP_UPDATE',
+  /** Input asks for a weapon (slot, weaponId); main.js equips it. */
+  WEAPON_SELECT_REQUEST: 'WEAPON_SELECT_REQUEST',
+  /** A weapon was equipped (slot, weaponId). Notification only: never equip from it. */
   WEAPON_SWITCH: 'WEAPON_SWITCH',
   WEAPON_HEAT_UPDATE: 'WEAPON_HEAT_UPDATE',
   SECONDARY_AMMO_UPDATE: 'SECONDARY_AMMO_UPDATE',

@@ -2,7 +2,7 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Multi-Modal Input System & Controller Hub
  * GEMINI.md §4.4 & §8 Standard:
  * - Decoupled abstract action state
- * - Keyboard: WASD / Arrows / Space / Shift / Q / E / F / C / R / P / 1-3
+ * - Keyboard: WASD / Arrows / Space / Shift / X / Q / E / F / C / R / P / 1-3
  * - Mouse cursor-guided steering with lateral interpolation
  * - HTML5 Gamepad API with dead-zone handling and vibration rumble
  * - Full keybinding rebinding API matching menus.js:
@@ -18,7 +18,7 @@ export const DEFAULT_KEYBINDS = {
   steerRight: 'KeyD',
   boost: 'Space',
   brake: 'ShiftLeft',
-  fire: 'Space',
+  fire: 'KeyX',
   secondaryFire: 'KeyQ',
   parry: 'KeyF',
   emp: 'KeyE',
@@ -26,6 +26,28 @@ export const DEFAULT_KEYBINDS = {
   rearView: 'KeyR',
   photoMode: 'KeyP'
 };
+
+/** Actions fired once per key press. If two share a key, the first one listed wins. */
+const PRESS_ACTIONS = /** @type {Array<[string, () => void]>} */ ([
+  ['fire', () => eventBus.emit(Events.PLAYER_FIRE)],
+  ['emp', () => eventBus.emit(Events.PLAYER_EMP)],
+  ['secondaryFire', () => eventBus.emit(Events.PLAYER_SECONDARY_FIRE)],
+  ['parry', () => eventBus.emit(Events.SHIELD_PARRY_REQUEST)],
+  ['photoMode', () => eventBus.emit(Events.PHOTO_MODE_TOGGLE)],
+  ['cameraCycle', () => eventBus.emit(Events.CAMERA_MODE_CYCLE)],
+  ['rearView', () => eventBus.emit(Events.REAR_VIEW_TOGGLE, true)]
+]);
+
+/**
+ * Saved bindings over the defaults. Older saves hold fire on the boost key: it did nothing
+ * then, and would now fire on every boost.
+ * @param {Record<string, string>|null} saved
+ */
+function mergeBindings(saved) {
+  const merged = { ...DEFAULT_KEYBINDS, ...(saved || {}) };
+  if (merged.fire === merged.boost) merged.fire = DEFAULT_KEYBINDS.fire;
+  return merged;
+}
 
 const KEY_LABELS = {
   KeyA: 'A', KeyB: 'B', KeyC: 'C', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyG: 'G', KeyH: 'H',
@@ -61,10 +83,7 @@ export class InputSystem {
     };
 
     // Remappable Keybindings
-    this.bindings = {
-      ...DEFAULT_KEYBINDS,
-      ...(saveSystem.getSetting('keybinds') || {})
-    };
+    this.bindings = mergeBindings(saveSystem.getSetting('keybinds'));
 
     this.listeningForAction = null;
     this._rebindCallback = null;
@@ -121,7 +140,7 @@ export class InputSystem {
     if (typeof actionOrCb === 'string') {
       this.listeningForAction = actionOrCb;
       this._rebindCallback = (keyCode) => {
-        this.setBinding(actionOrCb, keyCode);
+        if (keyCode !== 'Escape') this.setBinding(actionOrCb, keyCode); // Escape cancels
         this.listeningForAction = null;
         if (cb) cb(keyCode);
       };
@@ -150,6 +169,8 @@ export class InputSystem {
     this.actions.pitchDown = false;
     this.listeningForAction = null;
     this._rebindCallback = null;
+    // The key-up is lost when the window loses focus while rear view is held.
+    eventBus.emit(Events.REAR_VIEW_TOGGLE, false);
   }
 
   _bindListeners() {
@@ -172,7 +193,7 @@ export class InputSystem {
       (e) => {
         if (this._rebindCallback) {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation(); // the key is being assigned: no other shortcut may act on it
           const cb = this._rebindCallback;
           this._rebindCallback = null;
           cb(e.code);
@@ -188,24 +209,15 @@ export class InputSystem {
         // Menu shortcuts (notably C for Career) must not switch camera views.
         if (!gameState.is(GameState.PLAYING) || e.repeat) return;
         // Gameplay Shortcuts
-        if (e.code === 'KeyP') {
-          eventBus.emit(Events.PHOTO_MODE_TOGGLE);
-        } else if (e.code === 'KeyC') {
-          eventBus.emit(Events.CAMERA_MODE_CYCLE);
-        } else if (e.code === 'KeyR') {
-          eventBus.emit(Events.REAR_VIEW_TOGGLE, true);
-        } else if (e.code === 'KeyE') {
-          eventBus.emit(Events.PLAYER_EMP);
-        } else if (e.code === 'KeyQ') {
-          eventBus.emit(Events.PLAYER_SECONDARY_FIRE);
-        } else if (e.code === 'KeyF') {
-          eventBus.emit(Events.SHIELD_PARRY_REQUEST);
+        const press = PRESS_ACTIONS.find(([action]) => this.bindings[action] === e.code);
+        if (press) {
+          press[1]();
         } else if (e.code === 'Digit1') {
-          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'PLASMA_CANNONS');
+          eventBus.emit(Events.WEAPON_SELECT_REQUEST, 'primary', 'PLASMA_CANNONS');
         } else if (e.code === 'Digit2') {
-          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'HYPER_RAILGUN');
+          eventBus.emit(Events.WEAPON_SELECT_REQUEST, 'primary', 'HYPER_RAILGUN');
         } else if (e.code === 'Digit3') {
-          eventBus.emit(Events.WEAPON_SWITCH, 'primary', 'ARC_LIGHTNING');
+          eventBus.emit(Events.WEAPON_SELECT_REQUEST, 'primary', 'ARC_LIGHTNING');
         }
       },
       { signal }
@@ -215,7 +227,7 @@ export class InputSystem {
       'keyup',
       (e) => {
         this.keys.delete(e.code);
-        if (e.code === 'KeyR') {
+        if (e.code === this.bindings.rearView) {
           eventBus.emit(Events.REAR_VIEW_TOGGLE, false);
         }
       },

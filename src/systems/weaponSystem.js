@@ -208,7 +208,7 @@ export class WeaponSystem {
   }
 
   /**
-   * Primary Fire Trigger (Space / Left Click)
+   * Primary Fire Trigger (X / Left Click)
    * @param {object} playerVessel
    */
   firePrimary(playerVessel) {

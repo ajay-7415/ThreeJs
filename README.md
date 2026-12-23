@@ -84,7 +84,7 @@
 | **Steer Left / Right** | `A` / `D` or `←` / `→` | Cursor Movement | Left Stick / D-Pad | `◄` / `►` Touch Zones |
 | **Hyperdrive Boost** | `Spacebar` / `W` | — | `A` Button / Right Trigger | `BOOST` Button |
 | **Air Brakes / Drift**| `Shift` or `S` / `↓` | — | Left Trigger / `B` Button | — |
-| **Fire Plasma Cannons**| `Spacebar` (fires while boosting) | Left Mouse Button | Right Bumper / `X` Button | `FIRE` Button |
+| **Fire Plasma Cannons**| `X` | Left Mouse Button | Right Bumper / `X` Button | `FIRE` Button |
 | **Ordnance (Secondary)**| `Q` | — | — | — |
 | **Shield Parry** | `F` | — | — | — |
 | **EMP Nova Shockwave**| `E` | Right Mouse Button | Left Bumper / `Y` Button | `EMP` Button |

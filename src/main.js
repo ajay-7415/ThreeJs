@@ -538,8 +538,8 @@ class GameEngine {
       }
     });
 
-    // Weapon Selection Switch
-    eventBus.on(Events.WEAPON_SWITCH, (slot, weaponId) => {
+    // Weapon selection (request -> weapon system; it then announces WEAPON_SWITCH)
+    eventBus.on(Events.WEAPON_SELECT_REQUEST, (slot, weaponId) => {
       if (slot === 'primary') {
         weaponSystem.setPrimaryWeapon(weaponId);
       } else {
