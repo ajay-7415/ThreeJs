@@ -130,6 +130,24 @@ export function writeStructureRow(out, ribbons, rows, r, frame, half, top) {
 }
 
 /**
+ * Pull a cross-section together into one point. Next to a normal row it closes the end of the
+ * structure with a flat cap; two such rows in a gap leave nothing to see between them.
+ * @param {Float32Array} out
+ * @param {Ribbon[]} ribbons
+ * @param {number} rows
+ * @param {number} r
+ * @param {THREE.Vector3} point
+ */
+export function collapseStructureRow(out, ribbons, rows, r, point) {
+  const perRibbon = (rows + 1) * 2;
+  for (let k = 0; k < ribbons.length; k++) {
+    const v = (k * perRibbon + r * 2) * 3;
+    point.toArray(out, v);
+    point.toArray(out, v + 3);
+  }
+}
+
+/**
  * @param {Float32Array} out
  * @param {number} at
  * @param {Ribbon} ribbon

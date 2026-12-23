@@ -75,6 +75,33 @@ function isPlainRoad(zones, s, lapLength) {
     zone.endS < at - 20 || zone.startS > at + 90);
 }
 
+/** Face of the signs ahead of a gap. The sign's posts use its plain left edge. */
+function createGapSignTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#1a0d00';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.strokeStyle = ctx.fillStyle = '#ff9900';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 4, 244, 56);
+  ctx.font = 'bold 40px Orbitron, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('JUMP', 130, 46);
+  ctx.lineWidth = 7;
+  for (const x of [38, 222]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 13, 40);
+    ctx.lineTo(x, 22);
+    ctx.lineTo(x + 13, 40);
+    ctx.stroke();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 /** Markings of the skyway: a dark deck with edge lines and arrows, unlike the lanes of the road. */
 function createDeckTexture() {
   if (typeof document === 'undefined') return null;
@@ -332,6 +359,7 @@ export class TrackManager {
     this.props = new TrackProps(this.totalSegments, {
       archMat: this.archMaterial,
       rampMat: this.rampMaterial,
+      signMat: new THREE.MeshBasicMaterial({ map: createGapSignTexture() }),
       structureMat: this.structureMaterial
     });
     this.root.add(this.props.root);

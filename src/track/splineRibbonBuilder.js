@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { createTrackFrame } from '../math/spline3d.js';
 import { flipWinding } from '../graphics/meshBatcher.js';
-import { createStructureGeometry, writeStructureRow, ROAD_RIBBONS, DECK_RIBBONS } from './roadStructure.js';
+import { createStructureGeometry, writeStructureRow, collapseStructureRow, ROAD_RIBBONS, DECK_RIBBONS } from './roadStructure.js';
 
 const _frame = createTrackFrame();
 const _vLeft = new THREE.Vector3();
@@ -107,7 +107,8 @@ export class SplineRibbonBuilder {
   }
 
   /**
-   * Spread the rows evenly, but put two of them right before and after every ramp lip.
+   * Spread the rows evenly, but put two of them right before and after every ramp lip
+   * and both edges of a gap.
    * Otherwise the road slopes down over a whole row after the lip, or ends short of it.
    */
   _layRows(startS, spline) {
@@ -116,12 +117,24 @@ export class SplineRibbonBuilder {
     for (let r = 0; r <= rows; r++) this.rowAt[r] = (r / rows) * len;
     if (startS + len < 120) return; // no features on the starting straight
     for (const zone of spline.featureZones) {
-      if (zone.type !== 'ramp') continue;
-      const L = spline.lapLength;
-      const at = (((zone.endS - startS) % L) + L) % L;
-      if (at < len) this._splitRowsAt(at);
-      else if (at > L - EDGE) this._splitRowsAt(0);
+      if (zone.type !== 'ramp' && zone.type !== 'gap') continue;
+      this._splitRowsNear(zone.endS, startS, spline.lapLength);
+      if (zone.type === 'gap') this._splitRowsNear(zone.startS, startS, spline.lapLength);
     }
+  }
+
+  /** @param {number} edge  position in the lap */
+  _splitRowsNear(edge, startS, lapLength) {
+    const at = (((edge - startS) % lapLength) + lapLength) % lapLength;
+    if (at < this.segmentLength) this._splitRowsAt(at);
+    else if (at > lapLength - EDGE) this._splitRowsAt(0);
+  }
+
+  /** The edge of the gap around `s` that is closest to it. */
+  _nearestEdge(s, spline) {
+    const zone = spline.featureAhead('gap', s, 0);
+    const at = s % spline.lapLength;
+    return s + (at - zone.startS < zone.endS - at ? zone.startS : zone.endS) - at;
   }
 
   /** The first and last row stay where they are: the neighbouring chunks join on to them. */
@@ -172,6 +185,8 @@ export class SplineRibbonBuilder {
       const s = startS + this.rowAt[r];
       const along = 1 - this.rowAt[r] / len;
       spline.evaluateFrame(s, _frame);
+      const gap = _frame.gap;
+      if (gap > 0) spline.evaluateFrame(this._nearestEdge(s, spline), _frame);
 
       const halfW = _frame.halfWidth;
       const rampY = _frame.rampHeight;
@@ -186,6 +201,10 @@ export class SplineRibbonBuilder {
       _vCenter.copy(_frame.position).addScaledVector(_frame.normal, rampY);
       _vLeft.copy(_vCenter).addScaledVector(_frame.binormal, -halfW);
       _vRight.copy(_vCenter).addScaledVector(_frame.binormal, halfW);
+      if (gap > 0) {
+        _vLeft.copy(_vCenter);
+        _vRight.copy(_vCenter);
+      }
 
       // PlaneGeometry with widthSegments=2 has 3 vertices per row: [left, center, right]
       const rowBase3 = r * 3 * 3;
@@ -205,7 +224,8 @@ export class SplineRibbonBuilder {
       writeNormals(splitNormals, r * 2, 2, _frame, _frame.splitSlope);
       for (let v = 0; v < 3; v++) chunk.roadGeo.attributes.uv.array[(r * 3 + v) * 2 + 1] = along;
 
-      writeStructureRow(structureArr, ROAD_RIBBONS, rows, r, _frame, halfW, rampY);
+      if (gap > 0) collapseStructureRow(structureArr, ROAD_RIBBONS, rows, r, _vCenter);
+      else writeStructureRow(structureArr, ROAD_RIBBONS, rows, r, _frame, halfW, rampY);
       writeStructureRow(deckArr, DECK_RIBBONS, rows, r, _frame, CONFIG.PHYSICS.SKYWAY_HALF_WIDTH, rampY + _frame.splitUpperY);
 
       // The strips below have widthSegments=1 -> 2 vertices per row

@@ -91,4 +91,40 @@ describe('road structure', () => {
       }
     }
   });
+
+  it('leaves a hole exactly where cars fall, closed off at both ends', () => {
+    const gap = { type: 'gap', startS: 215, endS: 236 };
+    trackSpline.configureCircuit(0, null, [gap]);
+    const L = trackSpline.lapLength;
+    const [a, b, c, v] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    for (const lap of [0, 3]) {
+      builder.deformChunk(chunk, 200 + lap * L, trackSpline);
+      for (const geometry of [chunk.roadGeo, chunk.structureGeo]) {
+        const pos = geometry.attributes.position;
+        const mid = trackSpline.evaluateFrame(225.5 + lap * L);
+        const along = (p) => 225.5 + v.copy(p).sub(mid.position).dot(mid.tangent);
+        let before = 0;
+        let after = Infinity;
+        for (let i = 0; i < geometry.index.count; i += 3) {
+          [a, b, c].forEach((p, k) => p.fromBufferAttribute(pos, geometry.index.getX(i + k)));
+          const area = v.copy(b).sub(a).cross(c.clone().sub(a)).length() / 2;
+          if (area < 1e-3) continue;
+          const [near, far] = [Math.min(along(a), along(b), along(c)), Math.max(along(a), along(b), along(c))];
+          // a slight curve moves the outer edges a little along the road
+          expect(far < gap.startS + 1 || near > gap.endS - 1).toBe(true);
+          before = Math.max(before, far < gap.endS - 1 ? far : 0);
+          after = Math.min(after, near > gap.startS + 1 ? near : Infinity);
+        }
+        expect(Math.abs(before - gap.startS)).toBeLessThan(1);
+        expect(Math.abs(after - gap.endS)).toBeLessThan(1);
+      }
+    }
+    trackSpline.configureCircuit(0, null, [{ type: 'tunnel', startS: 200, endS: 300 }]);
+    builder.deformChunk(chunk, 200, trackSpline);
+    const pos = chunk.roadGeo.attributes.position;
+    for (let r = 0; r <= builder.rowsPerChunk; r++) {
+      a.fromBufferAttribute(pos, r * 3); b.fromBufferAttribute(pos, r * 3 + 2);
+      expect(a.distanceTo(b)).toBeGreaterThan(30); // a recycled chunk is whole again
+    }
+  });
 });

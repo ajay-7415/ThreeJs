@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config/constants.js';
 import { createTrackFrame } from '../math/spline3d.js';
 import { PAINT, ROAD_THICKNESS, paintedParts, box } from './roadStructure.js';
@@ -60,6 +61,40 @@ function createPortalLegGeometry() {
   ]);
 }
 
+/** Warnings ahead of a gap: arrows on the road, then a sign above it (distances from the edge, m). */
+const GAP_ARROWS = [14, 28, 42, 56, 70, 84, 98];
+const GAP_SIGNS = [55, 130];
+const ARROWS_PER_CHUNK = 4;
+const SIGN_HEIGHT = 8.5;
+
+/** An arrow as wide as a lane, lying on the road and pointing down it. */
+function createArrowGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-7, -2);
+  shape.lineTo(0, 2);
+  shape.lineTo(7, -2);
+  shape.lineTo(7, -3.6);
+  shape.lineTo(0, 0.4);
+  shape.lineTo(-7, -3.6);
+  return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
+}
+
+/** Board across the road on two posts; the origin is on the road. */
+function createSignGeometry() {
+  const board = new THREE.PlaneGeometry(16, 4).translate(0, SIGN_HEIGHT + 2, 0);
+  const parts = [board.toNonIndexed()];
+  board.dispose();
+  for (const [x, y, w, h] of [[-17.6, 5, 0.5, 12], [17.6, 5, 0.5, 12], [0, SIGN_HEIGHT + 4.2, 35.6, 0.4]]) {
+    const beam = new THREE.PlaneGeometry(w, h).translate(x, y, -0.05).toNonIndexed();
+    const uv = beam.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.036, 0.5); // the orange frame of the texture
+    parts.push(beam);
+  }
+  const merged = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
 const _frame = createTrackFrame();
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -71,13 +106,16 @@ const _hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 export class TrackProps {
   /**
    * @param {number} chunkCount
-   * @param {{ archMat: THREE.Material, rampMat: THREE.Material, structureMat: THREE.Material }} materials
+   * @param {{ archMat: THREE.Material, rampMat: THREE.Material, signMat: THREE.Material, structureMat: THREE.Material }} materials
    */
   constructor(chunkCount, materials) {
     const width = CONFIG.PHYSICS.MAX_LANE_X * 2 + 4;
     this.root = new THREE.Group();
     this.arches = this._addKind(new THREE.TorusGeometry(width * 0.52, 0.32, 6, 20, Math.PI), materials.archMat, chunkCount * ARCHES_PER_CHUNK);
     this.rampGates = this._addKind(new THREE.BoxGeometry(width * 0.85, 0.35, 2.2), materials.rampMat, chunkCount);
+    this.gapEdges = this._addKind(new THREE.BoxGeometry(width, 0.3, 0.4), materials.rampMat, chunkCount * 2);
+    this.gapArrows = this._addKind(createArrowGeometry(), materials.rampMat, chunkCount * ARROWS_PER_CHUNK);
+    this.gapSigns = this._addKind(createSignGeometry(), materials.signMat, chunkCount);
     this.piers = this._addKind(createPierGeometry(), materials.structureMat, chunkCount);
     this.portals = this._addKind(createPortalGeometry(), materials.structureMat, chunkCount * PORTALS_PER_CHUNK);
     this.portalLegs = this._addKind(createPortalLegGeometry(), materials.structureMat, chunkCount * PORTALS_PER_CHUNK * 2);
@@ -117,8 +155,10 @@ export class TrackProps {
     if (ramp) spline.evaluateFrame(startS + ramp.at - 0.01, _frame); // beyond the lip the ramp is gone
     this._put(this.rampGates, slot, ramp !== null, _frame.rampHeight + 0.18);
 
+    this._placeGapWarnings(slot, startS, length, spline);
+
     spline.evaluateFrame(startS + length / 2, _frame);
-    this._putUpright(this.piers, slot, true, 0);
+    this._putUpright(this.piers, slot, _frame.gap === 0, 0);
 
     for (let p = 0; p < PORTALS_PER_CHUNK; p++) {
       spline.evaluateFrame(startS + ((p + 0.5) / PORTALS_PER_CHUNK) * length, _frame);
@@ -131,6 +171,39 @@ export class TrackProps {
         this._putUpright(this.portalLegs, index * 2 + side, show, deck + PORTAL_HEIGHT);
       }
     }
+  }
+
+  /** @param {number} slot @param {number} startS @param {number} length @param {import('../math/spline3d.js').FrenetTrackSpline} spline */
+  _placeGapWarnings(slot, startS, length, spline) {
+    for (let i = 0; i < 2; i++) this._put(this.gapEdges, slot * 2 + i, false, 0);
+    for (let i = 0; i < ARROWS_PER_CHUNK; i++) this._put(this.gapArrows, slot * ARROWS_PER_CHUNK + i, false, 0);
+    this._put(this.gapSigns, slot, false, 0);
+
+    let arrows = 0;
+    for (const zone of spline.featureZones) {
+      if (zone.type !== 'gap') continue;
+      for (let i = 0; i < 2; i++) {
+        // flush with the road, just outside the hole
+        if (this._seek(i === 0 ? zone.startS - 0.2 : zone.endS + 0.2, startS, length, spline)) this._put(this.gapEdges, slot * 2 + i, true, -0.11);
+      }
+      for (const distance of GAP_ARROWS) {
+        if (arrows < ARROWS_PER_CHUNK && this._seek(zone.startS - distance, startS, length, spline)) {
+          this._put(this.gapArrows, slot * ARROWS_PER_CHUNK + arrows++, true, 0.05);
+        }
+      }
+      for (const distance of GAP_SIGNS) {
+        if (this._seek(zone.startS - distance, startS, length, spline)) this._put(this.gapSigns, slot, true, 0);
+      }
+    }
+  }
+
+  /** Move `_frame` to a place in the lap if this stretch of road contains it. @param {number} place @param {number} startS @param {number} length @param {import('../math/spline3d.js').FrenetTrackSpline} spline */
+  _seek(place, startS, length, spline) {
+    const L = spline.lapLength;
+    const at = (((place - startS) % L) + L) % L;
+    if (at >= length || startS + at < 120) return false;
+    spline.evaluateFrame(startS + at, _frame);
+    return true;
   }
 
   /** Like _put, but upright whatever the slope and banking of the road. @param {THREE.InstancedMesh} mesh @param {number} index @param {boolean} show @param {number} height */

@@ -63,6 +63,20 @@ describe('objects along the road', () => {
     }
   });
 
+  it('announce a gap with signs, arrows and lit edges, and stand clear of it', () => {
+    trackManager.spline.clearCustomTrack();
+    trackManager.spline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }]);
+    trackManager.resetChunksAt(200);
+    const { gapEdges, gapArrows, gapSigns, piers } = trackManager.props;
+    const at = (mesh) => shown(mesh).map((p) => -p.z).sort((x, y) => x - y);
+    expect(at(gapEdges)).toEqual([expect.closeTo(464.8, 0), expect.closeTo(486.2, 0)]);
+    expect(at(gapArrows)).toHaveLength(7);
+    expect(at(gapSigns)).toHaveLength(2);
+    for (const s of [...at(gapArrows), ...at(gapSigns)]) expect(s).toBeLessThan(460);
+    for (const s of at(piers)) expect(s < 465 || s > 486).toBe(true);
+    trackManager.setSector(0, true);
+  });
+
   it('are hidden in the showroom', () => {
     trackManager.setShowroom(true);
     expect(drawCalls()).toBe(0);

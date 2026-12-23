@@ -99,10 +99,9 @@ export class MotionFx {
   /** @param {import('./player.js').PlayerVessel} vessel */
   _updateRing(vessel) {
     const p = vessel.physics;
-    this.ring.visible = p.isAirborne;
-    if (!p.isAirborne) return;
-
-    trackSpline.evaluateFrame(vessel.renderS, _frame);
+    if (p.isAirborne) trackSpline.evaluateFrame(vessel.renderS, _frame);
+    this.ring.visible = p.isAirborne && !_frame.gap; // no road, no ring
+    if (!this.ring.visible) return;
     const elevation = p.h + p.rampHeight;
     const overDeck = _frame.splitFactor > 0 && Math.abs(p.d) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH && elevation >= _frame.splitUpperY;
     const surface = overDeck ? _frame.splitUpperY : _frame.rampHeight;
