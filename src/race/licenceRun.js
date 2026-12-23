@@ -33,9 +33,9 @@ export const SAMPLE_EVERY_STEPS = 2;
  *           evaluation is null when the drill was aborted (quit, restart)
  */
 
-/** In the air off a ramp. Hops with the jump button do not count as ramp landings.
+/** In the air off a ramp. Hops with the jump button and falls into a gap do not count as ramp landings.
  * @param {{ isAirborne: boolean, airSource?: string }} p */
-const offRamp = (p) => !!p.isAirborne && p.airSource !== 'jump';
+const offRamp = (p) => !!p.isAirborne && p.airSource !== 'jump' && p.airSource !== 'fall';
 
 export class LicenceRun {
   /** @param {{ bus?: typeof eventBus }} [deps] */

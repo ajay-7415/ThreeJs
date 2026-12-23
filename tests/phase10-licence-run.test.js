@@ -50,7 +50,7 @@ describe('LicenceRun', () => {
     expect(run.samples.length).toBe(Math.floor(steps / SAMPLE_EVERY_STEPS) + (steps % SAMPLE_EVERY_STEPS ? 1 : 0));
   });
 
-  it('counts landings off ramps, not hops with the jump button', () => {
+  it('counts landings off ramps, not hops with the jump button or falls into a gap', () => {
     const run = new LicenceRun({ bus: new EventBus() });
     run.start(launchFor(LICENCE_TESTS.find((t) => t.objective.type === 'landings').id));
     const c = car(80);
@@ -61,6 +61,7 @@ describe('LicenceRun', () => {
       run.afterStep(STEP, c);
     };
     fly('jump');
+    fly('fall');
     expect(run.landings).toBe(0);
     fly('ramp');
     expect(run.landings).toBe(1);

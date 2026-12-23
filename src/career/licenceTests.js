@@ -139,7 +139,7 @@ export const LICENCE_TESTS = deepFreeze([
   {
     id: LicenceId.AIR,
     name: 'AIR CONTROL',
-    brief: 'Clear two orbital ramps and land nose-level.',
+    brief: 'Land nose-level off two orbital ramps. Jump the gap between them.',
     circuitId: 'helios_orbital',
     timeLimitSec: 30,
     objective: { type: 'landings', requiredLandings: 2, maxLandingPitch: 0.35 },
