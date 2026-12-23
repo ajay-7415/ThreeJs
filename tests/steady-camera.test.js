@@ -107,7 +107,7 @@ describe('camera at a gap', () => {
     const y = camera.camera.position.y;
     car.y = -9.55;
     camera.update(1 / 60, car, 0, false, false, 480, -20, 10);
-    expect(camera.camera.position.y).toBeGreaterThan(y - 3);
+    expect(camera.camera.position.y).toBeCloseTo(y - 4, 0); // follows less than half of the 10 m: the car stays in view
     eventBus.emit(Events.GAP_RESPAWN);
     car.set(0, 0.45, -494);
     camera.update(1 / 60, car, 0, false, false, 494);

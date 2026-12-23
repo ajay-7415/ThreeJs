@@ -32,7 +32,7 @@ const AIR_LAG_STEADY = 0.02;
 const AIR_LAG_MAX = 1.1;
 const AIR_LAMBDA = 9;
 /** Share of a fall into a gap that the camera does not follow: it looks down after the car. */
-const FALL_HOLD = 0.8;
+const FALL_HOLD = 0.6;
 
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
