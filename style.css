@@ -907,6 +907,12 @@ html, body {
   margin-left: 4px;
 }
 
+.hud-dodge { margin-top: 6px; font: 700 .68rem var(--font-tech); letter-spacing: .08em; color: #7f93a6; }
+.hud-dodge.is-ready { color: #6fffd0; }
+.hud-dodge-track { height: 4px; margin-top: 3px; border-radius: 2px; background: #ffffff1f; overflow: hidden; }
+.hud-dodge-fill { height: 100%; background: #6fffd0; transform-origin: left; }
+.touch-dodge.is-charging { opacity: .45; }
+
 .mach-badge {
   font-family: var(--font-display);
   font-size: 0.75rem;

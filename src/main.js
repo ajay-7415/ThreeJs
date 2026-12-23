@@ -649,6 +649,7 @@ class GameEngine {
 
       menuManager.setScreen(GameState.PLAYING);
       cockpitHUD.setVisible(true);
+      cockpitHUD.refreshKeyHints();
       setShowroom(false);
       motionFx.reset(playerVessel.renderPosition);
       inputSystem.reset();
@@ -789,6 +790,7 @@ class GameEngine {
 
       // Cockpit HUD Updates
       cockpitHUD.updateBoost(playerVessel.boostEnergy);
+      cockpitHUD.updateDodge(1 - playerVessel.physics.dodgeCooldown / CONFIG.PHYSICS.DODGE_COOLDOWN);
       cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 
     } else if (gameState.is(GameState.MENU) || gameState.is(GameState.CAREER_HUB)) {

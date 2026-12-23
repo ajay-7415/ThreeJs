@@ -12,6 +12,7 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { seededRng } from '../core/rng.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
+import { inputSystem } from '../systems/input.js';
 
 class CockpitHUD {
   constructor() {
@@ -37,6 +38,10 @@ class CockpitHUD {
     this.elHeatBar = document.getElementById('hud-heat-bar');
     this.elHeatVal = document.getElementById('hud-heat-val');
     this.elAmmoVal = document.getElementById('hud-ammo-val');
+    this.elDodge = document.getElementById('hud-dodge');
+    this.elDodgeLabel = document.getElementById('hud-dodge-label');
+    this.elDodgeFill = document.getElementById('hud-dodge-fill');
+    this.elTouchDodge = document.getElementById('touch-dodge-btn');
     this.elCrosshair = document.getElementById('hud-crosshair');
     this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elRadarBlips = document.getElementById('radar-blips');
@@ -68,6 +73,7 @@ class CockpitHUD {
     this._lastShield = -1;
     this._lastBoost = -1;
     this._lastEmp = -1;
+    this._lastDodge = -1;
     this._lastCombo = -1;
     this._grazeTimeout = null;
     this._hitmarkerTimeout = null;
@@ -366,6 +372,22 @@ class CockpitHUD {
         this.elBoostVal.textContent = `${rounded}%`;
       }
     }
+  }
+
+  /** @param {number} charge 0 just used .. 1 ready */
+  updateDodge(charge) {
+    const step = Math.floor(charge * 20);
+    if (step === this._lastDodge) return;
+    this._lastDodge = step;
+    const ready = step >= 20;
+    if (this.elDodgeFill) this.elDodgeFill.style.transform = `scaleX(${step / 20})`;
+    this.elDodge?.classList.toggle('is-ready', ready);
+    this.elTouchDodge?.classList.toggle('is-charging', !ready);
+  }
+
+  /** Show the keys the player has bound. */
+  refreshKeyHints() {
+    if (this.elDodgeLabel) this.elDodgeLabel.textContent = `DODGE [${inputSystem.getKeyLabel(inputSystem.bindings.dodge)}]`;
   }
 
   updateEmp(emp) {
