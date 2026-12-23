@@ -44,6 +44,8 @@ const _vEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 export class PlayerVessel {
   constructor() {
+    /** How far the car is drawn below the road (m). */
+    this.renderFallDepth = 0;
     this.root = new THREE.Group();
     this.meshGroup = new THREE.Group();
     this.root.add(this.meshGroup);
@@ -420,6 +422,8 @@ export class PlayerVessel {
    * Render Interpolation (60-144+ FPS)
    */
   interpolate(alpha, rawDt) {
+    const p = this.physics;
+    this.renderFallDepth = Math.max(0, -(p.prevH + p.prevRampHeight + (p.h + p.rampHeight - p.prevH - p.prevRampHeight) * alpha));
     this.renderS = this.physics.prevS + (this.physics.s - this.physics.prevS) * alpha;
     this.physics.getInterpolatedTransform(alpha, this.renderPosition, _qInterpRot);
     this.renderPosition.y += 0.45;

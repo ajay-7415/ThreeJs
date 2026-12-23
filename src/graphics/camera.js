@@ -31,6 +31,8 @@ const AIR_LAG = 0.05;
 const AIR_LAG_STEADY = 0.02;
 const AIR_LAG_MAX = 1.1;
 const AIR_LAMBDA = 9;
+/** Share of a fall into a gap that the camera does not follow: it looks down after the car. */
+const FALL_HOLD = 0.8;
 
 const _vTargetPos = new THREE.Vector3();
 const _vDesiredCamPos = new THREE.Vector3();
@@ -111,6 +113,9 @@ export class CameraSystem {
     eventBus.on(Events.SHAKE_CAMERA, (amount = 0.5) => {
       this.addTrauma(amount);
     });
+
+    // The car is somewhere else at once: go there instead of flying after it.
+    eventBus.on(Events.GAP_RESPAWN, () => { this.resetFollow = true; });
 
     eventBus.on(Events.CAMERA_MODE_CYCLE, () => {
       this.cycleMode();
@@ -208,8 +213,9 @@ export class CameraSystem {
    * @param {boolean} [isBraking]
    * @param {number} [trackS] player arc position; used on custom loops where forward is not -z
    * @param {number} [verticalVelocity] of the car against the road, while it is in the air (m/s)
+   * @param {number} [fallDepth] how far the car is below the road (m)
    */
-  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false, trackS = undefined, verticalVelocity = 0) {
+  update(dt, playerPosition, playerLateralVelocity = 0, isBoosting = false, isBraking = false, trackS = undefined, verticalVelocity = 0, fallDepth = 0) {
     if (!this.camera) return;
 
     if (this.isHangarMode) {
@@ -304,6 +310,8 @@ export class CameraSystem {
 
     // The car rises ahead of the camera and drops back into view as it lands.
     const rigid = this.mode === CameraModeId.COCKPIT_3D || this.mode === CameraModeId.HOOD_BUMPER;
+    if (!rigid) this.camera.position.y += fallDepth * FALL_HOLD;
+    if (fallDepth > 0) verticalVelocity = 0;
     const lag = rigid ? 0 : THREE.MathUtils.clamp(-verticalVelocity * (this.reducedMotion ? AIR_LAG_STEADY : AIR_LAG), -AIR_LAG_MAX, AIR_LAG_MAX);
     this.airOffset = this.resetFollow ? 0 : this.airOffset + (lag - this.airOffset) * (1 - Math.exp(-AIR_LAMBDA * dt));
     this.camera.position.y += this.airOffset;

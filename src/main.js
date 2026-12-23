@@ -780,7 +780,8 @@ class GameEngine {
         playerVessel.isBoosting,
         playerVessel.isBraking,
         playerVessel.renderS,
-        playerVessel.isAirborne ? playerVessel.verticalVelocity : 0
+        playerVessel.isAirborne ? playerVessel.verticalVelocity : 0,
+        playerVessel.renderFallDepth
       );
 
       // Procedural Audio Engine (Pitch & Tempo matching velocity)

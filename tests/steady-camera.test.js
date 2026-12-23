@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
 import { CameraSystem } from '../src/graphics/camera.js';
+import { eventBus, Events } from '../src/core/eventBus.js';
 import { CONFIG } from '../src/config/constants.js';
 import { GrandPrixGrid } from '../src/ai/grandPrixGrid.js';
 import { trackSpline } from '../src/math/spline3d.js';
@@ -92,5 +93,25 @@ describe('stable race view', () => {
     const grid = new GrandPrixGrid();
     grid.reset();
     expect(new Set(grid.rivals.map(r => r.root.position.toArray().join())).size).toBe(11);
+  });
+});
+
+describe('camera at a gap', () => {
+  it('stays up while the car falls, and is with the car again as soon as it is back on the road', () => {
+    const camera = new CameraSystem();
+    camera.init(16 / 9);
+    camera.isHangarMode = false;
+    trackSpline.clearCustomTrack();
+    const car = new Vector3(0, 0.45, -480);
+    for (let i = 0; i < 60; i++) camera.update(1 / 60, car, 0, false, false, 480);
+    const y = camera.camera.position.y;
+    car.y = -9.55;
+    camera.update(1 / 60, car, 0, false, false, 480, -20, 10);
+    expect(camera.camera.position.y).toBeGreaterThan(y - 3);
+    eventBus.emit(Events.GAP_RESPAWN);
+    car.set(0, 0.45, -494);
+    camera.update(1 / 60, car, 0, false, false, 494);
+    expect(camera.camera.position.distanceTo(car)).toBeLessThan(14);
+    expect(camera.camera.position.y).toBeGreaterThan(car.y + 1);
   });
 });
