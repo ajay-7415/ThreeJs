@@ -35,6 +35,7 @@ function createDotTexture() {
 /** Colours for `burst`. */
 export const BurstColor = Object.freeze({
   EXPLOSION: new THREE.Color(0xffaa00),
+  DODGE: new THREE.Color(0x6fffd0),
   DUST: new THREE.Color(0x5a7190),
   SPARK: new THREE.Color(0xffd27a)
 });

@@ -183,6 +183,11 @@ export class VehiclePhysics {
     return this.dodgeTimer > 0;
   }
 
+  /** Dashing, or just out of a dash: a near miss now is thanks to the dodge. */
+  get isEvading() {
+    return this.dodgeCooldown > CONFIG.PHYSICS.DODGE_COOLDOWN - CONFIG.PHYSICS.DODGE_DURATION - 0.25;
+  }
+
   savePrevState() {
     this.prevS = this.s;
     this.prevD = this.d;

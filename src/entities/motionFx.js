@@ -6,7 +6,8 @@
  */
 
 import * as THREE from 'three';
-import { particleSystem } from './particles.js';
+import { particleSystem, BurstColor } from './particles.js';
+import { eventBus, Events } from '../core/eventBus.js';
 
 /** Trail particles per second at full quality. */
 const TRAIL_RATE = 260;
@@ -14,11 +15,14 @@ const TRAIL_RATE = 260;
 const _right = new THREE.Vector3();
 
 export class MotionFx {
-  /** @param {{ particles?: typeof particleSystem }} [deps] */
+  /** @param {{ particles?: typeof particleSystem, bus?: typeof eventBus }} [deps] */
   constructor(deps = {}) {
     this.particles = deps.particles || particleSystem;
     this.last = new THREE.Vector3();
     this._trailDebt = 0;
+    (deps.bus || eventBus).on(Events.PERFECT_DODGE, () => {
+      this.particles.burst(this.last.x, this.last.y, this.last.z, 0, 4, 0, 11, BurstColor.DODGE, 0.45, 6, 26);
+    });
   }
 
   /** Call after teleporting the car, so no trail is drawn between the two places. @param {THREE.Vector3} position */

@@ -28,7 +28,11 @@ import { licenceRun } from '../race/licenceRun.js';
  * cruising and empties while boosting. Not used by the time-trial replay sim
  * (shared/simCore.js), which has no traffic or pickups.
  */
-export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE: 5, WHILE_BOOSTING: 0.3 });
+export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE: 5, PERFECT_DODGE: 8, WHILE_BOOSTING: 0.3 });
+
+/** Hitbox of the player's car against traffic, relative to its radius: forgiving, and slimmer mid-dodge. */
+const HITBOX_SCALE = 0.85;
+const DODGE_HITBOX_SCALE = 0.6;
 
 /**
  * @param {{ isBoosting: boolean, rechargeBoost: (n: number) => void }} vessel
@@ -181,8 +185,9 @@ class PhysicsSystem {
     const pY = playerVessel.position.y;
     const pZ = playerVessel.position.z;
 
-    // Forgiving hitbox shrink (0.85) for fair deaths (§4.2)
-    const pRadius = playerVessel.hitboxRadius * 0.85;
+    // Forgiving hitbox for fair deaths (§4.2)
+    const pRadius = playerVessel.hitboxRadius * HITBOX_SCALE;
+    const trafficRadius = playerVessel.hitboxRadius * (playerVessel.physics.isDodging ? DODGE_HITBOX_SCALE : HITBOX_SCALE);
 
     // --- A. Player vs Collectibles ---
     for (let i = 0; i < obstacleManager.collectibles.length; i++) {
@@ -257,7 +262,7 @@ class PhysicsSystem {
       const dx = obs.x - pX;
       const dy = obs.y - pY;
       const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const hitDist = pRadius + obs.radius;
+      const hitDist = trafficRadius + obs.radius;
 
       // 1. Direct Collision
       if (dist < hitDist) {
@@ -293,6 +298,12 @@ class PhysicsSystem {
         playerVessel.triggerShieldImpact(0.4);
         eventBus.emit(Events.GRAZE_TRIGGER);
         inputSystem.triggerHapticRumble(60, 0.3, 0.2);
+        if (playerVessel.physics.isEvading) {
+          pickupBoost(playerVessel, PICKUP_BOOST.PERFECT_DODGE);
+          playerVessel.triggerShieldImpact(1.0);
+          eventBus.emit(Events.PERFECT_DODGE);
+          eventBus.emit(Events.FLOATING_TEXT, `PERFECT DODGE +${PICKUP_BOOST.PERFECT_DODGE}% BOOST`, '#6fffd0');
+        }
       }
     }
 
