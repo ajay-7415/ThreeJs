@@ -22,8 +22,20 @@ export const RIVAL_PACE_SKILL = 0.3;
 /** Rivals start an attack boost once their tank is this full. */
 export const RIVAL_ATTACK_BOOST_ENERGY = 70;
 
+const LANES = [-5.0, 0.0, 5.0];
+/** At a skyway the middle lane goes up and the outer ones pass beside the deck. */
+const LANES_AT_FORK = [-9.0, 0.0, 9.0];
+const LANES_BESIDE_DECK = [-9.0, 9.0];
+const LANES_ON_DECK = [-3.0, 0.0, 3.0];
+const FORK_NOTICE = 90;
+/** Room between a car's middle and the side of the deck, on it or beside it (m). */
+const DECK_MARGIN = 1.15;
+/** Speed (m/s) at which a car is moved to its side of the deck. */
+const DECK_SHIFT_SPEED = 24;
+
 // Pre-allocated module scratch objects (§1.2)
 const _trackFrame = createTrackFrame();
+const _nextFrame = createTrackFrame();
 const _vInterpPos = new THREE.Vector3();
 const _qInterpRot = new THREE.Quaternion();
 const _mBasis = new THREE.Matrix4();
@@ -62,6 +74,11 @@ export class RivalDriver {
     this.prevS = 0;
     this.prevD = 0;
     this.prevH = 0;
+    this.rampHeight = 0;
+    this.prevRampHeight = 0;
+    this.onSkyway = false;
+    this.isAirborne = false;
+    this.verticalVelocity = 0;
 
     this.speed = CONFIG.PHYSICS.BASE_SPEED;
     this.latVel = 0;
@@ -131,6 +148,11 @@ export class RivalDriver {
     this.prevS = this.s;
     this.prevD = this.d;
     this.prevH = this.h;
+    this.rampHeight = 0;
+    this.prevRampHeight = 0;
+    this.onSkyway = false;
+    this.isAirborne = false;
+    this.verticalVelocity = 0;
 
     this.speed = CONFIG.PHYSICS.BASE_SPEED * (0.92 + this.skill * 0.12); // launch speed; race pace builds up
     this.latVel = 0;
@@ -154,6 +176,53 @@ export class RivalDriver {
     this.prevS = this.s;
     this.prevD = this.d;
     this.prevH = this.h;
+    this.prevRampHeight = this.rampHeight;
+  }
+
+  /** Move along the road, then follow its surface: ramps, their lips and the skyway. */
+  _advance(dt) {
+    trackSpline.evaluateFrame(this.s, _trackFrame);
+    this.s += this.speed * dt;
+    trackSpline.evaluateFrame(this.s, _nextFrame);
+    this.rampHeight = _nextFrame.rampHeight;
+
+    const hasDeck = _nextFrame.splitFactor > 0;
+    const insideDeck = Math.abs(this.d) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
+    if (!hasDeck) this.onSkyway = false;
+    else if (!this.isAirborne && !_trackFrame.splitFactor) this.onSkyway = insideDeck;
+
+    let elevation = this.h + _trackFrame.rampHeight;
+    if (!this.isAirborne && _trackFrame.rampHeight > 0 && !this.rampHeight) {
+      this.isAirborne = true;
+      this.verticalVelocity = _trackFrame.boostZone === 2
+        ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y;
+    }
+    if (this.isAirborne) {
+      const before = elevation;
+      this.verticalVelocity -= CONFIG.PHYSICS.GRAVITY * dt;
+      elevation += this.verticalVelocity * dt;
+      this.h = elevation - this.rampHeight;
+      if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && elevation <= _nextFrame.splitUpperY) {
+        this.onSkyway = true;
+        this.isAirborne = false;
+      } else if (this.h <= 0) {
+        this.isAirborne = false;
+      }
+    }
+    if (!this.isAirborne) {
+      this.h = this.onSkyway ? _nextFrame.splitUpperY : 0;
+      this.verticalVelocity = 0;
+    }
+
+    if (hasDeck && !this.isAirborne) this._keepSideOfDeck(DECK_SHIFT_SPEED * dt);
+  }
+
+  /** Stay between the deck's rails when on it, and out from under it when not. @param {number} step */
+  _keepSideOfDeck(step) {
+    const side = this.d >= 0 ? 1 : -1;
+    const edge = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + (this.onSkyway ? -DECK_MARGIN : DECK_MARGIN);
+    const off = edge - Math.abs(this.d); // > 0: inside the edge
+    if (this.onSkyway ? off < 0 : off > 0) this.d += side * Math.sign(off) * Math.min(Math.abs(off), step);
   }
 
   /**
@@ -165,10 +234,11 @@ export class RivalDriver {
    * @param {number} [playerD] Player lateral offset (used by career tactics)
    */
   update(dt, playerS, obstacles, lapLength, playerD = 0) {
+    trackSpline.evaluateFrame(this.s, _trackFrame);
     if (this.isFinished) {
       // Coasting to stop after finish line
       this.speed *= Math.exp(-2.0 * dt);
-      this.s += this.speed * dt;
+      this._advance(dt);
       return;
     }
 
@@ -180,7 +250,7 @@ export class RivalDriver {
     if (this.hitStunTimer > 0) {
       this.hitStunTimer -= dt;
       this.speed *= Math.exp(-3.5 * dt);
-      this.s += this.speed * dt;
+      this._advance(dt);
       return;
     }
 
@@ -195,7 +265,6 @@ export class RivalDriver {
     this.d += this.latVel * dt;
 
     // Clamp inside track half-width
-    trackSpline.evaluateFrame(this.s, _trackFrame);
     const maxD = (_trackFrame.halfWidth || CONFIG.PHYSICS.MAX_LANE_X) - 1.5;
     this.d = Math.max(-maxD, Math.min(maxD, this.d));
 
@@ -203,7 +272,7 @@ export class RivalDriver {
     this._updateSpeed(dt, playerS);
 
     // 5. Advance Distance & Lap Progression
-    this.s += this.speed * dt;
+    this._advance(dt);
     if (this.s >= this.currentLap * lapLength) {
       this.currentLap++;
       if (this.currentLap > CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
@@ -219,8 +288,13 @@ export class RivalDriver {
     const hunting = this.tactics && Math.abs(huntDs) < CAREER_AI_TUNING.HUNT_RANGE;
     const huntWeight = hunting ? CAREER_AI_TUNING.HUNT_WEIGHT * this.aggression * (1 - Math.abs(huntDs) / CAREER_AI_TUNING.HUNT_RANGE) : 0;
 
-    const candidateLanes = [-5.0, 0.0, 5.0];
-    let bestLane = this.targetD;
+    let candidateLanes = LANES;
+    if (this.onSkyway) candidateLanes = LANES_ON_DECK;
+    else {
+      const fork = trackSpline.featureAhead('split', this.s, FORK_NOTICE);
+      if (fork) candidateLanes = _trackFrame.splitFactor > 0 && !this.isAirborne ? LANES_BESIDE_DECK : LANES_AT_FORK;
+    }
+    let bestLane = candidateLanes[0];
     let highestScore = -Infinity;
 
     for (let l = 0; l < candidateLanes.length; l++) {
@@ -332,23 +406,29 @@ export class RivalDriver {
   interpolate(alpha, rawDt) {
     const sInterp = this.prevS + (this.s - this.prevS) * alpha;
     const dInterp = this.prevD + (this.d - this.prevD) * alpha;
-    const hInterp = this.prevH + (this.h - this.prevH) * alpha;
+    // Total elevation: at a lip the ramp height turns into height in the air.
+    const startHeight = this.prevH + this.prevRampHeight;
+    const elevation = startHeight + (this.h + this.rampHeight - startHeight) * alpha;
 
-    trackSpline.trackToWorldSpace(sInterp, dInterp, hInterp, _vInterpPos);
+    trackSpline.evaluateFrame(sInterp, _trackFrame);
+    _vInterpPos.copy(_trackFrame.position).addScaledVector(_trackFrame.binormal, dInterp)
+      .addScaledVector(_trackFrame.normal, elevation);
     // Open circuits clamp negative spline positions to zero. Extend the straight
     // behind the grid so the starting pack does not pile up at the origin.
     if (sInterp < 0 && !trackSpline.closedLoop) _vInterpPos.z = -sInterp;
     _vInterpPos.y += 0.45;
     this.root.position.copy(_vInterpPos);
 
-    // Compute Spline Orientation
-    trackSpline.evaluateFrame(sInterp, _trackFrame);
+    // Compute Spline Orientation, nose up on slopes and in the air
     _vFwd.copy(_trackFrame.tangent);
     _vUp.copy(_trackFrame.normal);
     _vRight.copy(_trackFrame.binormal);
 
     _mBasis.makeBasis(_vRight, _vUp, _vFwd.negate());
     this.root.quaternion.setFromRotationMatrix(_mBasis);
+    const slope = this.isAirborne ? (this.verticalVelocity / Math.max(20, this.speed)) * 0.5
+      : (this.onSkyway ? _trackFrame.splitSlope : _trackFrame.rampSlope);
+    this.root.rotateX(Math.atan(slope));
 
     // Wheel spin & steer animation
     this.wheelSpin -= this.speed * rawDt * 1.5;

@@ -1,0 +1,71 @@
+/** Rivals use ramps and the skyway like the player: no driving through the deck, no drops at a lip. */
+import { describe, it, expect } from 'vitest';
+import { RivalDriver } from '../src/ai/rivalBrain.js';
+import { trackSpline } from '../src/math/spline3d.js';
+import { CONFIG } from '../src/config/constants.js';
+import { getCircuitByIndex, CIRCUIT_REGISTRY } from '../src/track/circuitRegistry.js';
+
+const P = CONFIG.PHYSICS;
+
+function drive(rival, until, eachStep) {
+  for (let i = 0; i < 4000 && rival.s < until; i++) {
+    rival.savePrevState();
+    rival.update(P.STEP, rival.s, [], 1e9);
+    eachStep(rival);
+  }
+}
+
+describe('rivals on raised roads', () => {
+  it.each(CIRCUIT_REGISTRY)('stay on or beside the deck and never jump in height on $name', (circuit) => {
+    trackSpline.clearCustomTrack();
+    trackSpline.configureCircuit(circuit.index, null, circuit.featureZones);
+    const routes = new Set();
+    for (const [i, d] of [-6, -2, 0, 3, 7].entries()) {
+      const rival = new RivalDriver(CONFIG.AI_RIVALS[i], i);
+      rival.resetToGrid(i);
+      rival.s = 130;
+      rival.d = rival.targetD = d;
+      let last = 0;
+      drive(rival, 2400, (r) => {
+        const frame = trackSpline.evaluateFrame(r.s);
+        const elevation = r.h + frame.rampHeight;
+        expect(Math.abs(elevation - last)).toBeLessThan(0.65); // m per step, about 39 m/s
+        last = elevation;
+        if (frame.splitUpperY > 1.9 && !r.isAirborne) {
+          routes.add(r.onSkyway);
+          if (r.onSkyway) expect(Math.abs(r.d)).toBeLessThan(P.SKYWAY_HALF_WIDTH);
+          else expect(Math.abs(r.d)).toBeGreaterThan(P.SKYWAY_HALF_WIDTH);
+        }
+      });
+    }
+    if (circuit.featureZones.some((f) => f.type === 'split')) expect(routes.size).toBe(2);
+  });
+
+  it('fly off a ramp lip and land again', () => {
+    const circuit = getCircuitByIndex(0);
+    trackSpline.configureCircuit(0, null, circuit.featureZones);
+    const ramp = circuit.featureZones.find((f) => f.type === 'ramp');
+    const rival = new RivalDriver(CONFIG.AI_RIVALS[0], 0);
+    rival.resetToGrid(0);
+    rival.s = ramp.startS - 5;
+    let apex = 0;
+    drive(rival, ramp.endS + 140, (r) => { apex = Math.max(apex, r.h); });
+    expect(apex).toBeGreaterThan(ramp.height + 2);
+    expect(rival.isAirborne).toBe(false);
+    expect(rival.h).toBe(rival.onSkyway ? trackSpline.evaluateFrame(rival.s).splitUpperY : 0);
+  });
+});
+
+describe('featureAhead', () => {
+  it('finds the zone at or ahead of a position, across the lap line too', () => {
+    trackSpline.configureCircuit(0, null, [
+      { type: 'split', startS: 200, endS: 300, upperY: 6 },
+      { type: 'split', startS: 2300, endS: 2390, upperY: 6 }
+    ]);
+    expect(trackSpline.featureAhead('split', 150, 40)).toBe(null);
+    expect(trackSpline.featureAhead('split', 170, 40).startS).toBe(200);
+    expect(trackSpline.featureAhead('split', 250, 10).startS).toBe(200);
+    expect(trackSpline.featureAhead('split', 2395, 250).startS).toBe(200);
+    expect(trackSpline.featureAhead('ramp', 250, 2000)).toBe(null);
+  });
+});

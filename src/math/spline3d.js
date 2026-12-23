@@ -474,6 +474,30 @@ export class FrenetTrackSpline {
   }
 
   /**
+   * The first zone of a type that covers `s` or starts within `distance` metres. Allocation-free.
+   * @param {string} type
+   * @param {number} s
+   * @param {number} distance
+   * @returns {any} the zone, or null
+   */
+  featureAhead(type, s, distance) {
+    if (s + distance < 120) return null;
+    const L = this.lapLength;
+    const at = ((s % L) + L) % L;
+    let best = null;
+    let bestGap = Infinity;
+    for (let i = 0; i < this.featureZones.length; i++) {
+      const f = this.featureZones[i];
+      if (f.type !== type) continue;
+      const gap = at >= f.startS && at <= f.endS ? 0 : (f.startS - at + L) % L;
+      if (gap > distance || gap >= bestGap || s + gap < 120) continue;
+      best = f;
+      bestGap = gap;
+    }
+    return best;
+  }
+
+  /**
    * Convert Track-Space coordinates `(s, d, h)` into World XYZ position without allocating.
    * @param {number} s Longitudinal arc coordinate
    * @param {number} d Lateral offset (+ right, - left)
