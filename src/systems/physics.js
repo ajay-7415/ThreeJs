@@ -235,7 +235,9 @@ class PhysicsSystem {
     }
 
     // --- B. Player vs Obstacles & Rival Race Cars ---
-    for (let i = 0; i < obstacleManager.obstacles.length; i++) {
+    // A car in a gap, or just put back on the road, passes through traffic: no crash, no reward.
+    const isUntouchable = playerVessel.physics.isFalling || playerVessel.physics.respawnProtection > 0;
+    for (let i = 0; i < obstacleManager.obstacles.length && !isUntouchable; i++) {
       const obs = obstacleManager.obstacles[i];
       if (!obs.active) continue;
 
