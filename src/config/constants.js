@@ -71,6 +71,10 @@ export const CONFIG = {
     GRAVITY: 32.0,                  // Downward gravity during ramp jumps (m/s^2)
     RAMP_LAUNCH_VELOCITY_Y: 16.5,   // Vertical impulse on standard launch ramp
     MEGA_RAMP_VELOCITY_Y: 23.0,     // Vertical impulse on mega skyway jump ramp
+    JUMP_VELOCITY: 16,              // Jump button: 1 s in the air, 4 m high
+    JUMP_MAX_VELOCITY: 23,          // Cap once the climb of a ramp or bridge is added
+    SKYWAY_THICKNESS: 0.6,          // Solid slab under the skyway surface
+    CAR_HEIGHT: 1.3,                // Headroom a car needs under the skyway
     DODGE_SPEED: 42,                // Sideways dash speed (m/s): one lane change in about 0.4 s
     DODGE_DURATION: 0.15,           // Seconds the dash holds that speed
     DODGE_COOLDOWN: 0.9,            // Seconds from one dodge to the next

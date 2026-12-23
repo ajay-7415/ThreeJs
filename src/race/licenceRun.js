@@ -17,7 +17,7 @@ export const SAMPLE_EVERY_STEPS = 2;
 /**
  * Car state the recorder reads each step (PlayerVessel satisfies it).
  * @typedef {object} LicenceCarView
- * @property {{ s: number, d: number, pitch: number, isDrifting: boolean, isAirborne: boolean }} physics
+ * @property {{ s: number, d: number, pitch: number, isDrifting: boolean, isAirborne: boolean, airSource?: string }} physics
  * @property {number} forwardVelocity
  * @property {boolean} isBoosting
  */
@@ -32,6 +32,10 @@ export const SAMPLE_EVERY_STEPS = 2;
  * @property {(run: LicenceRun, evaluation: import('../career/licenceTests.js').LicenceEvaluation|null) => void} [onLicenceEnd]
  *           evaluation is null when the drill was aborted (quit, restart)
  */
+
+/** In the air off a ramp. Hops with the jump button do not count as ramp landings.
+ * @param {{ isAirborne: boolean, airSource?: string }} p */
+const offRamp = (p) => !!p.isAirborne && p.airSource !== 'jump';
 
 export class LicenceRun {
   /** @param {{ bus?: typeof eventBus }} [deps] */
@@ -148,7 +152,7 @@ export class LicenceRun {
         pitch: p.pitch,
         boosting: !!car.isBoosting,
         drifting: !!p.isDrifting,
-        airborne: !!p.isAirborne,
+        airborne: offRamp(p),
         targetsDestroyed: this.targetsDestroyed
       });
     }
@@ -159,7 +163,7 @@ export class LicenceRun {
   /**
    * Live progress for the HUD and gates, mirroring evaluateLicenceTest.
    * @param {number} dt
-   * @param {{ s: number, d: number, pitch: number, isDrifting: boolean, isAirborne: boolean }} p
+   * @param {{ s: number, d: number, pitch: number, isDrifting: boolean, isAirborne: boolean, airSource?: string }} p
    * @param {number} speed
    */
   _trackProgress(dt, p, speed) {
@@ -167,12 +171,13 @@ export class LicenceRun {
     if (speed > this.topSpeed) this.topSpeed = speed;
     if (this._wasDrifting) this.driftSec += dt;
     this._wasDrifting = !!p.isDrifting;
-    if (this._wasAirborne && !p.isAirborne) {
+    const airborne = offRamp(p);
+    if (this._wasAirborne && !airborne) {
       this.landings++;
       const max = Number(this.test?.objective?.maxLandingPitch);
       if (!Number.isFinite(max) || Math.abs(p.pitch || 0) <= max) this.cleanLandings++;
     }
-    this._wasAirborne = !!p.isAirborne;
+    this._wasAirborne = airborne;
 
     const gates = this.gates;
     if (Number.isFinite(this._prevS)) {

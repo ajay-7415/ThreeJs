@@ -9,7 +9,7 @@
  * - Dynamic Drift Mechanics with slip-angle calculation, 3-tier charge & release turbo
  * - Airborne Ballistic Trajectories with pitch authority & mid-air Barrel Roll stunts
  * - Elastic Guardrail Collision & Scrape sparks
- * - Sideways dodge with a cooldown
+ * - Sideways dodge with a cooldown, and a jump with a fixed arc
  */
 
 import * as THREE from 'three';
@@ -87,6 +87,11 @@ export class VehiclePhysics {
     this.simTime = 0;           // seconds of simulated time (deterministic, replay-safe)
     this.tapWindow = 0.28;      // Seconds within which second tap triggers roll
 
+    /** What put the car in the air: 'ramp' or 'jump'. Only ramps allow barrel rolls. */
+    this.airSource = '';
+    this.jumpBuffer = 0;        // seconds an early press is still remembered
+    this.wasJumpHeld = false;
+
     // Dodge
     this.dodgeTimer = 0;        // seconds of dash left; > 0 while dodging
     this.dodgeDir = 0;          // -1 left, +1 right
@@ -155,6 +160,10 @@ export class VehiclePhysics {
     this.wasHardSteer = false;
     this.simTime = 0;
 
+    this.airSource = '';
+    this.jumpBuffer = 0;
+    this.wasJumpHeld = false;
+
     this.dodgeTimer = 0;
     this.dodgeDir = 0;
     this.dodgeCooldown = 0;
@@ -201,7 +210,7 @@ export class VehiclePhysics {
   /**
    * Primary Fixed-Step Simulation (60 Hz)
    * @param {number} dt Fixed timestep (e.g. 1/60)
-   * @param {object} inputs { steer, boost, brake, pitchUp, pitchDown, dodge }
+   * @param {object} inputs { steer, boost, brake, pitchUp, pitchDown, jump, dodge }
    * @param {object} shipConfig Vehicle handling constants
    */
   update(dt, inputs, shipConfig) {
@@ -411,7 +420,7 @@ export class VehiclePhysics {
     const pressed = isHardSteer && !this.wasHardSteer;
     this.wasHardSteer = isHardSteer;
 
-    if (!pressed || !this.isAirborne || this.isBarrelRolling) return;
+    if (!pressed || !this.isAirborne || this.airSource !== 'ramp' || this.isBarrelRolling) return;
 
     const now = this.simTime;
     const dir = steerInput > 0 ? 1 : -1;
@@ -432,6 +441,11 @@ export class VehiclePhysics {
   _updateVertical(dt, inputs) {
     const insideDeck = Math.abs(this.d) <= CONFIG.PHYSICS.SKYWAY_HALF_WIDTH;
     const hasDeck = _nextFrame.splitFactor > 0;
+    this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    if (inputs.jump && !this.wasJumpHeld) this.jumpBuffer = CONFIG.PHYSICS.INPUT_BUFFER;
+    this.wasJumpHeld = !!inputs.jump;
+    // Height above the road itself. `h` counts from the ramp surface, which ends at the lip.
+    let elevation = this.h + _trackFrame.rampHeight;
     // Choose a route at the fork. Moving under an existing bridge must never teleport the car up.
     if (!hasDeck) this.onSkyway = false;
     else if (!this.isAirborne && !_trackFrame.splitFactor) this.onSkyway = insideDeck;
@@ -439,18 +453,22 @@ export class VehiclePhysics {
     if (!this.isAirborne && _trackFrame.rampHeight > 0 && !this.rampHeight) {
       const lip = trackSpline.checkRampLaunch(_trackFrame.s, this.s);
       if (lip.triggered) {
-        this.h = lip.launchHeight;
+        elevation = lip.launchHeight;
         this.launchAirborne(lip.isMega ? CONFIG.PHYSICS.MEGA_RAMP_VELOCITY_Y
           : CONFIG.PHYSICS.RAMP_LAUNCH_VELOCITY_Y, lip.isMega);
       }
     }
 
+    if (!this.isAirborne && this.jumpBuffer > 0) this._jump();
+
     // 2. Airborne Ballistic Trajectory
     if (this.isAirborne) {
       this.airTime += dt;
       this.verticalVelocity -= CONFIG.PHYSICS.GRAVITY * dt;
-      const before = this.h;
-      this.h += this.verticalVelocity * dt;
+      const before = elevation;
+      elevation += this.verticalVelocity * dt;
+      if (hasDeck && insideDeck && before < _trackFrame.splitUpperY) elevation = this._hitDeckFromBelow(elevation);
+      this.h = elevation - this.rampHeight;
 
       // In-air pitch control authority
       if (inputs.pitchUp) {
@@ -472,7 +490,7 @@ export class VehiclePhysics {
       }
 
       // Check Landing on Track Deck
-      if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && this.h <= _nextFrame.splitUpperY) {
+      if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && elevation <= _nextFrame.splitUpperY) {
         this.onSkyway = true;
         this._landOnTrack();
       } else if (this.h <= 0) {
@@ -486,8 +504,39 @@ export class VehiclePhysics {
     }
   }
 
-  launchAirborne(launchVelY = 16.5, isMega = false) {
+  /** Jump off the surface under the wheels, keeping the climb of a ramp or bridge. */
+  _jump() {
+    const slope = this.onSkyway ? _trackFrame.splitSlope : _trackFrame.rampSlope;
+    const climb = Math.max(0, slope * this.forwardVelocity);
+    this.launchAirborne(Math.min(CONFIG.PHYSICS.JUMP_MAX_VELOCITY, CONFIG.PHYSICS.JUMP_VELOCITY + climb), false, 'jump');
+  }
+
+  /**
+   * The skyway is solid from below too: a car under it bumps its roof, one beside it is held out.
+   * @param {number} elevation
+   * @returns {number}
+   */
+  _hitDeckFromBelow(elevation) {
+    const headroom = _nextFrame.splitUpperY - CONFIG.PHYSICS.SKYWAY_THICKNESS - CONFIG.PHYSICS.CAR_HEIGHT;
+    if (elevation <= headroom) return elevation;
+    if (Math.abs(this.prevD) > CONFIG.PHYSICS.SKYWAY_HALF_WIDTH) {
+      this.d = Math.sign(this.prevD) * (CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + 0.01);
+      this.lateralVelocity = 0;
+      return elevation;
+    }
+    this.verticalVelocity = Math.min(0, this.verticalVelocity);
+    return Math.max(this.rampHeight, headroom);
+  }
+
+  /**
+   * @param {number} launchVelY
+   * @param {boolean} isMega
+   * @param {'ramp'|'jump'} source
+   */
+  launchAirborne(launchVelY = 16.5, isMega = false, source = 'ramp') {
     this.onSkyway = false;
+    this.airSource = source;
+    this.jumpBuffer = 0;
     this.isAirborne = true;
     this.verticalVelocity = launchVelY;
     this.airTime = 0;
@@ -495,9 +544,10 @@ export class VehiclePhysics {
     this.barrelRollProgress = 0;
 
     // Slight nose-up impulse at launch
-    this.pitch = isMega ? 0.22 : 0.14;
+    if (source === 'jump') this.pitch += 0.07;
+    else this.pitch = isMega ? 0.22 : 0.14;
     this.landingSquashImpulse = 0;
-    eventBus.emit(Events.AIRBORNE_LAUNCH, isMega);
+    eventBus.emit(Events.AIRBORNE_LAUNCH, isMega, source);
   }
 
   _landOnTrack() {
@@ -524,7 +574,8 @@ export class VehiclePhysics {
     }
 
     eventBus.emit(Events.AIRBORNE_LANDING, impactSpeed);
-    eventBus.emit(Events.SHAKE_CAMERA, Math.min(0.85, impactSpeed * 0.038));
+    eventBus.emit(Events.SHAKE_CAMERA, Math.min(0.85, impactSpeed * (this.airSource === 'jump' ? 0.018 : 0.038)));
+    this.airSource = '';
     this.verticalVelocity = 0;
   }
 
