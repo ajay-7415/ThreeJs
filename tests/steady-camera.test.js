@@ -115,3 +115,28 @@ describe('camera at a gap', () => {
     expect(camera.camera.position.y).toBeGreaterThan(car.y + 1);
   });
 });
+
+describe('camera at the skyway', () => {
+  it('goes under the deck with the car, and stays above it when the car is on top', () => {
+    trackSpline.configureCircuit(0, null, [{ type: 'split', startS: 720, endS: 1020, upperY: 6.2 }]);
+    const rig = new CameraSystem();
+    rig.init(16 / 9);
+    rig.setHangarMode(false);
+    const drive = (s, d, onDeck) => {
+      const frame = trackSpline.evaluateFrame(s);
+      const car = new Vector3().copy(frame.position).addScaledVector(frame.binormal, d);
+      car.y += 0.45 + (onDeck ? frame.splitUpperY : 0);
+      rig.update(1 / 60, car);
+      const behind = trackSpline.evaluateFrame(s - CONFIG.CAMERA.CHASE_OFFSET_Z);
+      return rig.camera.position.y - behind.position.y - behind.splitUpperY; // above the deck
+    };
+    rig.resetFollow = true;
+    for (let s = 760; s < 980; s++) expect(drive(s, 0, true)).toBeGreaterThan(1);
+    rig.resetFollow = true;
+    drive(790, 7, false);
+    let above = 0;
+    for (let i = 0; i < 12; i++) above = drive(791 + i, 2, false); // a dodge under the deck
+    expect(above).toBeLessThan(-CONFIG.PHYSICS.SKYWAY_THICKNESS);
+    expect(rig.camera.position.y).toBeGreaterThan(trackSpline.evaluateFrame(794).position.y + 0.7);
+  });
+});

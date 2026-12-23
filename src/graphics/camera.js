@@ -31,6 +31,11 @@ const AIR_LAG = 0.05;
 const AIR_LAG_STEADY = 0.02;
 const AIR_LAG_MAX = 1.1;
 const AIR_LAMBDA = 9;
+/** Room between the camera and the underside of the skyway, its sides, and the road (m). */
+const CEILING_ROOM = 0.3;
+const DECK_SIDE_ROOM = 0.6;
+const MIN_CAMERA_HEIGHT = 0.8;
+const DUCK_LAMBDA = 20;
 /** Share of a fall into a gap that the camera does not follow: it looks down after the car. */
 const FALL_HOLD = 0.6;
 
@@ -40,6 +45,7 @@ const _vLookAt = new THREE.Vector3();
 // Custom (editor) loops can face any heading: the chase camera follows the track frame.
 const _camFrame = createTrackFrame();
 const _camAheadFrame = createTrackFrame();
+const _camBehindFrame = createTrackFrame();
 
 const PLAYABLE_CAMERA_MODES = [
   CameraModeId.CHASE_DYNAMIC,
@@ -68,6 +74,8 @@ export class CameraSystem {
     this.aimOffset = new THREE.Vector3();
     /** How far the camera is behind the car's vertical movement (m). */
     this.airOffset = 0;
+    /** How far the camera is lowered to stay under the skyway with the car (m). */
+    this.duck = 0;
     this.resetFollow = true;
     this.isHangarMode = true;
     this.hangarOrbitAngle = -0.95;
@@ -206,6 +214,28 @@ export class CameraSystem {
   }
 
   /**
+   * With the car under the skyway the camera has to be there too, or the deck hides the car.
+   * @param {number} dt
+   * @param {number} s  of the car
+   * @param {number} behind  distance of the camera behind it
+   */
+  _duckUnderSkyway(dt, s, behind) {
+    let excess = 0;
+    const carHeight = _vTargetPos.y - _camFrame.position.y;
+    if (_camFrame.splitFactor > 0 && carHeight < _camFrame.splitUpperY - CONFIG.PHYSICS.SKYWAY_THICKNESS) {
+      const frame = trackManager.spline.evaluateFrame(Math.max(0, s - behind), _camBehindFrame);
+      const { position } = this.camera;
+      const across = (position.x - frame.position.x) * frame.binormal.x + (position.z - frame.position.z) * frame.binormal.z;
+      if (frame.splitFactor > 0 && Math.abs(across) < CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + DECK_SIDE_ROOM) {
+        const ceiling = Math.max(MIN_CAMERA_HEIGHT, frame.splitUpperY - CONFIG.PHYSICS.SKYWAY_THICKNESS - CEILING_ROOM);
+        excess = Math.max(0, position.y - frame.position.y - ceiling);
+      }
+    }
+    this.duck = this.resetFollow ? excess : this.duck + (excess - this.duck) * (1 - Math.exp(-DUCK_LAMBDA * dt));
+    this.camera.position.y -= this.duck;
+  }
+
+  /**
    * @param {number} dt
    * @param {THREE.Vector3} [playerPosition]
    * @param {number} [playerLateralVelocity]
@@ -315,6 +345,7 @@ export class CameraSystem {
     const lag = rigid ? 0 : THREE.MathUtils.clamp(-verticalVelocity * (this.reducedMotion ? AIR_LAG_STEADY : AIR_LAG), -AIR_LAG_MAX, AIR_LAG_MAX);
     this.airOffset = this.resetFollow ? 0 : this.airOffset + (lag - this.airOffset) * (1 - Math.exp(-AIR_LAMBDA * dt));
     this.camera.position.y += this.airOffset;
+    this._duckUnderSkyway(dt, s, offsetZ);
 
     // 3. Dynamic FOV Kick on Boost / Air Brake (§3.3 & §8)
     const baseFov = this.baseFov || CONFIG.CAMERA.BASE_FOV;
