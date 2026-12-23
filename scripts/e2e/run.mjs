@@ -13,6 +13,7 @@
 import { startStack } from './lib.mjs';
 import { SMOKE_FLOWS } from './flows.mjs';
 import { RESILIENCE_FLOWS } from './resilience.mjs';
+import { GRAPHICS_FLOWS } from './graphics.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -22,7 +23,7 @@ const value = (name) => {
 };
 
 const only = value('--only');
-const flows = [...SMOKE_FLOWS, ...RESILIENCE_FLOWS].filter((f) => !only || f.name.includes(only));
+const flows = [...SMOKE_FLOWS, ...RESILIENCE_FLOWS, ...GRAPHICS_FLOWS].filter((f) => !only || f.name.includes(only));
 if (flows.length === 0) {
   console.error(`no flow matches "${only}"`);
   process.exit(2);

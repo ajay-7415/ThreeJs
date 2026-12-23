@@ -9,6 +9,7 @@
 
 import { cameraSystem } from '../graphics/camera.js';
 import { postProcessing } from '../graphics/postprocessing.js';
+import { renderEngine } from '../graphics/renderer.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { gameState, GameState } from '../core/state.js';
 import { proceduralAudio } from '../audio/synthAudio.js';
@@ -184,7 +185,9 @@ export class PhotoModeUI {
     if (!canvas) return;
 
     try {
-      // Force render frame to guarantee canvas is not cleared
+      // The browser clears the canvas after showing each frame: draw one now and read it back
+      // before returning to the event loop, or the saved picture is black.
+      postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
       const dataUrl = canvas.toDataURL('image/png');
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const link = document.createElement('a');
