@@ -12,6 +12,7 @@ import { CONFIG } from '../config/constants.js';
 import { seededRng } from '../core/rng.js';
 import { trackManager } from './track.js';
 import { trackSpline } from '../math/spline3d.js';
+import { EntityBatch, mergeParts, createPartsMaterial } from './entityBatch.js';
 
 // Pre-allocated scratch structures (§1.2 Zero Hot-Path Allocation)
 const _obsTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
@@ -85,9 +86,72 @@ export const EntityType = {
   PLAYER_LASER: 'PLAYER_LASER'
 };
 
+/** Body colours of the traffic cars. */
+const CAR_PAINTS = [0xff007f, 0xff9900, 0x00ff66, 0x9933ff];
+
+/** Side view of a traffic car's body. */
+function createCarBodyGeometry() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-1.95, -0.10);
+  shape.lineTo(-1.85, 0.08);
+  shape.lineTo(-0.95, 0.16);
+  shape.lineTo(-0.25, 0.48);
+  shape.lineTo(0.65, 0.46);
+  shape.lineTo(1.80, 0.22);
+  shape.lineTo(1.95, -0.08);
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 })
+    .rotateY(Math.PI / 2).translate(-0.86, 0, 0);
+}
+
+function createEntityGeometries() {
+  const body = createCarBodyGeometry();
+  const wheel = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12).rotateZ(Math.PI / 2);
+  const lamps = new THREE.BoxGeometry(1.75, 0.14, 0.08);
+  const pylon = new THREE.CylinderGeometry(0.4, 0.5, 3.2, 8);
+  const siren = new THREE.BoxGeometry(0.9, 0.2, 0.35);
+  const dark = 0x0b101d;
+  return {
+    car: CAR_PAINTS.map((paint) => mergeParts([
+      { geometry: body, color: paint, glow: 0.25, at: [0, 0.08, 0] },
+      { geometry: new THREE.BoxGeometry(1.38, 0.28, 1.65), color: 0x050811, at: [0, 0.38, -0.05] },
+      { geometry: new THREE.BoxGeometry(1.95, 0.08, 0.38), color: dark, at: [0, 0.56, 1.75] },
+      { geometry: lamps, color: 0xff0055, glow: 1, at: [0, 0.16, 2.02] }, // tail lights, towards the player
+      { geometry: lamps, color: 0xe0f8ff, glow: 1, at: [0, 0.12, -2.02] },
+      { geometry: wheel, color: dark, at: [-0.98, -0.08, -1.25] },
+      { geometry: wheel, color: dark, at: [0.98, -0.08, -1.25] },
+      { geometry: wheel, color: dark, at: [-0.98, -0.08, 1.25] },
+      { geometry: wheel, color: dark, at: [0.98, -0.08, 1.25] }
+    ])),
+    pylons: mergeParts([-4, 4].map((x) => ({ geometry: pylon, color: 0x1f2937, at: [x, 0, 0] }))),
+    beam: new THREE.CylinderGeometry(0.12, 0.12, 8, 8).rotateZ(Math.PI / 2),
+    drone: mergeParts([
+      { geometry: new THREE.OctahedronGeometry(1.2, 0), color: 0x0f172a },
+      { geometry: new THREE.SphereGeometry(0.35, 8, 8), color: 0xff0055, glow: 1, at: [0, 0, 0.8] }
+    ]),
+    barricade: mergeParts([
+      { geometry: new THREE.BoxGeometry(4.2, 1.4, 1.4), color: 0x1e293b },
+      { geometry: new THREE.BoxGeometry(4.24, 0.22, 1.44), color: 0xffaa00, glow: 1, at: [0, 0.15, 0] },
+      { geometry: siren, color: 0xff0044, glow: 1, at: [-1.1, 0.8, 0] },
+      { geometry: siren, color: 0x00a2ff, glow: 1, at: [1.1, 0.8, 0] }
+    ]),
+    orb: new THREE.IcosahedronGeometry(0.65, 2),
+    boostPad: new THREE.PlaneGeometry(3.6, 6).rotateX(-Math.PI / 2),
+    bullet: new THREE.CylinderGeometry(0.08, 0.08, 2.5, 6).rotateX(Math.PI / 2)
+  };
+}
+
+/** Where a pooled object is; hidden until it is used. */
+function createPlace() {
+  const place = new THREE.Object3D();
+  place.visible = false;
+  return place;
+}
+
 class ObstacleManager {
   constructor() {
-    this.root = new THREE.Group();
+    this.batch = new EntityBatch();
+    this.root = this.batch.root;
     /** Off in modes without traffic (Time Trial). Survives reset(). */
     this.spawningEnabled = true;
 
@@ -96,88 +160,13 @@ class ObstacleManager {
     this.collectibles = [];
     this.playerLasers = [];
 
-    // Shared Geometries & Materials
-    this._initSharedAssets();
     this._allocatePools();
+    this._addModels();
 
     this.spawnDistanceAhead = 260; // Spawn distance ahead of player
     this.lastSpawnZ = -FIRST_TRAFFIC;
     this.openLane = 1;
     this.openLaneZ = 0; // where it last changed
-  }
-
-  _initSharedAssets() {
-    // Laser Barrier Material & Geo
-    this.laserMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
-    this.pylonMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.8 });
-    this.laserBeamGeo = new THREE.CylinderGeometry(0.12, 0.12, 8, 8);
-    this.laserBeamGeo.rotateZ(Math.PI / 2);
-    this.pylonGeo = new THREE.CylinderGeometry(0.4, 0.5, 3.2, 8);
-
-    // Rival Cyber-Racer Car Shared Geometries & Materials
-    this.rivalChassisMat = new THREE.MeshStandardMaterial({ color: 0x0b101d, metalness: 0.85, roughness: 0.25 });
-    this.rivalGlassMat = new THREE.MeshStandardMaterial({ color: 0x050811, metalness: 0.9, roughness: 0.1 });
-    this.rivalTailMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
-    this.rivalHeadlightMat = new THREE.MeshBasicMaterial({ color: 0xe0f8ff });
-    this.rivalPaintMats = [
-      new THREE.MeshStandardMaterial({ color: 0xff007f, metalness: 0.75, roughness: 0.2, emissive: 0xff0055, emissiveIntensity: 0.25 }),
-      new THREE.MeshStandardMaterial({ color: 0xff9900, metalness: 0.75, roughness: 0.2, emissive: 0xff5500, emissiveIntensity: 0.25 }),
-      new THREE.MeshStandardMaterial({ color: 0x00ff66, metalness: 0.75, roughness: 0.2, emissive: 0x00aa44, emissiveIntensity: 0.25 }),
-      new THREE.MeshStandardMaterial({ color: 0x9933ff, metalness: 0.75, roughness: 0.2, emissive: 0x6600cc, emissiveIntensity: 0.25 }),
-    ];
-    // Sculpted Extruded Wedge Profile for Rival Cyber-Racer Cars
-    const rivalShape = new THREE.Shape();
-    rivalShape.moveTo(-1.95, -0.10);
-    rivalShape.lineTo(-1.85, 0.08);
-    rivalShape.lineTo(-0.95, 0.16);
-    rivalShape.lineTo(-0.25, 0.48);
-    rivalShape.lineTo(0.65, 0.46);
-    rivalShape.lineTo(1.80, 0.22);
-    rivalShape.lineTo(1.95, -0.08);
-    rivalShape.closePath();
-    this.rivalChassisGeo = new THREE.ExtrudeGeometry(rivalShape, {
-      depth: 1.72,
-      bevelEnabled: true,
-      bevelThickness: 0.05,
-      bevelSize: 0.05,
-      bevelSegments: 2
-    });
-    this.rivalChassisGeo.rotateY(Math.PI / 2);
-    this.rivalChassisGeo.translate(-0.86, 0, 0);
-    this.rivalCabinGeo = new THREE.BoxGeometry(1.38, 0.28, 1.65);
-    this.rivalWingGeo = new THREE.BoxGeometry(1.95, 0.08, 0.38);
-    this.rivalTailGeo = new THREE.BoxGeometry(1.75, 0.14, 0.08);
-    this.rivalWheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12);
-    this.rivalWheelGeo.rotateZ(Math.PI / 2);
-
-    // Cyber Drone Material & Geo
-    this.droneBodyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.2 });
-    this.droneEyeMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
-    this.droneGeo = new THREE.OctahedronGeometry(1.2, 0);
-    this.droneEyeGeo = new THREE.SphereGeometry(0.35, 8, 8);
-
-    // Police / Roadblock Interceptor Barricade Material & Geo
-    this.wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.28 });
-    this.wallStripeMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
-    this.sirenRedMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
-    this.sirenBlueMat = new THREE.MeshBasicMaterial({ color: 0x00a2ff });
-    this.wallGeo = new THREE.BoxGeometry(4.2, 1.4, 1.4);
-    this.wallStripeGeo = new THREE.BoxGeometry(4.24, 0.22, 1.44);
-    this.sirenGeo = new THREE.BoxGeometry(0.9, 0.2, 0.35);
-
-    // Energy Orb Material & Geo
-    this.orbMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-    this.orbGeo = new THREE.IcosahedronGeometry(0.65, 2);
-
-    // Boost Pad Material & Geo
-    this.boostMat = new THREE.MeshBasicMaterial({ color: 0xff9900 });
-    this.boostGeo = new THREE.PlaneGeometry(3.6, 6);
-    this.boostGeo.rotateX(-Math.PI / 2);
-
-    // Player Laser Material & Geo
-    this.bulletMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
-    this.bulletGeo = new THREE.CylinderGeometry(0.08, 0.08, 2.5, 6);
-    this.bulletGeo.rotateX(Math.PI / 2);
   }
 
   _allocatePools() {
@@ -193,12 +182,13 @@ class ObstacleManager {
       } else {
         type = EntityType.BARRICADE;
       }
-      const mesh = this._createObstacleMesh(type, i);
-      mesh.visible = false;
-      this.root.add(mesh);
+      const mesh = createPlace();
+      const beam = type === EntityType.LASER_BARRIER ? new THREE.Object3D() : null; // turns by itself
+      if (beam) mesh.add(beam);
 
       this.obstacles.push({
         mesh,
+        beam,
         type,
         active: false,
         x: 0,
@@ -225,9 +215,7 @@ class ObstacleManager {
     for (let i = 0; i < CONFIG.POOLS.COLLECTIBLES; i++) {
       const isBoost = (i % 5 === 0);
       const type = isBoost ? EntityType.BOOST_PAD : EntityType.ENERGY_ORB;
-      const mesh = isBoost ? new THREE.Mesh(this.boostGeo, this.boostMat) : new THREE.Mesh(this.orbGeo, this.orbMat);
-      mesh.visible = false;
-      this.root.add(mesh);
+      const mesh = createPlace();
 
       this.collectibles.push({
         mesh,
@@ -245,9 +233,7 @@ class ObstacleManager {
 
     // 3. Player Lasers Pool (60 pre-allocated projectiles)
     for (let i = 0; i < CONFIG.POOLS.LASER_BULLETS; i++) {
-      const mesh = new THREE.Mesh(this.bulletGeo, this.bulletMat);
-      mesh.visible = false;
-      this.root.add(mesh);
+      const mesh = createPlace();
 
       this.playerLasers.push({
         mesh,
@@ -265,72 +251,23 @@ class ObstacleManager {
     }
   }
 
-  _createObstacleMesh(type, idx = 0) {
-    const group = new THREE.Group();
-
-    if (type === EntityType.RIVAL_CAR) {
-      const paintMat = this.rivalPaintMats[idx % this.rivalPaintMats.length];
-
-      // Supercar Body
-      const body = new THREE.Mesh(this.rivalChassisGeo, paintMat);
-      body.position.y = 0.08;
-      group.add(body);
-
-      // Tinted Cockpit Cabin
-      const cabin = new THREE.Mesh(this.rivalCabinGeo, this.rivalGlassMat);
-      cabin.position.set(0, 0.38, -0.05);
-      group.add(cabin);
-
-      // Rear GT Wing Spoiler
-      const wing = new THREE.Mesh(this.rivalWingGeo, this.rivalChassisMat);
-      wing.position.set(0, 0.56, 1.75);
-      group.add(wing);
-
-      // Bright Neon Taillight Bar (+Z facing the player chasing from behind)
-      const tail = new THREE.Mesh(this.rivalTailGeo, this.rivalTailMat);
-      tail.position.set(0, 0.16, 2.02);
-      const head = new THREE.Mesh(this.rivalTailGeo, this.rivalHeadlightMat);
-      head.position.set(0, 0.12, -2.02);
-      group.add(tail, head);
-
-      // 4 Racing Wheels
-      const wOffsets = [
-        [-0.98, -0.08, -1.25],
-        [0.98, -0.08, -1.25],
-        [-0.98, -0.08, 1.25],
-        [0.98, -0.08, 1.25]
-      ];
-      for (let i = 0; i < wOffsets.length; i++) {
-        const w = new THREE.Mesh(this.rivalWheelGeo, this.rivalChassisMat);
-        w.position.set(wOffsets[i][0], wOffsets[i][1], wOffsets[i][2]);
-        group.add(w);
-      }
-    } else if (type === EntityType.LASER_BARRIER) {
-      const beam = new THREE.Mesh(this.laserBeamGeo, this.laserMat);
-      beam.name = 'beam';
-      const p1 = new THREE.Mesh(this.pylonGeo, this.pylonMat);
-      p1.position.x = -4;
-      const p2 = new THREE.Mesh(this.pylonGeo, this.pylonMat);
-      p2.position.x = 4;
-      group.add(beam, p1, p2);
-    } else if (type === EntityType.CYBER_DRONE) {
-      const body = new THREE.Mesh(this.droneGeo, this.droneBodyMat);
-      const eye = new THREE.Mesh(this.droneEyeGeo, this.droneEyeMat);
-      eye.position.z = 0.8;
-      group.add(body, eye);
-    } else {
-      // Cyber Police Roadblock Barricade with Red/Blue Strobe Lightbars
-      const wall = new THREE.Mesh(this.wallGeo, this.wallMat);
-      const stripe = new THREE.Mesh(this.wallStripeGeo, this.wallStripeMat);
-      stripe.position.y = 0.15;
-      const sirenL = new THREE.Mesh(this.sirenGeo, this.sirenRedMat);
-      sirenL.position.set(-1.1, 0.8, 0);
-      const sirenR = new THREE.Mesh(this.sirenGeo, this.sirenBlueMat);
-      sirenR.position.set(1.1, 0.8, 0);
-      group.add(wall, stripe, sirenL, sirenR);
-    }
-
-    return group;
+  /** One model per kind of thing; traffic cars have one per paint. */
+  _addModels() {
+    const placesOf = (type) => [...this.obstacles, ...this.collectibles].filter((o) => o.type === type).map((o) => o.mesh);
+    const parts = createPartsMaterial();
+    const cars = placesOf(EntityType.RIVAL_CAR);
+    const { car, pylons, beam, drone, barricade, orb, boostPad, bullet } = createEntityGeometries();
+    car.forEach((geometry, paint) => {
+      this.batch.addModel(geometry, parts, cars.filter((_, i) => i % car.length === paint));
+    });
+    this.batch.addModel(pylons, parts, placesOf(EntityType.LASER_BARRIER));
+    this.batch.addModel(beam, new THREE.MeshBasicMaterial({ color: 0xff0055 }), this.obstacles.filter((o) => o.beam).map((o) => o.beam));
+    this.batch.addModel(drone, parts, placesOf(EntityType.CYBER_DRONE));
+    this.batch.addModel(barricade, parts, placesOf(EntityType.BARRICADE));
+    const cyan = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+    this.batch.addModel(orb, cyan, placesOf(EntityType.ENERGY_ORB));
+    this.batch.addModel(boostPad, new THREE.MeshBasicMaterial({ color: 0xff9900 }), placesOf(EntityType.BOOST_PAD));
+    this.batch.addModel(bullet, cyan, this.playerLasers.map((o) => o.mesh));
   }
 
   reset() {
@@ -351,6 +288,7 @@ class ObstacleManager {
       this.playerLasers[i].active = false;
       this.playerLasers[i].mesh.visible = false;
     }
+    this.batch.sync();
   }
 
   savePrevState() {
@@ -408,6 +346,7 @@ class ObstacleManager {
         b.prevZ + (b.z - b.prevZ) * alpha
       );
     }
+    this.batch.sync();
   }
 
   spawnLaser(playerX, playerY, playerZ, cannonsLevel = 1) {
@@ -493,10 +432,7 @@ class ObstacleManager {
         obs.mesh.rotation.y += dt * 3.0;
         obs.mesh.rotation.x = Math.sin(performance.now() * 0.006) * 0.2;
       } else if (obs.type === EntityType.LASER_BARRIER) {
-        const beam = obs.mesh.getObjectByName('beam');
-        if (beam) {
-          beam.rotation.z += obs.rotationSpeed * dt * difficultyFactor;
-        }
+        obs.beam.rotation.z += obs.rotationSpeed * dt * difficultyFactor;
       }
     }
 
