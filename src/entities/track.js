@@ -233,9 +233,9 @@ export class TrackManager {
         rCtx.lineWidth = 3;
         for (let y = 32; y < 256; y += 128) {
           rCtx.beginPath();
-          rCtx.moveTo(112, y + 18);
-          rCtx.lineTo(128, y);
-          rCtx.lineTo(144, y + 18);
+          rCtx.moveTo(112, y); // the top of the picture is the near end
+          rCtx.lineTo(128, y + 18);
+          rCtx.lineTo(144, y);
           rCtx.stroke();
         }
 
