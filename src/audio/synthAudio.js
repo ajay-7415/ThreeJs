@@ -256,6 +256,8 @@ class ProceduralAudioEngine {
     eventBus.on(Events.GRAZE_TRIGGER, () => this.playGrazePing());
     eventBus.on(Events.AIRBORNE_LAUNCH, (_isMega, source) => { if (source === 'jump') this.playJump(); });
     eventBus.on(Events.AIRBORNE_LANDING, (impact) => this.playLanding(impact));
+    eventBus.on(Events.GAP_FALL, () => this.playFall());
+    eventBus.on(Events.GAP_RESPAWN, () => this.playRespawn());
     eventBus.on(Events.DODGE_START, () => this.playDodgeWhoosh());
     eventBus.on(Events.DRONE_DESTROYED, () => this.playExplosion(false));
     eventBus.on(Events.HAZARD_SMASHED, () => this.playExplosion(false));
@@ -636,6 +638,14 @@ class ProceduralAudioEngine {
   /** Suspension thud, louder for a harder landing. @param {number} impact vertical speed (m/s) */
   playLanding(impact) {
     this._playTone('sine', 120, 38, 0.24, Math.min(0.7, impact * 0.03));
+  }
+
+  playFall() {
+    this._playTone('sawtooth', 420, 55, 0.8, 0.22);
+  }
+
+  playRespawn() {
+    this._playTone('triangle', 260, 780, 0.3, 0.3);
   }
 
   _playTone(type, fromHz, toHz, seconds, level) {
