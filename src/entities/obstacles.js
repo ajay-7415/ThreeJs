@@ -11,15 +11,22 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { seededRng } from '../core/rng.js';
 import { trackManager } from './track.js';
+import { trackSpline } from '../math/spline3d.js';
 
 // Pre-allocated scratch structures (§1.2 Zero Hot-Path Allocation)
-const _obsTrackTransform = { x: 0, y: 0, deckHeight: 0, pitch: 0, yaw: 0, roll: 0 };
+const _obsTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
 const _lanes = [0, 0, 0];
 const _laneOffsets = [-1, 0, 1];
 
 const { SKYWAY_HALF_WIDTH } = CONFIG.PHYSICS;
 /** Room between traffic and the side of the skyway, on it or beside it (m). */
 const DECK_MARGIN = 1.3;
+
+/** Nothing is placed this close to a gap: drivers need the road there to jump and land (m). */
+const CLEAR_BEFORE_GAP = 35;
+const CLEAR_BEHIND_GAP = 25;
+/** Height of the hop with which traffic crosses a gap (m). */
+const HOP_HEIGHT = 2.2;
 
 /** Height of the surface that belongs to a lane offset: the skyway's when it runs there. */
 const surfaceHeight = (track, offset) => (Math.abs(offset) <= SKYWAY_HALF_WIDTH ? track.deckHeight : 0);
@@ -29,6 +36,7 @@ const surfaceHeight = (track, offset) => (Math.abs(offset) <= SKYWAY_HALF_WIDTH 
  * @returns {number} height of the surface under it
  */
 function patrolSurface(obs, track) {
+  if (track.gap > 0) return 4 * HOP_HEIGHT * track.gap * (1 - track.gap);
   if (track.deckHeight <= 0) {
     obs.onDeck = Math.abs(obs.laneOffset) <= SKYWAY_HALF_WIDTH; // where it will be when a deck starts
     return 0;
@@ -565,6 +573,7 @@ class ObstacleManager {
   }
 
   _spawnPattern(z, difficulty) {
+    if (trackSpline.featureAhead('gap', Math.max(0, -z - CLEAR_BEHIND_GAP), CLEAR_BEHIND_GAP + CLEAR_BEFORE_GAP)) return;
     this.patternCounter = (this.patternCounter || 0) + 1;
     const trackInfo = trackManager.getTrackTransform(z, _obsTrackTransform);
     const laneOffsetMag = CONFIG.PHYSICS.MAX_LANE_X * 0.65;

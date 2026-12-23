@@ -20,8 +20,8 @@ import { weatherSystem } from '../graphics/weatherSystem.js';
 import { eventBus, Events } from '../core/eventBus.js';
 
 // Pre-allocated module scratch objects (§1.2 Zero Hot-Path Allocation)
-const _defaultTrackTransform = { x: 0, y: 0, deckHeight: 0, pitch: 0, yaw: 0, roll: 0 };
-const _segTrackTransform = { x: 0, y: 0, deckHeight: 0, pitch: 0, yaw: 0, roll: 0 };
+const _defaultTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
+const _segTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
 const _evalFrame = createTrackFrame();
 const _colorTargetLine = new THREE.Color();
 const _colorTargetFog = new THREE.Color();
@@ -204,7 +204,8 @@ export class TrackManager {
 
   /**
    * Evaluate continuous 3D track transform at world coordinate `z` (where forward is `-z`).
-   * `deckHeight` is how far the skyway is above the road there (0: no skyway).
+   * `deckHeight` is how far the skyway is above the road there (0: no skyway),
+   * `gap` the progress across a gap in the road (0: none).
    * Zero hot-path allocation.
    */
   getTrackTransform(z, out = _defaultTrackTransform) {
@@ -214,6 +215,7 @@ export class TrackManager {
     out.y = _evalFrame.position.y + _evalFrame.rampHeight;
     out.pitch = _evalFrame.pitch + _evalFrame.rampSlope * 0.45;
     out.deckHeight = _evalFrame.splitUpperY;
+    out.gap = _evalFrame.gap;
     out.yaw = _evalFrame.yaw;
     out.roll = _evalFrame.roll;
     return out;
