@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import {
   createHypercarMesh,
   createGhostHypercarMesh,
+  disposeHypercar,
   computeEffectiveShipStats,
   getWingSpec,
   getRimSpec
 } from '../src/entities/vehicles/vehicleCatalog.js';
+import { shaderRegistry } from '../src/graphics/shaders/shaderLibrary.js';
 import { CockpitInterior } from '../src/entities/vehicles/cockpitBuilder.js';
 import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
 import { RivalDriver } from '../src/ai/rivalBrain.js';
@@ -52,6 +54,19 @@ describe('Phase 4: 8 Hypercars, 3D Cockpit, 6-DOF Physics & 12-Car Grand Prix AI
         expect(getWingSpec(wing).id).toBe(wing);
         const car = createHypercarMesh(3, { wingId: wing });
         expect(car.drsFlaps.length).toBeGreaterThanOrEqual(1);
+      }
+    });
+
+    it('disposing a car frees all of its geometry and materials and stops animating them', () => {
+      for (let i = 0; i < CONFIG.SHIPS.length; i++) {
+        const registered = shaderRegistry.materials.length;
+        const car = createHypercarMesh(i, {});
+        const pending = new Set(Object.values(car.materials));
+        car.group.traverse((o) => { if (o.isMesh) pending.add(o.geometry).add(o.material); });
+        for (const resource of pending) resource.addEventListener('dispose', () => pending.delete(resource));
+        disposeHypercar(car);
+        expect(pending.size, CONFIG.SHIPS[i].name).toBe(0);
+        expect(shaderRegistry.materials.length).toBe(registered);
       }
     });
 

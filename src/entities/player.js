@@ -17,7 +17,7 @@ import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
 import {
   createHypercarMesh,
-  createGhostHypercarMesh,
+  disposeHypercar,
   computeEffectiveShipStats
 } from './vehicles/vehicleCatalog.js';
 import { CockpitInterior } from './vehicles/cockpitBuilder.js';
@@ -47,7 +47,6 @@ export class PlayerVessel {
     this.shipIndex = 0;
     this.config = CONFIG.SHIPS[0];
     this.currentHypercar = null;
-    this.hypercarCache = new Map();
     this.engineColor = new THREE.Color(0x00ffff);
 
     // 6-DOF Spline Vehicle Physics Engine
@@ -56,9 +55,6 @@ export class PlayerVessel {
     // Procedural 3D Cockpit
     this.cockpit = new CockpitInterior();
     this.meshGroup.add(this.cockpit.root);
-
-    // Time Trial Ghost Car Hologram
-    this.ghostVessel = null;
 
     // Backward-compatible Transform & Velocity Properties
     this.position = new THREE.Vector3(0, 0.45, 0);
@@ -128,9 +124,7 @@ export class PlayerVessel {
     this.empRingMesh.visible = false;
     this.root.add(this.empRingMesh);
 
-    // Build Initial Hypercar & Ghost
     this._loadGarageSpec();
-    this._initGhostHologram();
   }
 
   _loadGarageSpec() {
@@ -149,6 +143,7 @@ export class PlayerVessel {
     // Remove existing hypercar if any
     if (this.currentHypercar) {
       this.meshGroup.remove(this.currentHypercar.group);
+      disposeHypercar(this.currentHypercar);
       this.currentHypercar = null;
     }
 
@@ -167,17 +162,6 @@ export class PlayerVessel {
     this.shieldMat.uniforms.uColor.value.copy(this.engineColor);
   }
 
-  _initGhostHologram() {
-    if (this.ghostVessel) {
-      if (this.ghostVessel.group.parent) {
-        this.ghostVessel.group.parent.remove(this.ghostVessel.group);
-      }
-      this.ghostVessel = null;
-    }
-    this.ghostVessel = createGhostHypercarMesh(this.shipIndex, 0x00ffff);
-    this.ghostVessel.group.visible = false;
-  }
-
   setShip(index) {
     if (index < 0 || index >= CONFIG.SHIPS.length) return;
     this.shipIndex = index;
@@ -189,7 +173,6 @@ export class PlayerVessel {
     saveSystem.setLoadout(loadout);
 
     this._loadGarageSpec();
-    this._initGhostHologram();
   }
 
   setCustomization(partialLoadout) {
@@ -203,7 +186,6 @@ export class PlayerVessel {
     const updated = Object.assign({}, current, partialLoadout);
     saveSystem.setLoadout(updated);
     this._loadGarageSpec();
-    this._initGhostHologram();
   }
 
   setEngineColor(hexStr) {

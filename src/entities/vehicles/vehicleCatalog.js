@@ -1127,6 +1127,21 @@ export function createHypercarMesh(shipIndex = 0, options = {}) {
 }
 
 /**
+ * Free the GPU buffers and materials of a car from createHypercarMesh. Every car owns its
+ * geometry and materials, so nothing shared is lost.
+ * @param {ReturnType<typeof createHypercarMesh>} built
+ */
+export function disposeHypercar(built) {
+  built.group.traverse((o) => {
+    if (o.isMesh) o.geometry.dispose();
+  });
+  for (const mat of Object.values(built.materials)) {
+    shaderRegistry.unregister(mat);
+    mat.dispose();
+  }
+}
+
+/**
  * Create a lightweight translucent Ghost Car hologram model using GhostCarShader.
  * Zero collision physics; purely visual Time Trial pacemaker.
  */
