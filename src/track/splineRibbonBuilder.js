@@ -8,8 +8,8 @@
  *   1. Main 3-Lane Banked Cyber-Asphalt Deck (deformed seamlessly along FrenetTrackSpline)
  *   2. Left & Right Illuminated Energy Guardrails (following exact spline curvature & ramps)
  *   3. Upper Split-Route Skyway Deck (automatically emerges during split zones)
- *   4. Enclosed Neon Tunnel Rib Arches (automatically activates inside tunnel zones)
- *   5. Launch Ramp Chevron Lip & Pit-Lane Emerald Repair Shoulder Strip
+ *   4. Pit-Lane Emerald Repair Shoulder Strip
+ * - Arches, ramp gates and other objects beside the road live in trackProps.js
  */
 
 import * as THREE from 'three';
@@ -31,11 +31,10 @@ export class SplineRibbonBuilder {
 
   /**
    * Allocate a reusable, deformable 3D ribbon chunk group with pre-allocated BufferGeometries.
-   * @param {object} materials `{ roadMat, railMat, archMat, splitMat, pitMat, rampMat }`
-   * @param {number} chunkIndex
+   * @param {object} materials `{ roadMat, railMat, splitMat, pitMat }`
    * @returns {object} Chunk descriptor
    */
-  createDeformableChunk(materials, chunkIndex) {
+  createDeformableChunk(materials) {
     const group = new THREE.Group();
     const rows = this.rowsPerChunk;
 
@@ -49,17 +48,13 @@ export class SplineRibbonBuilder {
     roadMesh.frustumCulled = false;
     group.add(roadMesh);
 
-    // 2. Left & Right Continuous Deformable Guardrail Ribbons
-    const leftRailGeo = new THREE.PlaneGeometry(0.65, this.segmentLength, 1, rows);
-    leftRailGeo.rotateX(-Math.PI / 2);
-    const leftRailMesh = new THREE.Mesh(leftRailGeo, materials.railMat);
-    leftRailMesh.frustumCulled = false;
-
-    const rightRailGeo = new THREE.PlaneGeometry(0.65, this.segmentLength, 1, rows);
-    rightRailGeo.rotateX(-Math.PI / 2);
-    const rightRailMesh = new THREE.Mesh(rightRailGeo, materials.railMat);
-    rightRailMesh.frustumCulled = false;
-    group.add(leftRailMesh, rightRailMesh);
+    // 2. Left & right guardrails: two ribbons in one geometry, so one draw call
+    const railGeo = new THREE.PlaneGeometry(0.65, this.segmentLength, 1, rows * 2 + 1);
+    const railIndex = railGeo.index.array;
+    railIndex.fill(0, rows * 6, rows * 6 + 6); // no quad between the two ribbons
+    const railMesh = new THREE.Mesh(railGeo, materials.railMat);
+    railMesh.frustumCulled = false;
+    group.add(railMesh);
 
     // 3. Upper Split-Route Skyway Ribbon (visible when chunk overlaps a `split` zone)
     const splitGeo = new THREE.PlaneGeometry(11.0, this.segmentLength, 1, rows);
@@ -78,38 +73,18 @@ export class SplineRibbonBuilder {
     pitMesh.frustumCulled = false;
     group.add(pitMesh);
 
-    // 5. Tunnel Vault Arches & Holographic Gantry Ribs (3 arches per chunk)
-    const arches = [];
-    const archGeo = new THREE.TorusGeometry(this.baseWidth * 0.52, 0.32, 6, 20, Math.PI);
-    for (let a = 0; a < 3; a++) {
-      const archMesh = new THREE.Mesh(archGeo, materials.archMat);
-      archMesh.visible = (a === 0 && chunkIndex % 2 === 0);
-      group.add(archMesh);
-      arches.push({ mesh: archMesh, rowFraction: a / 3 });
-    }
-
-    // 6. Launch Ramp Kicker Gate Indicator (visible when chunk contains a ramp lip)
-    const rampGateGeo = new THREE.BoxGeometry(this.baseWidth * 0.85, 0.35, 2.2);
-    const rampGateMesh = new THREE.Mesh(rampGateGeo, materials.rampMat || materials.railMat);
-    rampGateMesh.visible = false;
-    group.add(rampGateMesh);
-
     return {
       group,
       startS: 0,
       endS: this.segmentLength,
       roadGeo,
       roadMesh,
-      leftRailGeo,
-      leftRailMesh,
-      rightRailGeo,
-      rightRailMesh,
+      railGeo,
+      railMesh,
       splitGeo,
       splitMesh,
       pitGeo,
-      pitMesh,
-      arches,
-      rampGateMesh
+      pitMesh
     };
   }
 
@@ -133,17 +108,13 @@ export class SplineRibbonBuilder {
     const roadPosAttr = chunk.roadGeo.attributes.position;
     const roadArr = roadPosAttr.array;
 
-    const leftRailArr = chunk.leftRailGeo.attributes.position.array;
-    const rightRailArr = chunk.rightRailGeo.attributes.position.array;
+    const railArr = chunk.railGeo.attributes.position.array;
     const splitArr = chunk.splitGeo.attributes.position.array;
     const pitArr = chunk.pitGeo.attributes.position.array;
 
     let firstSplitRow = rows + 1;
     let lastSplitRow = -1;
     let hasPit = false;
-    let maxRampHeight = 0;
-    let rampEndS = startS + len * 0.5;
-    let maxTunnel = 0;
 
     for (let r = 0; r <= rows; r++) {
       const vFrac = r / rows;
@@ -158,11 +129,6 @@ export class SplineRibbonBuilder {
         lastSplitRow = r;
       }
       if (_frame.pitLaneSide !== 0) hasPit = true;
-      if (_frame.tunnelFactor > maxTunnel) maxTunnel = _frame.tunnelFactor;
-      if (rampY > maxRampHeight) {
-        maxRampHeight = rampY;
-        rampEndS = s;
-      }
 
       // Compute Left (-halfW), Center (0), and Right (+halfW) road vertices in world space
       _vCenter.copy(_frame.position).addScaledVector(_frame.normal, rampY);
@@ -185,22 +151,23 @@ export class SplineRibbonBuilder {
 
       // Left & Right Guardrails (widthSegments=1 -> 2 vertices per row)
       const railBase2 = r * 2 * 3;
+      const rightBase = (rows + 1 + r) * 2 * 3;
       const railHeight = 0.36;
-      leftRailArr[railBase2] = _vLeft.x - _frame.binormal.x * 0.4;
-      leftRailArr[railBase2 + 1] = _vLeft.y + _frame.normal.y * railHeight;
-      leftRailArr[railBase2 + 2] = _vLeft.z - _frame.binormal.z * 0.4;
+      railArr[railBase2] = _vLeft.x - _frame.binormal.x * 0.4;
+      railArr[railBase2 + 1] = _vLeft.y + _frame.normal.y * railHeight;
+      railArr[railBase2 + 2] = _vLeft.z - _frame.binormal.z * 0.4;
 
-      leftRailArr[railBase2 + 3] = _vLeft.x + _frame.binormal.x * 0.25;
-      leftRailArr[railBase2 + 4] = _vLeft.y + _frame.normal.y * railHeight;
-      leftRailArr[railBase2 + 5] = _vLeft.z + _frame.binormal.z * 0.25;
+      railArr[railBase2 + 3] = _vLeft.x + _frame.binormal.x * 0.25;
+      railArr[railBase2 + 4] = _vLeft.y + _frame.normal.y * railHeight;
+      railArr[railBase2 + 5] = _vLeft.z + _frame.binormal.z * 0.25;
 
-      rightRailArr[railBase2] = _vRight.x - _frame.binormal.x * 0.25;
-      rightRailArr[railBase2 + 1] = _vRight.y + _frame.normal.y * railHeight;
-      rightRailArr[railBase2 + 2] = _vRight.z - _frame.binormal.z * 0.25;
+      railArr[rightBase] = _vRight.x - _frame.binormal.x * 0.25;
+      railArr[rightBase + 1] = _vRight.y + _frame.normal.y * railHeight;
+      railArr[rightBase + 2] = _vRight.z - _frame.binormal.z * 0.25;
 
-      rightRailArr[railBase2 + 3] = _vRight.x + _frame.binormal.x * 0.4;
-      rightRailArr[railBase2 + 4] = _vRight.y + _frame.normal.y * railHeight;
-      rightRailArr[railBase2 + 5] = _vRight.z + _frame.binormal.z * 0.4;
+      railArr[rightBase + 3] = _vRight.x + _frame.binormal.x * 0.4;
+      railArr[rightBase + 4] = _vRight.y + _frame.normal.y * railHeight;
+      railArr[rightBase + 5] = _vRight.z + _frame.binormal.z * 0.4;
 
       // Upper Split-Route Skyway Deck (elevated by splitUpperY in center-top)
       const splitY = _frame.splitUpperY;
@@ -228,8 +195,7 @@ export class SplineRibbonBuilder {
     roadPosAttr.needsUpdate = true;
     chunk.roadGeo.computeVertexNormals();
 
-    chunk.leftRailGeo.attributes.position.needsUpdate = true;
-    chunk.rightRailGeo.attributes.position.needsUpdate = true;
+    chunk.railGeo.attributes.position.needsUpdate = true;
 
     chunk.splitMesh.visible = lastSplitRow >= 0;
     if (chunk.splitMesh.visible) {
@@ -246,30 +212,5 @@ export class SplineRibbonBuilder {
     if (hasPit) {
       chunk.pitGeo.attributes.position.needsUpdate = true;
     }
-
-    // Position Tunnel Arches / Holographic Gates along the spline
-    for (let a = 0; a < chunk.arches.length; a++) {
-      const archInfo = chunk.arches[a];
-      const archS = startS + archInfo.rowFraction * len;
-      spline.evaluateFrame(archS, _frame);
-
-      const showArch = (_frame.tunnelFactor > 0.1) || (a === 0 && Math.floor(startS / len) % 3 === 0);
-      archInfo.mesh.visible = showArch;
-      if (showArch) {
-        archInfo.mesh.position.copy(_frame.position).addScaledVector(_frame.normal, _frame.rampHeight);
-        archInfo.mesh.rotation.set(_frame.pitch, _frame.yaw, _frame.roll);
-      }
-    }
-
-    // Position Launch Ramp Kicker Bar if a ramp peak exists in this chunk
-    if (maxRampHeight > 1.2) {
-      spline.evaluateFrame(rampEndS, _frame);
-      chunk.rampGateMesh.visible = true;
-      chunk.rampGateMesh.position.copy(_frame.position).addScaledVector(_frame.normal, _frame.rampHeight + 0.18);
-      chunk.rampGateMesh.rotation.set(_frame.pitch, _frame.yaw, _frame.roll);
-    } else {
-      chunk.rampGateMesh.visible = false;
-    }
   }
 }
-

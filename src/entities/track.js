@@ -12,6 +12,7 @@ import { CONFIG } from '../config/constants.js';
 import { renderEngine } from '../graphics/renderer.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 import { SplineRibbonBuilder } from '../track/splineRibbonBuilder.js';
+import { TrackProps } from '../track/trackProps.js';
 import { MegacityInstancer } from '../track/megacityInstancer.js';
 import { getCircuitByIndex } from '../track/circuitRegistry.js';
 import { weatherSystem } from '../graphics/weatherSystem.js';
@@ -133,6 +134,7 @@ export class TrackManager {
   setShowroom(active) {
     this.showroom.visible = active;
     for (const chunk of this.chunks) chunk.group.visible = !active;
+    this.props.root.visible = !active;
     this.starfield.material.opacity = active ? 0.16 : 0.75;
   }
 
@@ -289,20 +291,25 @@ export class TrackManager {
     const mats = {
       roadMat: this.roadMaterial,
       railMat: this.railMaterial,
-      archMat: this.archMaterial,
       splitMat: this.splitMaterial,
-      pitMat: this.pitMaterial,
-      rampMat: this.rampMaterial
+      pitMat: this.pitMaterial
     };
+    this.props = new TrackProps(this.totalSegments, { archMat: this.archMaterial, rampMat: this.rampMaterial });
+    this.root.add(this.props.root);
 
     for (let i = 0; i < this.totalSegments; i++) {
-      const chunk = this.ribbonBuilder.createDeformableChunk(mats, i);
-      const startS = i * this.segmentLength;
-      this.ribbonBuilder.deformChunk(chunk, startS, this.spline);
+      const chunk = this.ribbonBuilder.createDeformableChunk(mats);
       this.root.add(chunk.group);
       this.chunks.push(chunk);
       this.segments.push(chunk.group);
+      this._placeChunk(i, i * this.segmentLength);
     }
+  }
+
+  /** Lay chunk `i`, and everything standing along it, from `startS` on. */
+  _placeChunk(i, startS) {
+    this.ribbonBuilder.deformChunk(this.chunks[i], startS, this.spline);
+    this.props.placeChunk(i, startS, this.segmentLength, this.spline);
   }
 
   _buildStarfield() {
@@ -411,8 +418,7 @@ export class TrackManager {
   resetChunksAt(playerS = 0) {
     const alignedStart = Math.max(0, Math.floor(playerS / this.segmentLength) * this.segmentLength);
     for (let i = 0; i < this.chunks.length; i++) {
-      const chunkS = alignedStart + i * this.segmentLength;
-      this.ribbonBuilder.deformChunk(this.chunks[i], chunkS, this.spline);
+      this._placeChunk(i, alignedStart + i * this.segmentLength);
     }
     this.megacity.reset(this.spline);
   }
@@ -442,7 +448,7 @@ export class TrackManager {
         const chunk = this.chunks[i];
         if (chunk.endS < playerS - this.segmentLength * 0.5) {
           maxChunkS += this.segmentLength;
-          this.ribbonBuilder.deformChunk(chunk, maxChunkS, this.spline);
+          this._placeChunk(i, maxChunkS);
         }
       }
     }

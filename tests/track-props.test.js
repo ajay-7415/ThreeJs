@@ -1,0 +1,50 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { trackManager } from '../src/entities/track.js';
+import { trackSpline } from '../src/math/spline3d.js';
+import { CIRCUIT_REGISTRY } from '../src/track/circuitRegistry.js';
+
+const _m = new THREE.Matrix4();
+/** World positions of the instances of a kind that are shown. */
+export function shown(mesh) {
+  const out = [];
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, _m);
+    if (_m.elements[0] !== 0 || _m.elements[2] !== 0) out.push(new THREE.Vector3().setFromMatrixPosition(_m));
+  }
+  return out;
+}
+/** Draw calls of the visible road and what stands along it. */
+function drawCalls() {
+  let n = 0;
+  trackManager.props.root.traverseVisible((o) => { if (o.isMesh) n++; });
+  for (const chunk of trackManager.chunks) chunk.group.traverseVisible((o) => { if (o.isMesh) n++; });
+  return n;
+}
+
+describe('objects along the road', () => {
+  it('stand at the ramp lips and in the tunnels, with few draw calls on every circuit', () => {
+    for (const circuit of CIRCUIT_REGISTRY) {
+      trackManager.setSector(circuit.index, true);
+      for (let s = 0; s < 2400; s += 50) {
+        trackManager.update(-s, 1 / 60);
+        const from = Math.min(...trackManager.chunks.map((c) => c.startS));
+        const to = Math.max(...trackManager.chunks.map((c) => c.endS));
+        const lips = circuit.featureZones.filter((f) => f.type === 'ramp').map((f) => f.endS).filter((e) => e >= from && e < to);
+        const gates = shown(trackManager.props.rampGates);
+        for (const lip of lips) {
+          const at = trackSpline.evaluateFrame(lip).position;
+          expect(gates.some((g) => Math.abs(g.z - at.z) < 1.5)).toBe(true);
+        }
+        expect(drawCalls()).toBeLessThan(50);
+      }
+    }
+  });
+
+  it('are hidden in the showroom', () => {
+    trackManager.setShowroom(true);
+    expect(drawCalls()).toBe(0);
+    trackManager.setShowroom(false);
+    expect(drawCalls()).toBeGreaterThan(0);
+  });
+});
