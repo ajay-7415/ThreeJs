@@ -11,6 +11,19 @@ import { AdaptiveQuality, QUALITY_TIERS, tierIndexOf } from '../src/graphics/qua
 const VSYNC_60 = 1 / 60;
 const SLOW = 1 / 40;
 
+/** Time until the tier settles at `index`, on a GPU that only holds 60 Hz at that tier and below. */
+function secondsToSettle(q, index, limitS = 30) {
+  let settledS = 0;
+  for (let t = 0; t < limitS;) {
+    const dt = q.index > index ? SLOW : VSYNC_60;
+    q.sample(dt);
+    t += dt;
+    settledS = q.index === index ? settledS + dt : 0;
+    if (settledS > 3) return t - settledS;
+  }
+  return Infinity;
+}
+
 /** @returns {number} seconds until the tier changed, or Infinity */
 function secondsToChange(q, dt, limitS) {
   for (let t = 0; t < limitS; t += dt) if (q.sample(dt)) return t;
@@ -21,14 +34,51 @@ describe('AdaptiveQuality', () => {
   it('steps down only after a sustained overrun, and never below the lowest tier', () => {
     const q = new AdaptiveQuality(1);
     for (let i = 0; i < 20; i++) expect(q.sample(SLOW)).toBe(false); // a half-second hitch
-    expect(secondsToChange(q, SLOW, 10)).toBeLessThan(4);
+    expect(secondsToSettle(q, 0)).toBeLessThan(5);
+    q.sample(SLOW);
+    for (let t = 0; t < 10; t += SLOW) q.sample(SLOW);
     expect(q.index).toBe(0);
-    expect(secondsToChange(q, SLOW, 30)).toBe(Infinity);
+  });
+
+  it.each([50, 48, 30, 24])('keeps the chosen tier on a %i Hz screen, after one short trial at LOW', (hz) => {
+    const q = new AdaptiveQuality(3);
+    let atLowS = 0;
+    let changes = 0;
+    for (let t = 0; t < 120; t += 1 / hz) {
+      if (q.sample(1 / hz)) changes++;
+      if (q.index === 0) atLowS += 1 / hz;
+    }
+    expect(q.index).toBe(3);
+    expect(changes).toBe(2);
+    expect(atLowS).toBeLessThan(1.5);
+  });
+
+  it('still steps down on a 50 Hz screen when the GPU falls behind that screen', () => {
+    const q = new AdaptiveQuality(3);
+    for (let t = 0; t < 20; t += 0.02) q.sample(0.02);
+    expect(q.index).toBe(3);
+    for (let t = 0; t < 4; t += 0.04) q.sample(q.index === 3 ? 0.04 : 0.02);
+    for (let t = 0; t < 4; t += 0.02) q.sample(q.index === 3 ? 0.04 : 0.02);
+    expect(q.index).toBeLessThan(3);
+  });
+
+  it('goes back to the 60 Hz budget when the window moves to a faster screen', () => {
+    const q = new AdaptiveQuality(2);
+    for (let t = 0; t < 10; t += 1 / 30) q.sample(1 / 30);
+    expect(q.budgetMs).toBeGreaterThan(33);
+    for (let t = 0; t < 5; t += VSYNC_60) q.sample(VSYNC_60);
+    expect(q.budgetMs).toBe(17.5);
+  });
+
+  it('stays at LOW on a machine too slow for any screen to explain', () => {
+    const q = new AdaptiveQuality(3);
+    for (let t = 0; t < 30; t += 0.1) q.sample(0.1);
+    expect(q.index).toBe(0);
   });
 
   it('recovers on a 60 Hz display, where frames never look faster than 16.7 ms', () => {
     const q = new AdaptiveQuality(3);
-    secondsToChange(q, SLOW, 10);
+    secondsToSettle(q, 2);
     expect(q.index).toBe(2);
     expect(secondsToChange(q, VSYNC_60, 60)).toBeLessThan(30);
     expect(q.index).toBe(3);
@@ -37,7 +87,7 @@ describe('AdaptiveQuality', () => {
 
   it('waits longer after each failed try, so quality does not flicker', () => {
     const q = new AdaptiveQuality(3);
-    secondsToChange(q, SLOW, 10);
+    secondsToSettle(q, 2);
     const waits = [];
     for (let i = 0; i < 4; i++) {
       waits.push(secondsToChange(q, VSYNC_60, 400)); // tries tier 3...
@@ -49,7 +99,7 @@ describe('AdaptiveQuality', () => {
 
   it('climbs quickly when a fast display shows real headroom', () => {
     const q = new AdaptiveQuality(3);
-    secondsToChange(q, SLOW, 10);
+    secondsToSettle(q, 2);
     expect(secondsToChange(q, 1 / 144, 30)).toBeLessThan(8);
   });
 

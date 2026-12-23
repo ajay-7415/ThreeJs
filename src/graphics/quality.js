@@ -32,6 +32,20 @@ export function tierIndexOf(id) {
 }
 
 const OVER_BUDGET_MS = 17.5;
+/**
+ * A 50 Hz screen shows a frame every 20 ms however little there is to draw, which looks just like
+ * a GPU that cannot keep up. The two are told apart by trying LOW once: only a busy GPU speeds up.
+ */
+const TRIAL_S = 1.2;
+/** Start of the trial left out of the measurement: resizing the buffers costs a few frames. */
+const TRIAL_SETTLE_S = 0.4;
+/** LOW must be at least this much faster to show that quality is what costs the time. */
+const TRIAL_GAIN = 0.1;
+/** Slowest screen believed; anything longer is a slow machine, best left at LOW. */
+const MAX_DISPLAY_MS = 1000 / 23;
+const DISPLAY_SLACK = 1.06;
+/** A frame this much under the screen's budget means the window moved to a faster screen. */
+const FASTER_DISPLAY = 0.88;
 const HEADROOM_MS = 14.0;
 const DOWNGRADE_AFTER_S = 2;
 const UPGRADE_AFTER_S = 5;
@@ -44,7 +58,8 @@ const PROBE_TRIAL_S = 10;
 /**
  * Lowers the tier when frames stay over budget and raises it again, up to the player's own
  * choice, when there is headroom. Where vsync hides headroom it tries the next tier after a
- * stable spell, and waits twice as long after each try that fails.
+ * stable spell, and waits twice as long after each try that fails. On a screen slower than 60 Hz
+ * the budget becomes that screen's own frame time.
  */
 export class AdaptiveQuality {
   /** @param {number} ceiling tier index picked by the player */
@@ -57,6 +72,15 @@ export class AdaptiveQuality {
     this._stableS = 0;
     this._probeAfterS = FIRST_PROBE_AFTER_S;
     this._sinceUpgradeS = Infinity;
+    this.budgetMs = OVER_BUDGET_MS;
+    /** Whether LOW already proved to be faster, so the GPU is the limit and not the screen. */
+    this._gpuBound = false;
+    /** Tier to return to while a trial runs, else -1. */
+    this._trialFrom = -1;
+    this._trialRefMs = 0;
+    this._trialS = 0;
+    this._trialFrames = 0;
+    this._trialMeasuredS = 0;
   }
 
   /** The player picked a tier: start there. @param {number} index */
@@ -65,6 +89,14 @@ export class AdaptiveQuality {
     this._change(index - this.index);
     this._probeAfterS = FIRST_PROBE_AFTER_S;
     this._sinceUpgradeS = Infinity;
+    this._resetDisplay();
+  }
+
+  /** Assume a 60 Hz screen again. */
+  _resetDisplay() {
+    this.budgetMs = OVER_BUDGET_MS;
+    this._gpuBound = false;
+    this._trialFrom = -1;
   }
 
   /**
@@ -75,12 +107,21 @@ export class AdaptiveQuality {
   sample(dt) {
     this.frameMs = this.frameMs * 0.96 + dt * 1000 * 0.04; // ~60 frame average
     this._sinceUpgradeS += dt;
+    if (this._trialFrom >= 0) return this._sampleTrial(dt);
+    if (this.budgetMs > OVER_BUDGET_MS && this.frameMs < this.budgetMs * FASTER_DISPLAY) this._resetDisplay();
 
-    if (this.frameMs > OVER_BUDGET_MS) {
+    if (this.frameMs > this.budgetMs) {
       this._headroomS = 0;
       this._stableS = 0;
       this._overS += dt;
       if (this._overS <= DOWNGRADE_AFTER_S || this.index === 0) return false;
+      if (!this._gpuBound && this.frameMs <= MAX_DISPLAY_MS) {
+        this._trialFrom = this.index;
+        this._trialRefMs = this.frameMs;
+        this._trialS = this._trialMeasuredS = this._trialFrames = 0;
+        this._change(-this.index);
+        return true;
+      }
       if (this._sinceUpgradeS < PROBE_TRIAL_S) this._probeAfterS = Math.min(MAX_PROBE_AFTER_S, this._probeAfterS * 2);
       this._change(-1);
       return true;
@@ -96,6 +137,26 @@ export class AdaptiveQuality {
     this._change(1);
     this._sinceUpgradeS = 0;
     return true;
+  }
+
+  /** One frame of the trial at LOW. @param {number} dt @returns {boolean} */
+  _sampleTrial(dt) {
+    this._trialS += dt;
+    if (this._trialS > TRIAL_SETTLE_S) {
+      this._trialMeasuredS += dt;
+      this._trialFrames++;
+    }
+    if (this._trialS < TRIAL_S || this._trialFrames === 0) return false;
+
+    const from = this._trialFrom;
+    this._trialFrom = -1;
+    const lowMs = (this._trialMeasuredS / this._trialFrames) * 1000;
+    this._gpuBound = lowMs < this._trialRefMs * (1 - TRIAL_GAIN);
+    // The average so far mixes two tiers: start it again from what is known.
+    this.frameMs = this._gpuBound ? OVER_BUDGET_MS : Math.max(this._trialRefMs, lowMs);
+    if (!this._gpuBound) this.budgetMs = Math.max(OVER_BUDGET_MS, this.frameMs * DISPLAY_SLACK);
+    this._change(this._gpuBound ? from - 1 : from);
+    return this.index !== 0;
   }
 
   /** @param {number} step */
