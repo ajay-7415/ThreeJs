@@ -32,7 +32,7 @@ import { RaceProgressTracker, RaceEvent } from './raceRules.js';
 import { createStepInput, MAX_TAPE_STEPS } from './inputTape.js';
 
 export const SIM_STEP = CONFIG.PHYSICS.STEP;
-export const SIM_VERSION = 3; // 3: skyway routing, ramp launches and landing rewards
+export const SIM_VERSION = 4; // 4: jump, dodge and road gaps
 
 /**
  * Everything besides the inputs that influences a Time Trial run.
@@ -120,7 +120,7 @@ export class TimeTrialSim {
       totalLaps: this.setup.laps
     });
     this.stats = computeEffectiveShipStats(this.setup.shipIndex, this.setup.wingId, { shields: this.setup.shieldsLevel });
-    this._physicsInput = { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false };
+    this._physicsInput = { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false, jump: false, dodge: false };
     this.steps = 0;
     /** @type {SimCheckpoint[]} */
     this.checkpoints = [];
@@ -162,6 +162,8 @@ export class TimeTrialSim {
     pi.brake = car.isBraking;
     pi.pitchUp = input.pitchUp;
     pi.pitchDown = input.pitchDown;
+    pi.jump = input.jump;
+    pi.dodge = input.dodge;
     this.physics.savePrevState();
     this.physics.update(dt, pi, this.stats);
     car.isAirborne = this.physics.isAirborne;

@@ -341,7 +341,9 @@ export class PlayerVessel {
       boost: this.isBoosting,
       brake: this.isBraking,
       pitchUp: !!inputsExtra.pitchUp,
-      pitchDown: !!inputsExtra.pitchDown
+      pitchDown: !!inputsExtra.pitchDown,
+      jump: !!inputsExtra.jump,
+      dodge: !!inputsExtra.dodge
     };
 
     const effectiveStats = computeEffectiveShipStats(

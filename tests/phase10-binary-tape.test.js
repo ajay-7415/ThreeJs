@@ -7,7 +7,7 @@ import {
   ByteWriter, ByteReader, BinaryFormatError, crc32, toBase64Url, fromBase64Url, frame, unframe
 } from '../shared/binary.js';
 import {
-  InputTape, InputFlag, packFlags, quantizeSteer, dequantizeSteer, createStepInput, MAX_TAPE_STEPS
+  InputTape, InputFlag, packFlags, quantizeSteer, dequantizeSteer, createStepInput, MAX_TAPE_STEPS, TAPE_VERSION
 } from '../shared/inputTape.js';
 import { SeededRNG } from '../src/core/rng.js';
 
@@ -95,11 +95,11 @@ describe('InputTape', () => {
   });
 
   it('packs and unpacks flags', () => {
-    const f = packFlags({ boost: true, pitchDown: true });
-    expect(f).toBe(InputFlag.BOOST | InputFlag.PITCH_DOWN);
+    const f = packFlags({ boost: true, pitchDown: true, dodge: true });
+    expect(f).toBe(InputFlag.BOOST | InputFlag.PITCH_DOWN | InputFlag.DODGE);
     const tape = new InputTape(2);
     tape.push(0, f);
-    expect(tape.read(0, createStepInput())).toEqual({ steer: 0, boost: true, brake: false, pitchUp: false, pitchDown: true });
+    expect(tape.read(0, createStepInput())).toEqual({ steer: 0, boost: true, brake: false, pitchUp: false, pitchDown: true, jump: false, dodge: true });
   });
 
   it('round-trips a realistic 2-lap tape compactly', () => {
@@ -109,7 +109,7 @@ describe('InputTape', () => {
     let flags = 0;
     for (let i = 0; i < 60 * 70; i++) {
       if (rng.next() < 0.05) steer = Math.round((rng.next() * 2 - 1) * 4) / 4; // keyboard-ish
-      if (rng.next() < 0.02) flags = Math.floor(rng.next() * 16);
+      if (rng.next() < 0.02) flags = Math.floor(rng.next() * 64);
       tape.push(steer, flags);
     }
     const bytes = tape.encode();
@@ -121,11 +121,22 @@ describe('InputTape', () => {
     expect(back.countRuns()).toBe(tape.countRuns());
   });
 
+  it('still reads version 1 tapes, which had no jump or dodge', () => {
+    const v1 = (flags) => {
+      const w = new ByteWriter();
+      w.varuint(3); w.varint(127); w.u8(flags); w.varuint(3);
+      return frame('CDTP', 1, w.finish());
+    };
+    const tape = InputTape.decode(v1(InputFlag.BOOST));
+    expect(tape.read(2, createStepInput())).toMatchObject({ steer: 1, boost: true, jump: false, dodge: false });
+    expect(() => InputTape.decode(v1(InputFlag.JUMP))).toThrow(/flags/);
+  });
+
   it('rejects hostile tapes', () => {
     const forge = (fn) => {
       const w = new ByteWriter();
       fn(w);
-      return frame('CDTP', 1, w.finish());
+      return frame('CDTP', TAPE_VERSION, w.finish());
     };
     // claims more steps than the cap
     expect(() => InputTape.decode(forge((w) => w.varuint(MAX_TAPE_STEPS + 1)))).toThrow(/too long/);

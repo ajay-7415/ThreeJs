@@ -116,7 +116,7 @@ export class RaceSession {
     this.tracker = new RaceProgressTracker({ lapLength: this.lapLength, totalLaps: 0 });
     this.tape = new InputTape();
     /** Inputs handed to the physics while recording (quantised steer). */
-    this.applied = { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false };
+    this.applied = { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false, jump: false, dodge: false };
 
     this.countdownLeft = 0;
     this._lastCountdownShown = -1;
@@ -304,7 +304,7 @@ export class RaceSession {
    * Called once per fixed step before the player update. While racing, records the
    * step on the tape and returns the quantised inputs the physics must use, so the
    * live run and any replay of its tape are the same simulation.
-   * @template {{ steer: number, boost: boolean, brake: boolean, pitchUp?: boolean, pitchDown?: boolean }} T
+   * @template {{ steer: number, boost: boolean, brake: boolean, pitchUp?: boolean, pitchDown?: boolean, jump?: boolean, dodge?: boolean }} T
    * @param {T} actions
    * @returns {T | RaceSession['applied']}
    */
@@ -315,6 +315,8 @@ export class RaceSession {
     a.brake = !!actions.brake;
     a.pitchUp = !!actions.pitchUp;
     a.pitchDown = !!actions.pitchDown;
+    a.jump = !!actions.jump;
+    a.dodge = !!actions.dodge;
     a.steer = this.tape.push(Number.isFinite(actions.steer) ? actions.steer : 0, packFlags(a));
     return a;
   }

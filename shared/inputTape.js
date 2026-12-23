@@ -8,7 +8,7 @@
  *   steer  quantized to an int8 (-127..127)   — the client feeds the *quantized*
  *                                                value into physics, so the live
  *                                                run and any replay are identical
- *   flags  bit mask: boost | brake | pitchUp | pitchDown
+ *   flags  bit mask: boost | brake | pitchUp | pitchDown | jump | dodge
  *
  * Encoding: run-length (steer, flags, runLength) triples as varints inside a
  * CRC-checked frame. Holding a direction for 2 s costs ~3 bytes instead of 120.
@@ -17,15 +17,19 @@
 import { ByteWriter, ByteReader, BinaryFormatError, frame, unframe, toBase64Url, fromBase64Url } from './binary.js';
 
 export const TAPE_MAGIC = 'CDTP';
-export const TAPE_VERSION = 1;
+export const TAPE_VERSION = 2; // 2: jump and dodge
 
 export const InputFlag = Object.freeze({
   BOOST: 1,
   BRAKE: 2,
   PITCH_UP: 4,
-  PITCH_DOWN: 8
+  PITCH_DOWN: 8,
+  JUMP: 16,
+  DODGE: 32
 });
-const FLAG_MASK = 15;
+const FLAG_MASK = 63;
+/** Flags a tape of each version may hold. @type {Record<number, number>} */
+const FLAG_MASK_BY_VERSION = { 1: 15, 2: FLAG_MASK };
 
 /** Hard cap: 20 minutes at 60 Hz. Anything longer is rejected as hostile. */
 export const MAX_TAPE_STEPS = 20 * 60 * 60;
@@ -46,24 +50,26 @@ export function dequantizeSteer(q) {
 }
 
 /**
- * @param {{ boost?: boolean, brake?: boolean, pitchUp?: boolean, pitchDown?: boolean }} a
+ * @param {{ boost?: boolean, brake?: boolean, pitchUp?: boolean, pitchDown?: boolean, jump?: boolean, dodge?: boolean }} a
  * @returns {number}
  */
 export function packFlags(a) {
   return (a.boost ? InputFlag.BOOST : 0)
     | (a.brake ? InputFlag.BRAKE : 0)
     | (a.pitchUp ? InputFlag.PITCH_UP : 0)
-    | (a.pitchDown ? InputFlag.PITCH_DOWN : 0);
+    | (a.pitchDown ? InputFlag.PITCH_DOWN : 0)
+    | (a.jump ? InputFlag.JUMP : 0)
+    | (a.dodge ? InputFlag.DODGE : 0);
 }
 
 /**
  * Reusable decoded action for one step (no allocation while replaying).
- * @typedef {{ steer: number, boost: boolean, brake: boolean, pitchUp: boolean, pitchDown: boolean }} StepInput
+ * @typedef {{ steer: number, boost: boolean, brake: boolean, pitchUp: boolean, pitchDown: boolean, jump: boolean, dodge: boolean }} StepInput
  */
 
 /** @returns {StepInput} */
 export function createStepInput() {
-  return { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false };
+  return { steer: 0, boost: false, brake: false, pitchUp: false, pitchDown: false, jump: false, dodge: false };
 }
 
 /**
@@ -78,6 +84,8 @@ export function unpackInto(steerQ, flags, out) {
   out.brake = (flags & InputFlag.BRAKE) !== 0;
   out.pitchUp = (flags & InputFlag.PITCH_UP) !== 0;
   out.pitchDown = (flags & InputFlag.PITCH_DOWN) !== 0;
+  out.jump = (flags & InputFlag.JUMP) !== 0;
+  out.dodge = (flags & InputFlag.DODGE) !== 0;
   return out;
 }
 
@@ -175,7 +183,8 @@ export class InputTape {
    */
   static decode(bytes) {
     const { version, payload } = unframe(TAPE_MAGIC, bytes);
-    if (version !== TAPE_VERSION) throw new BinaryFormatError(`unsupported tape version ${version}`);
+    const flagMask = FLAG_MASK_BY_VERSION[version];
+    if (!flagMask) throw new BinaryFormatError(`unsupported tape version ${version}`);
     const r = new ByteReader(payload);
     const total = r.varuint();
     if (total > MAX_TAPE_STEPS) throw new BinaryFormatError(`tape too long (${total} steps)`);
@@ -185,7 +194,7 @@ export class InputTape {
       const f = r.u8();
       const run = r.varuint();
       if (s < -127 || s > 127) throw new BinaryFormatError(`steer out of range: ${s}`);
-      if ((f & ~FLAG_MASK) !== 0) throw new BinaryFormatError(`unknown input flags: ${f}`);
+      if ((f & ~flagMask) !== 0) throw new BinaryFormatError(`unknown input flags: ${f}`);
       if (run < 1 || tape.length + run > total) throw new BinaryFormatError('run length exceeds tape length');
       tape.steer.fill(s, tape.length, tape.length + run);
       tape.flags.fill(f, tape.length, tape.length + run);
