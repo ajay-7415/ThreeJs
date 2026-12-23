@@ -79,6 +79,11 @@ export const CONFIG = {
     DODGE_DURATION: 0.15,           // Seconds the dash holds that speed
     DODGE_COOLDOWN: 0.9,            // Seconds from one dodge to the next
     INPUT_BUFFER: 0.12,             // A press this early still counts once the move is possible
+    LATE_JUMP: 0.1,                 // Seconds after driving off an edge in which a jump still works
+    GAP_LIP: 0.15,                  // A car at most this far below the road still rolls onto it (m)
+    FALL_DEPTH: 12,                 // Depth at which a fallen car is put back on the road (m)
+    RESPAWN_AHEAD: 8,               // ... this far behind the gap (m)
+    RESPAWN_PROTECTION: 1.6,        // ... safe from damage for this long (s)
     AIR_PITCH_TORQUE: 2.2,          // Pitch control authority while airborne
     BARREL_ROLL_DURATION: 0.58,     // Seconds to complete a 360° mid-air barrel roll
     BARREL_ROLL_BOOST_REWARD: 35,   // Boost energy granted on clean barrel-roll landing

@@ -48,6 +48,7 @@ export function createTrackFrame() {
     splitSlope: 0,
     pitLaneSide: 0, // -1 left, 0 none, +1 right
     boostZone: 0,
+    gap: 0, // progress (0..1) across a gap in the road, 0 where there is road
     boostPad: 0, // editor boost strip strength (0 = none)
     gripMultiplier: 1.0
   };
@@ -433,6 +434,7 @@ export class FrenetTrackSpline {
     outFrame.pitLaneSide = 0;
     outFrame.boostZone = 0;
     outFrame.boostPad = 0;
+    outFrame.gap = 0;
     outFrame.gripMultiplier = 1.0;
 
     // Do not spawn features inside the starting grid straightaway
@@ -465,6 +467,8 @@ export class FrenetTrackSpline {
       } else if (f.type === 'pit') {
         outFrame.pitLaneSide = f.side || 1;
         outFrame.halfWidth = this.baseHalfWidth + 3.2;
+      } else if (f.type === 'gap') {
+        outFrame.gap = t < 1 ? t : 0; // both edges are still road
       } else if (f.type === 'ice') {
         outFrame.gripMultiplier = f.grip || 0.75;
       } else if (f.type === 'boost') {

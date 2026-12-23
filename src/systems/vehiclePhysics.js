@@ -10,6 +10,7 @@
  * - Airborne Ballistic Trajectories with pitch authority & mid-air Barrel Roll stunts
  * - Elastic Guardrail Collision & Scrape sparks
  * - Sideways dodge with a cooldown, and a jump with a fixed arc
+ * - Gaps in the road: fall, then respawn on the road behind them
  */
 
 import * as THREE from 'three';
@@ -27,6 +28,10 @@ const CLEAR_OF_SKYWAY = CONFIG.PHYSICS.SKYWAY_HALF_WIDTH + 1.15;
 /** Speed (m/s) and head start (s) with which a car is steered out from under a descending skyway. */
 const YIELD_SPEED = 24;
 const YIELD_AHEAD_S = 0.4;
+/** Distance from the middle of the car to its nose (m). */
+const NOSE = 2.2;
+/** Depth below the road from which a fall can no longer be saved (m). */
+const FALLING_DEPTH = 0.3;
 
 // Pre-allocated module scratch objects (§1.2)
 const _vWorldPos = new THREE.Vector3();
@@ -93,8 +98,10 @@ export class VehiclePhysics {
     this.simTime = 0;           // seconds of simulated time (deterministic, replay-safe)
     this.tapWindow = 0.28;      // Seconds within which second tap triggers roll
 
-    /** What put the car in the air: 'ramp' or 'jump'. Only ramps allow barrel rolls. */
+    /** What put the car in the air: 'ramp', 'jump' or 'fall' (an edge). Only ramps allow barrel rolls. */
     this.airSource = '';
+    this.isFalling = false;     // below the road in a gap
+    this.respawnProtection = 0; // seconds without damage after a respawn
     this.jumpBuffer = 0;        // seconds an early press is still remembered
     this.wasJumpHeld = false;
 
@@ -167,6 +174,8 @@ export class VehiclePhysics {
     this.simTime = 0;
 
     this.airSource = '';
+    this.isFalling = false;
+    this.respawnProtection = 0;
     this.jumpBuffer = 0;
     this.wasJumpHeld = false;
 
@@ -203,6 +212,11 @@ export class VehiclePhysics {
     return this.dodgeCooldown > CONFIG.PHYSICS.DODGE_COOLDOWN - CONFIG.PHYSICS.DODGE_DURATION - 0.25;
   }
 
+  /** How far the car is below the road (m). */
+  get fallDepth() {
+    return Math.max(0, -(this.h + this.rampHeight));
+  }
+
   savePrevState() {
     this.prevS = this.s;
     this.prevD = this.d;
@@ -221,6 +235,7 @@ export class VehiclePhysics {
    */
   update(dt, inputs, shipConfig) {
     this.simTime += dt;
+    this.respawnProtection = Math.max(0, this.respawnProtection - dt);
     trackSpline.evaluateFrame(this.s, _trackFrame);
     const halfWidth = _trackFrame.halfWidth || CONFIG.PHYSICS.MAX_LANE_X;
     this.gripMultiplier = _trackFrame.gripMultiplier || 1.0;
@@ -466,7 +481,13 @@ export class VehiclePhysics {
       }
     }
 
-    if (!this.isAirborne && this.jumpBuffer > 0) this._jump();
+    if (!this.isAirborne && _nextFrame.gap > 0) this._driveOffEdge();
+    if (this.jumpBuffer > 0 && this.airSource === 'fall' && this.airTime < CONFIG.PHYSICS.LATE_JUMP) {
+      elevation = 0;
+      this._jump();
+    } else if (!this.isAirborne && this.jumpBuffer > 0) {
+      this._jump();
+    }
 
     // 2. Airborne Ballistic Trajectory
     if (this.isAirborne) {
@@ -475,7 +496,18 @@ export class VehiclePhysics {
       const before = elevation;
       elevation += this.verticalVelocity * dt;
       if (hasDeck && insideDeck && before < _trackFrame.splitUpperY) elevation = this._hitDeckFromBelow(elevation);
+      if (_trackFrame.gap > 0 && before < -CONFIG.PHYSICS.GAP_LIP) this._hitFarEdge();
       this.h = elevation - this.rampHeight;
+      if (_nextFrame.gap > 0) {
+        if (elevation < -FALLING_DEPTH && !this.isFalling) {
+          this.isFalling = true;
+          eventBus.emit(Events.GAP_FALL);
+        }
+        if (elevation < -CONFIG.PHYSICS.FALL_DEPTH) {
+          this._respawnBehindGap();
+          return;
+        }
+      }
 
       // In-air pitch control authority
       if (inputs.pitchUp) {
@@ -500,7 +532,7 @@ export class VehiclePhysics {
       if (hasDeck && insideDeck && before >= _trackFrame.splitUpperY && elevation <= _nextFrame.splitUpperY) {
         this.onSkyway = true;
         this._landOnTrack();
-      } else if (this.h <= 0) {
+      } else if (this.h <= 0 && !_nextFrame.gap) {
         this._landOnTrack();
       }
     } else {
@@ -525,6 +557,60 @@ export class VehiclePhysics {
     const side = this.d >= 0 ? 1 : -1;
     this.d += side * Math.min(gap, YIELD_SPEED * dt);
     if (this.lateralVelocity * side < 0) this.lateralVelocity = 0;
+  }
+
+  _driveOffEdge() {
+    this.isAirborne = true;
+    this.airSource = 'fall';
+    this.airTime = 0;
+    this.verticalVelocity = 0;
+  }
+
+  /** The road behind a gap is solid: a car that is too low stops at its edge. */
+  _hitFarEdge() {
+    const zone = trackSpline.featureAhead('gap', _trackFrame.s, 0);
+    if (!zone) return;
+    const wall = _trackFrame.s + this._toZoneEnd(zone) - NOSE;
+    if (this.s <= wall) return;
+    this.s = Math.max(_trackFrame.s, wall);
+    this.forwardVelocity = 0;
+    trackSpline.evaluateFrame(this.s, _nextFrame);
+    this.rampHeight = _nextFrame.rampHeight;
+  }
+
+  /** Distance from the start of this step to the end of a zone the car is in. */
+  _toZoneEnd(zone) {
+    return zone.endS - (_trackFrame.s % trackSpline.lapLength);
+  }
+
+  /** Put a fallen car on the road behind the gap, standing straight and at a moderate speed. */
+  _respawnBehindGap() {
+    const zone = trackSpline.featureAhead('gap', _trackFrame.s, 0);
+    this.s = _trackFrame.s + (zone ? this._toZoneEnd(zone) : 0) + CONFIG.PHYSICS.RESPAWN_AHEAD;
+    this.d *= 0.5;
+    trackSpline.evaluateFrame(this.s, _nextFrame);
+    this.rampHeight = _nextFrame.rampHeight;
+    this.onSkyway = false;
+    this.h = 0;
+    this.forwardVelocity = CONFIG.PHYSICS.BASE_SPEED * 0.6;
+    this.lateralVelocity = 0;
+    this.verticalVelocity = 0;
+    this.isAirborne = false;
+    this.isFalling = false;
+    this.airSource = '';
+    this.airTime = 0;
+    this.isBarrelRolling = false;
+    this.barrelRollProgress = 0;
+    this.barrelRollCount = 0;
+    this.dodgeTimer = 0;
+    this.jumpBuffer = 0;
+    this.suspensionCompression.fill(0);
+    this.pitch = _nextFrame.pitch;
+    this.yaw += angleDelta(this.yaw, _nextFrame.yaw);
+    this.roll = _nextFrame.roll;
+    this.savePrevState(); // no streak from the bottom of the gap to here
+    this.respawnProtection = CONFIG.PHYSICS.RESPAWN_PROTECTION;
+    eventBus.emit(Events.GAP_RESPAWN);
   }
 
   /** Jump off the surface under the wheels, keeping the climb of a ramp or bridge. */
@@ -599,6 +685,7 @@ export class VehiclePhysics {
     eventBus.emit(Events.AIRBORNE_LANDING, impactSpeed);
     eventBus.emit(Events.SHAKE_CAMERA, Math.min(0.85, impactSpeed * (this.airSource === 'jump' ? 0.018 : 0.038)));
     this.airSource = '';
+    this.isFalling = false;
     this.verticalVelocity = 0;
   }
 

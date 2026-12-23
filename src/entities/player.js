@@ -529,7 +529,7 @@ export class PlayerVessel {
       return false;
     }
 
-    if (this.isInvulnerable) return false;
+    if (this.isInvulnerable || this.physics.isFalling || this.physics.respawnProtection > 0) return false;
 
     // Defense reduction
     const defReduction = Math.max(0, (this.config.shield - 70) * 0.003);
