@@ -138,6 +138,9 @@ npm run dev
 ```
 Open **`http://localhost:5173`** in your browser.
 
+To test on a phone in the same network, use `npm run dev:lan`. It makes the dev server (and your
+source files) reachable from other devices, so only use it on a network you trust.
+
 ### Production Build
 ```bash
 # Build production bundle with minification & tree-shaking

@@ -5,6 +5,10 @@ on:
     branches: [main, 'expansion/**']
   pull_request:
 
+# The job only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -16,6 +20,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Known vulnerabilities (high and critical)
+        run: npm audit --audit-level=high
       - name: Lint (incl. hot-path allocation rule)
         run: npm run lint
       - name: Typecheck (@ts-check files)
