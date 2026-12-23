@@ -68,6 +68,35 @@ const SynthSunShader = {
   `
 };
 
+/** Markings of the skyway: a dark deck with edge lines and arrows, unlike the lanes of the road. */
+function createDeckTexture() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#060a0c';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(3, 0, 4, 128);
+  ctx.fillRect(121, 0, 4, 128);
+  ctx.globalAlpha = 0.25;
+  ctx.fillRect(0, 0, 128, 2); // joint between deck plates
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(44, 48); // the top of the picture is the near end
+  ctx.lineTo(64, 84);
+  ctx.lineTo(84, 48);
+  ctx.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 4);
+  return texture;
+}
+
 export class TrackManager {
   constructor() {
     this.root = new THREE.Group();
@@ -261,8 +290,8 @@ export class TrackManager {
       roughness: 0.22,
       metalness: 0.9,
       emissive: new THREE.Color(0x00ff88),
-      emissiveIntensity: 0.35,
-      side: THREE.DoubleSide
+      emissiveMap: createDeckTexture(),
+      emissiveIntensity: 0.6
     });
 
     this.pitMaterial = new THREE.MeshBasicMaterial({

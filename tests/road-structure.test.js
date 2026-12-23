@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { SplineRibbonBuilder } from '../src/track/splineRibbonBuilder.js';
+import { CONFIG } from '../src/config/constants.js';
 import { ROAD_THICKNESS } from '../src/track/roadStructure.js';
 import { trackSpline } from '../src/math/spline3d.js';
 
@@ -9,9 +10,9 @@ const builder = new SplineRibbonBuilder(12);
 const chunk = builder.createDeformableChunk({ roadMat: mat, structureMat: mat });
 
 /** Height above the road (without ramps) and offset of every structure vertex near `s`. */
-export function profileAt(s) {
+function profileAt(s, geometry = chunk.structureGeo) {
   const frame = trackSpline.evaluateFrame(s);
-  const pos = chunk.structureGeo.attributes.position;
+  const pos = geometry.attributes.position;
   const v = new THREE.Vector3();
   const out = [];
   for (let i = 0; i < pos.count; i++) {
@@ -42,5 +43,24 @@ describe('road structure', () => {
     expect(ramp).toBeGreaterThan(3);
     expect(Math.min(...profile.map((p) => p.h))).toBeCloseTo(-ROAD_THICKNESS, 3);
     expect(Math.max(...profile.map((p) => p.h))).toBeGreaterThan(ramp);
+  });
+
+  it('gives the skyway a slab and kerbs exactly where the car drives and hits it', () => {
+    const { SKYWAY_HALF_WIDTH, SKYWAY_THICKNESS } = CONFIG.PHYSICS;
+    trackSpline.configureCircuit(0, null, [{ type: 'split', startS: 200, endS: 500, upperY: 6 }]);
+    builder.deformChunk(chunk, 300, trackSpline);
+    expect(chunk.deckMesh.visible).toBe(true);
+    const deck = trackSpline.evaluateFrame(325).splitUpperY;
+    const profile = profileAt(325, chunk.deckGeo);
+    expect(Math.min(...profile.map((p) => p.h))).toBeCloseTo(deck - SKYWAY_THICKNESS, 3);
+    expect(Math.max(...profile.map((p) => p.h))).toBeLessThan(deck + 0.4);
+    for (const p of profile) if (p.h > deck + 0.01) expect(Math.abs(p.d)).toBeGreaterThanOrEqual(SKYWAY_HALF_WIDTH - 0.001);
+
+    // at the fork, nothing of the deck is drawn over the road before it
+    builder.deformChunk(chunk, 175, trackSpline);
+    const perRow = chunk.deckGeo.index.count / builder.rowsPerChunk;
+    expect(chunk.deckGeo.drawRange.start).toBe(6 * perRow);
+    builder.deformChunk(chunk, 500, trackSpline);
+    expect(chunk.deckMesh.visible).toBe(false);
   });
 });

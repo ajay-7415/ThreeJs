@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { createTrackFrame } from '../math/spline3d.js';
 import { flipWinding } from '../graphics/meshBatcher.js';
-import { createStructureGeometry, writeStructureRow } from './roadStructure.js';
+import { createStructureGeometry, writeStructureRow, ROAD_RIBBONS, DECK_RIBBONS } from './roadStructure.js';
 
 const _frame = createTrackFrame();
 const _vLeft = new THREE.Vector3();
@@ -50,19 +50,24 @@ export class SplineRibbonBuilder {
     group.add(roadMesh);
 
     // 2. Slab and guardrails
-    const structureGeo = createStructureGeometry(rows);
+    const structureGeo = createStructureGeometry(ROAD_RIBBONS, rows);
     const structureMesh = new THREE.Mesh(structureGeo, materials.structureMat || materials.railMat);
     structureMesh.frustumCulled = false;
     group.add(structureMesh);
 
     // 3. Upper Split-Route Skyway Ribbon (visible when chunk overlaps a `split` zone)
-    const splitGeo = new THREE.PlaneGeometry(11.0, this.segmentLength, 1, rows);
+    const splitGeo = new THREE.PlaneGeometry(CONFIG.PHYSICS.SKYWAY_HALF_WIDTH * 2, this.segmentLength, 1, rows);
     splitGeo.rotateX(-Math.PI / 2);
     flipWinding(splitGeo);
     const splitMesh = new THREE.Mesh(splitGeo, materials.splitMat || materials.roadMat);
     splitMesh.visible = false;
     splitMesh.frustumCulled = false;
     group.add(splitMesh);
+    const deckGeo = createStructureGeometry(DECK_RIBBONS, rows);
+    const deckMesh = new THREE.Mesh(deckGeo, materials.structureMat || materials.railMat);
+    deckMesh.visible = false;
+    deckMesh.frustumCulled = false;
+    group.add(deckMesh);
 
     // 4. Pit-Lane Shield Repair Strip (visible when chunk overlaps a `pit` zone)
     const pitGeo = new THREE.PlaneGeometry(4.2, this.segmentLength, 1, rows);
@@ -82,6 +87,8 @@ export class SplineRibbonBuilder {
       structureMesh,
       splitGeo,
       splitMesh,
+      deckGeo,
+      deckMesh,
       pitGeo,
       pitMesh
     };
@@ -108,6 +115,7 @@ export class SplineRibbonBuilder {
     const roadArr = roadPosAttr.array;
 
     const structureArr = chunk.structureGeo.attributes.position.array;
+    const deckArr = chunk.deckGeo.attributes.position.array;
     const splitArr = chunk.splitGeo.attributes.position.array;
     const pitArr = chunk.pitGeo.attributes.position.array;
 
@@ -148,7 +156,8 @@ export class SplineRibbonBuilder {
       roadArr[rowBase3 + 7] = _vRight.y;
       roadArr[rowBase3 + 8] = _vRight.z;
 
-      writeStructureRow(structureArr, rows, r, _frame);
+      writeStructureRow(structureArr, ROAD_RIBBONS, rows, r, _frame, halfW, rampY);
+      writeStructureRow(deckArr, DECK_RIBBONS, rows, r, _frame, CONFIG.PHYSICS.SKYWAY_HALF_WIDTH, rampY + _frame.splitUpperY);
 
       // The strips below have widthSegments=1 -> 2 vertices per row
       const stripBase = r * 2 * 3;
@@ -181,13 +190,16 @@ export class SplineRibbonBuilder {
 
     chunk.structureGeo.attributes.position.needsUpdate = true;
 
-    chunk.splitMesh.visible = lastSplitRow >= 0;
+    chunk.splitMesh.visible = chunk.deckMesh.visible = lastSplitRow >= 0;
     if (chunk.splitMesh.visible) {
       // Include the two joins but skip flat quads coincident with the lower road.
       // Each strip of the indexed plane uses two triangles (six indices).
       const first = Math.max(0, firstSplitRow - 1);
       const end = Math.min(rows, lastSplitRow + 1);
       chunk.splitGeo.setDrawRange(first * 6, (end - first) * 6);
+      const perRow = DECK_RIBBONS.length * 6;
+      chunk.deckGeo.setDrawRange(first * perRow, (end - first) * perRow);
+      chunk.deckGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.computeVertexNormals();
     }

@@ -36,7 +36,7 @@ describe('objects along the road', () => {
           const at = trackSpline.evaluateFrame(lip).position;
           expect(gates.some((g) => Math.abs(g.z - at.z) < 1.5)).toBe(true);
         }
-        expect(drawCalls()).toBeLessThan(50);
+        expect(drawCalls()).toBeLessThan(56);
       }
     }
   });
