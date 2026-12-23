@@ -28,6 +28,9 @@ export const BossState = {
 const _vPos = new THREE.Vector3();
 const _trackFrame = createTrackFrame();
 
+/** Warp-in approach speed (1/s); covers 8 % of the remaining distance in a 60 Hz frame. */
+const WARP_IN_RATE = 5;
+
 export class BossManager {
   constructor() {
     this.root = new THREE.Group();
@@ -303,9 +306,10 @@ export class BossManager {
 
     if (this.state === BossState.WARPING_IN) {
       const targetZ = playerZ - this.targetZDistance;
-      this.position.z += (targetZ - this.position.z) * 0.08;
-      this.position.y += (trackTransform.y + 4.8 - this.position.y) * 0.08;
-      this.position.x += (trackTransform.x - this.position.x) * 0.08;
+      const approach = 1 - Math.exp(-WARP_IN_RATE * dt);
+      this.position.z += (targetZ - this.position.z) * approach;
+      this.position.y += (trackTransform.y + 4.8 - this.position.y) * approach;
+      this.position.x += (trackTransform.x - this.position.x) * approach;
 
       if (Math.abs(this.position.y - (trackTransform.y + 4.8)) < 0.6) {
         this.state = BossState.PHASE_1;

@@ -125,6 +125,19 @@ describe('Phase 5: Tactical Weapons, 4 Mega-Bosses & Game Mode Systems', () => {
       }
     });
 
+    it('warps a boss in at the same speed at every frame rate', () => {
+      const zAfterHalfSecond = (fps) => {
+        const boss = new BossManager();
+        boss.spawn(-100);
+        boss.position.y += 500; // stay in the warp-in state for the whole test
+        for (let i = 0; i < fps / 2; i++) boss.update(1 / fps, 0, 0, -100);
+        expect(boss.state).toBe(BossState.WARPING_IN);
+        return boss.position.z;
+      };
+      expect(Math.abs(zAfterHalfSecond(144) - zAfterHalfSecond(60))).toBeLessThan(0.5);
+      expect(Math.abs(zAfterHalfSecond(30) - zAfterHalfSecond(60))).toBeLessThan(0.5);
+    });
+
     it('manages boss state, exposes get active, and handles multi-phase combat', () => {
       const bm = new BossManager();
       expect(bm.active).toBe(false);
