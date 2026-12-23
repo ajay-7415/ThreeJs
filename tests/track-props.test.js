@@ -73,6 +73,13 @@ describe('objects along the road', () => {
     expect(at(gapArrows)).toHaveLength(7);
     expect(at(gapSigns)).toHaveLength(2);
     for (const s of [...at(gapArrows), ...at(gapSigns)]) expect(s).toBeLessThan(460);
+    // a sign over the skyway leaves room for a jump on it
+    trackManager.spline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }, { type: 'split', startS: 150, endS: 440, upperY: 7 }]);
+    trackManager.resetChunksAt(200);
+    const sign = shown(gapSigns).find((p) => p.z > -400);
+    const below = trackSpline.evaluateFrame(-sign.z);
+    expect(below.splitUpperY).toBeGreaterThan(4);
+    expect(sign.distanceTo(below.position)).toBeCloseTo(below.splitUpperY, 1);
     for (const s of at(piers)) expect(s < 465 || s > 486).toBe(true);
     trackManager.setSector(0, true);
   });

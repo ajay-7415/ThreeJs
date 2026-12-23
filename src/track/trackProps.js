@@ -183,8 +183,8 @@ export class TrackProps {
     for (const zone of spline.featureZones) {
       if (zone.type !== 'gap') continue;
       for (let i = 0; i < 2; i++) {
-        // flush with the road, just outside the hole
-        if (this._seek(i === 0 ? zone.startS - 0.2 : zone.endS + 0.2, startS, length, spline)) this._put(this.gapEdges, slot * 2 + i, true, -0.11);
+        // level with the road; the face stands out from the end of the slab, or the two flicker
+        if (this._seek(i === 0 ? zone.startS - 0.14 : zone.endS + 0.14, startS, length, spline)) this._put(this.gapEdges, slot * 2 + i, true, -0.11);
       }
       for (const distance of GAP_ARROWS) {
         if (arrows < ARROWS_PER_CHUNK && this._seek(zone.startS - distance, startS, length, spline)) {
@@ -192,7 +192,7 @@ export class TrackProps {
         }
       }
       for (const distance of GAP_SIGNS) {
-        if (this._seek(zone.startS - distance, startS, length, spline)) this._put(this.gapSigns, slot, true, 0);
+        if (this._seek(zone.startS - distance, startS, length, spline)) this._put(this.gapSigns, slot, true, _frame.splitUpperY); // clear of the skyway
       }
     }
   }
