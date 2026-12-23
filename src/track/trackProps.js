@@ -8,10 +8,25 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { createTrackFrame } from '../math/spline3d.js';
+import { PAINT, ROAD_THICKNESS, paintedParts, box } from './roadStructure.js';
 
 const ARCHES_PER_CHUNK = 3;
 /** Every third chunk outside tunnels still gets one arch. */
 const LONE_ARCH_EVERY = 3;
+
+/** Pillars reach well below the feet of the city's towers. */
+const PIER_BOTTOM = -30;
+
+/** A pair of road pillars with their crossbeam; the origin is on the road. */
+function createPierGeometry() {
+  const parts = [box([0, -ROAD_THICKNESS - 0.6, 0], [26, 1.2, 2], PAINT.concrete)];
+  for (const x of [-9.5, 9.5]) {
+    const top = -ROAD_THICKNESS - 1.2;
+    parts.push(box([x, (top + PIER_BOTTOM) / 2, 0], [1.8, top - PIER_BOTTOM, 1.8], PAINT.dark));
+    parts.push(box([x, top - 0.5, 0], [2, 0.14, 2], PAINT.neon));
+  }
+  return paintedParts(parts);
+}
 
 const _frame = createTrackFrame();
 const _pos = new THREE.Vector3();
@@ -24,13 +39,14 @@ const _hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 export class TrackProps {
   /**
    * @param {number} chunkCount
-   * @param {{ archMat: THREE.Material, rampMat: THREE.Material }} materials
+   * @param {{ archMat: THREE.Material, rampMat: THREE.Material, structureMat: THREE.Material }} materials
    */
   constructor(chunkCount, materials) {
     const width = CONFIG.PHYSICS.MAX_LANE_X * 2 + 4;
     this.root = new THREE.Group();
     this.arches = this._addKind(new THREE.TorusGeometry(width * 0.52, 0.32, 6, 20, Math.PI), materials.archMat, chunkCount * ARCHES_PER_CHUNK);
     this.rampGates = this._addKind(new THREE.BoxGeometry(width * 0.85, 0.35, 2.2), materials.rampMat, chunkCount);
+    this.piers = this._addKind(createPierGeometry(), materials.structureMat, chunkCount);
   }
 
   /**
@@ -63,6 +79,15 @@ export class TrackProps {
     const ramp = this._zoneEndingIn('ramp', startS, length, spline);
     if (ramp) spline.evaluateFrame(startS + ramp.at, _frame);
     this._put(this.rampGates, slot, ramp !== null, _frame.rampHeight + 0.18);
+
+    spline.evaluateFrame(startS + length / 2, _frame);
+    this._putUpright(this.piers, slot, true, 0);
+  }
+
+  /** Like _put, but upright whatever the slope and banking of the road. @param {THREE.InstancedMesh} mesh @param {number} index @param {boolean} show @param {number} height */
+  _putUpright(mesh, index, show, height) {
+    _frame.pitch = _frame.roll = 0;
+    this._put(mesh, index, show, height);
   }
 
   /** @param {THREE.InstancedMesh} mesh @param {number} index @param {boolean} show @param {number} height above the road at `_frame` */

@@ -41,6 +41,15 @@ describe('objects along the road', () => {
     }
   });
 
+  it('carry the road on upright pillars', () => {
+    trackManager.setSector(0, true);
+    const piers = shown(trackManager.props.piers);
+    expect(piers.length).toBe(trackManager.chunks.length);
+    const below = trackManager.props.piers.geometry;
+    below.computeBoundingBox();
+    expect(below.boundingBox.max.y).toBeLessThan(0); // nothing sticks through the road
+  });
+
   it('are hidden in the showroom', () => {
     trackManager.setShowroom(true);
     expect(drawCalls()).toBe(0);

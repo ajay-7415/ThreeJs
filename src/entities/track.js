@@ -12,6 +12,7 @@ import { CONFIG } from '../config/constants.js';
 import { renderEngine } from '../graphics/renderer.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 import { SplineRibbonBuilder } from '../track/splineRibbonBuilder.js';
+import { createStructureMaterial } from '../track/roadStructure.js';
 import { TrackProps } from '../track/trackProps.js';
 import { MegacityInstancer } from '../track/megacityInstancer.js';
 import { getCircuitByIndex } from '../track/circuitRegistry.js';
@@ -95,7 +96,7 @@ export class TrackManager {
 
     // Shared Materials
     this.roadMaterial = null;
-    this.railMaterial = null;
+    this.structureMaterial = null;
     this.archMaterial = null;
     this.splitMaterial = null;
     this.pitMaterial = null;
@@ -247,10 +248,8 @@ export class TrackManager {
       emissiveIntensity: 0.45
     });
 
-    this.railMaterial = new THREE.MeshBasicMaterial({
-      color: this.currentPalette.trackLine,
-      side: THREE.DoubleSide
-    });
+    /** Slab, guardrails and supports. Its colour is the circuit's neon. */
+    this.structureMaterial = createStructureMaterial(this.currentPalette.trackLine);
 
     this.archMaterial = new THREE.MeshBasicMaterial({
       color: this.currentPalette.trackLine,
@@ -290,11 +289,15 @@ export class TrackManager {
   _buildContinuousChunks() {
     const mats = {
       roadMat: this.roadMaterial,
-      railMat: this.railMaterial,
+      structureMat: this.structureMaterial,
       splitMat: this.splitMaterial,
       pitMat: this.pitMaterial
     };
-    this.props = new TrackProps(this.totalSegments, { archMat: this.archMaterial, rampMat: this.rampMaterial });
+    this.props = new TrackProps(this.totalSegments, {
+      archMat: this.archMaterial,
+      rampMat: this.rampMaterial,
+      structureMat: this.structureMaterial
+    });
     this.root.add(this.props.root);
 
     for (let i = 0; i < this.totalSegments; i++) {
@@ -473,8 +476,8 @@ export class TrackManager {
 
     // 5. Smooth Biome Palette & Atmosphere Transition over ~2.5s (§3.1) - Zero Allocation
     const lerpFactor = 1 - Math.exp(-0.9 * dt);
-    if (this.railMaterial) {
-      this.railMaterial.color.lerp(_colorTargetLine, lerpFactor);
+    if (this.structureMaterial) {
+      this.structureMaterial.color.lerp(_colorTargetLine, lerpFactor);
       this.archMaterial.color.lerp(_colorTargetLine, lerpFactor);
     }
     if (this.roadMaterial) {
