@@ -7,6 +7,7 @@
  * - Projectile hit-testing & hit-stop kinetic micro-pauses
  */
 
+import { clearance } from './hitShapes.js';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { playerVessel } from '../entities/player.js';
@@ -187,7 +188,7 @@ class PhysicsSystem {
 
     // Forgiving hitbox for fair deaths (§4.2)
     const pRadius = playerVessel.hitboxRadius * HITBOX_SCALE;
-    const trafficRadius = playerVessel.hitboxRadius * (playerVessel.physics.isDodging ? DODGE_HITBOX_SCALE : HITBOX_SCALE);
+    const carHalfWidth = playerVessel.hitboxRadius * (playerVessel.physics.isDodging ? DODGE_HITBOX_SCALE : HITBOX_SCALE);
 
     // --- A. Player vs Collectibles ---
     for (let i = 0; i < obstacleManager.collectibles.length; i++) {
@@ -261,13 +262,10 @@ class PhysicsSystem {
       // Broadphase Z-window
       if (dz > 8) continue;
 
-      const dx = obs.x - pX;
-      const dy = obs.y - pY;
-      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const hitDist = trafficRadius + obs.radius;
+      const room = clearance(obs, pX - obs.x, pY - obs.y, pZ - obs.z, carHalfWidth);
 
       // 1. Direct Collision
-      if (dist < hitDist) {
+      if (room <= 0) {
         // If player is at Mach 3 peak boost or invulnerable, smash through obstacle!
         if (playerVessel.isBoosting && playerVessel.forwardVelocity > 95) {
           obs.active = false;
@@ -293,7 +291,7 @@ class PhysicsSystem {
       }
 
       // 2. Near-Miss Graze Detection (§4.3 Risk-Reward)
-      if (!obs.hasGrazed && dist < hitDist + CONFIG.SCORING.GRAZE_DISTANCE) {
+      if (!obs.hasGrazed && room < CONFIG.SCORING.GRAZE_DISTANCE) {
         obs.hasGrazed = true;
         pickupBoost(playerVessel, PICKUP_BOOST.GRAZE);
         playerVessel.rechargeEmp(22);
