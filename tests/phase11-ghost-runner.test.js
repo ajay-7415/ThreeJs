@@ -95,6 +95,16 @@ describe('PbGhostStore', () => {
     expect(store.get(2, 2)).toBe(null);
   });
 
+  it('ignores a ghost of older physics, and replaces it even when it was faster', () => {
+    const s = new MemoryStorage();
+    const old = makeGhost({ ...RUN, finishMs: 1000, setup: { ...SETUP, simVersion: SIM_VERSION - 1 } });
+    s.setItem(PB_GHOSTS_KEY, JSON.stringify({ '2:1': old }));
+    const store = new PbGhostStore(s);
+    expect(store.get(2, 1)).toBe(null);
+    expect(store.offer(RUN, { now: 2 })).toBe(true);
+    expect(store.get(2, 1).run.finishMs).toBe(RUN.finishMs);
+  });
+
   it('ignores corrupt or mislabelled storage', () => {
     const s = new MemoryStorage();
     s.setItem(PB_GHOSTS_KEY, '{oops');

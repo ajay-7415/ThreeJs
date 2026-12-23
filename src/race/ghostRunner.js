@@ -20,7 +20,7 @@
  */
 
 import * as THREE from 'three';
-import { TimeTrialSim, SIM_STEP, withMutedEvents } from '../../shared/simCore.js';
+import { TimeTrialSim, SIM_STEP, SIM_VERSION, withMutedEvents } from '../../shared/simCore.js';
 import { InputTape, createStepInput } from '../../shared/inputTape.js';
 import { RaceEvent, formatDelta } from '../../shared/raceRules.js';
 import { makeGhost, validateGhost, ghostMatchesRace } from '../../shared/ghost.js';
@@ -102,6 +102,8 @@ export class PbGhostStore {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
       for (const [k, v] of Object.entries(raw)) {
         const g = validateGhost(v);
+        // A ghost of older physics cannot be rebuilt, and must not block a new one by being faster.
+        if (g.ok && g.value.run.setup.simVersion !== SIM_VERSION) continue;
         if (g.ok && k === PbGhostStore.key(g.value.run.setup.circuitIndex, g.value.run.setup.laps)) out[k] = g.value;
       }
       return out;
