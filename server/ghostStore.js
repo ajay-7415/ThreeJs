@@ -3,10 +3,12 @@
  *
  * A ghost is the verified run's setup + input tape (shared/ghost.js); the
  * client re-simulates it. The package carries the simulated time, so a
- * downloaded ghost always races at the time shown on the board.
+ * downloaded ghost always races at the time shown on the board. Runs made with
+ * other physics cannot be re-simulated, so they are not served.
  */
 
 import { makeGhost } from '../shared/ghost.js';
+import { SIM_VERSION } from '../shared/simCore.js';
 
 export class GhostStore {
   /** @param {import('node:sqlite').DatabaseSync} db */
@@ -31,6 +33,7 @@ export class GhostStore {
     } catch {
       return null;
     }
+    if (setup?.simVersion !== SIM_VERSION) return null;
     return makeGhost(
       { setup, tape: String(row.tape), finishMs: Number(row.time_ms) },
       { name: String(row.name), createdAt: Number(row.created_at), source: 'leaderboard', entryId: Number(row.id), timeMs: Number(row.time_ms) }

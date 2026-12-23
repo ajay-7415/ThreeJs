@@ -30,7 +30,8 @@ SQLite, which is expected). There are no dependencies to install.
    with reasons.
 4. `leaderboards.js` ranks each device's best time per circuit + mode + laps, all-time and
    per ISO week. Ties go to the earlier run. Runs that are neither a device's all-time best
-   nor its best of their week are pruned.
+   nor its best of their week are pruned. Each `SIM_VERSION` has its own boards: after a
+   physics change the older runs stay in the database, but are no longer ranked or served.
 
 A ghost is the stored setup + tape (`shared/ghost.js`); the game re-simulates it to draw
 the car, so there is no trajectory format to trust.

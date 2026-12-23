@@ -175,6 +175,29 @@ describe('leaderboard server', () => {
     expect((await get('/api/v1/ghosts/abc')).status).toBe(400);
   });
 
+  it('keeps runs of older physics, but does not rank them or serve their ghosts', async () => {
+    const mine = await (await post('/api/v1/runs', body())).json();
+    const { db } = srv.app.boards;
+    const old = db.prepare(`
+      INSERT INTO runs (device_id, board, circuit_id, mode_id, laps, week, ship_index, time_ms, claimed_ms, sim_hash, setup_json, tape, created_at)
+      SELECT device_id, circuit_id || '|' || mode_id || '|' || laps, circuit_id, mode_id, laps, week, ship_index, 1000, 1000, sim_hash,
+             json_set(setup_json, '$.simVersion', ?), tape, created_at FROM runs WHERE id = ?`).run(SIM_VERSION - 1, mine.entryId);
+
+    const lb = await board(`&deviceId=${DEV_A}`);
+    expect(lb.entries.map((e) => e.entryId)).toEqual([mine.entryId]);
+    expect((await get(`/api/v1/ghosts/${old.lastInsertRowid}`)).status).toBe(404);
+    expect((await get(`/api/v1/ghosts/${mine.entryId}`)).status).toBe(200);
+
+    await post('/api/v1/runs', body({ run: SLOWER })); // prunes the current board only
+    expect(Number(db.prepare('SELECT COUNT(*) AS n FROM runs').get().n)).toBe(2);
+  });
+
+  it('refuses a run made with older physics', async () => {
+    const res = await post('/api/v1/runs', body({ run: { ...RUN, setup: { ...SETUP, simVersion: SIM_VERSION - 1 } } }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.reasons[0]).toMatch(/unsupported simVersion/);
+  });
+
   it('filters display names', async () => {
     const res = await post('/api/v1/runs', body({ name: 'sh1tl0rd' }));
     expect(res.status).toBe(422);

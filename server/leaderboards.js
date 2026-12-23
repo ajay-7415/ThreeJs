@@ -3,9 +3,16 @@
  * ISO week. A board ranks each device's best verified time; ties go to the
  * earlier submission. Older runs that are neither a device's all-time best
  * nor its best of their week are pruned, so storage stays small.
+ *
+ * Times are only comparable under the same physics, so every SIM_VERSION has its own
+ * boards. Older runs stay in the database but are neither ranked nor pruned.
  */
 
 import { boardKey, isoWeekKey, Period } from '../shared/protocol.js';
+import { SIM_VERSION } from '../shared/simCore.js';
+
+/** @param {{ circuitId: string, modeId: string, laps: number }} b */
+const currentBoard = (b) => `${boardKey(b.circuitId, b.modeId, b.laps)}|sim${SIM_VERSION}`;
 
 /**
  * @typedef {Object} RecordInput
@@ -38,7 +45,7 @@ export class Leaderboards {
   record(input) {
     const now = this.now();
     const week = isoWeekKey(now);
-    const board = boardKey(input.circuitId, input.modeId, input.laps);
+    const board = currentBoard(input);
     const before = this._deviceBest(board, null, input.deviceId);
 
     this.db.exec('BEGIN');
@@ -76,7 +83,7 @@ export class Leaderboards {
    * @returns {{ entries: import('../shared/protocol.js').LeaderboardEntry[], you: import('../shared/protocol.js').LeaderboardEntry|null, total: number }}
    */
   query(q) {
-    const board = boardKey(q.circuitId, q.modeId, q.laps);
+    const board = currentBoard(q);
     const week = q.period === Period.WEEK ? q.week : null;
     const { sql, params } = rankedSql(board, week);
     const rows = /** @type {any[]} */ (this.db.prepare(`${sql} ORDER BY rank LIMIT ?`).all(...params, q.limit));
