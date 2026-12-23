@@ -29,10 +29,15 @@ export async function startServer(opts = {}) {
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
   const host = opts.host || '127.0.0.1';
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(opts.port ?? DEFAULT_PORT, host, () => resolve(undefined));
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(opts.port ?? DEFAULT_PORT, host, () => resolve(undefined));
+    });
+  } catch (err) {
+    db.close(); // port in use, bad host: do not keep the database file locked
+    throw err;
+  }
   const address = /** @type {import('node:net').AddressInfo} */ (server.address());
   const url = `http://${host}:${address.port}`;
   /** @type {Promise<void>|null} */

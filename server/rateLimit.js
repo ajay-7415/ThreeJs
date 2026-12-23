@@ -30,7 +30,9 @@ export class RateLimiter {
     const now = this.now();
     let b = this.buckets.get(key);
     if (b) {
-      b.tokens = Math.min(this.capacity, b.tokens + ((now - b.at) / 1000) * this.refillPerSec);
+      // The wall clock can step back (NTP, manual change): never take tokens away for it.
+      const elapsedMs = Math.max(0, now - b.at);
+      b.tokens = Math.min(this.capacity, b.tokens + (elapsedMs / 1000) * this.refillPerSec);
       b.at = now;
       this.buckets.delete(key); // re-insert to keep LRU order
     } else {

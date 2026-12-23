@@ -5,10 +5,15 @@
  * - JSON only: request bodies must be application/json and are size-limited;
  *   every response is JSON with no-store and nosniff headers
  * - CORS only for localhost origins; requests from any other Origin are refused
+ * - Host must be localhost or an IP address, so a website that points its own domain at
+ *   127.0.0.1 (DNS rebinding) cannot read the API as a same-origin page
  */
 
 /** Hosts a browser Origin may use (any port, http or https). */
 const LOCAL_ORIGIN_RE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
+/** Host header values that cannot be a rebound domain: localhost, an IPv4 or a bracketed IPv6 address. */
+const DIRECT_HOST_RE = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])(:\d{1,5})?$/i;
 
 export class HttpError extends Error {
   /**
@@ -29,6 +34,11 @@ export class HttpError extends Error {
 /** @param {string|undefined} origin */
 export function isLocalOrigin(origin) {
   return typeof origin === 'string' && LOCAL_ORIGIN_RE.test(origin);
+}
+
+/** @param {string|undefined} host  Host header (absent in HTTP/1.0, which no browser sends) */
+export function isDirectHost(host) {
+  return host === undefined || DIRECT_HOST_RE.test(host);
 }
 
 /**
@@ -107,10 +117,16 @@ export async function readJsonBody(req, maxBytes) {
   /** @type {Buffer[]} */
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > maxBytes) throw new HttpError(413, 'BODY_TOO_LARGE', `body over ${maxBytes} bytes`);
-    chunks.push(chunk);
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > maxBytes) throw new HttpError(413, 'BODY_TOO_LARGE', `body over ${maxBytes} bytes`);
+      chunks.push(chunk);
+    }
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    // The client went away mid-upload: nobody is left to answer, and it is not a server fault.
+    throw new HttpError(400, 'REQUEST_ABORTED', 'request aborted');
   }
   const text = Buffer.concat(chunks).toString('utf8');
   try {
@@ -139,6 +155,17 @@ export function sendJson(res, status, body, headers = {}) {
 }
 
 /**
+ * @param {string|undefined} target  request target from the request line
+ */
+function parseTarget(target) {
+  try {
+    return new URL(target || '/', 'http://localhost');
+  } catch {
+    throw new HttpError(400, 'BAD_REQUEST', 'malformed URL');
+  }
+}
+
+/**
  * Build the node:http request listener.
  * @param {Router} router
  * @param {{ maxBodyBytes: number, errorBody: (code: string, message: string, reasons?: string[]) => any, log?: (msg: string) => void }} opts
@@ -149,6 +176,11 @@ export function createHandler(router, opts) {
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
     /** @type {Record<string, string>} */
     const cors = {};
+    if (!isDirectHost(req.headers.host)) {
+      sendJson(res, 403, opts.errorBody('HOST_NOT_ALLOWED', 'use localhost or an IP address to reach this server'));
+      req.resume();
+      return;
+    }
     if (origin !== undefined) {
       if (!isLocalOrigin(origin)) {
         sendJson(res, 403, opts.errorBody('ORIGIN_NOT_ALLOWED', 'this server only accepts localhost origins'));
@@ -169,7 +201,7 @@ export function createHandler(router, opts) {
         res.end();
         return;
       }
-      const url = new URL(req.url || '/', 'http://localhost');
+      const url = parseTarget(req.url);
       const found = router.match(req.method || 'GET', url.pathname);
       if (!found.handler) {
         throw found.pathKnown

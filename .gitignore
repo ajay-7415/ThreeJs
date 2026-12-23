@@ -5,3 +5,6 @@ dist/
 
 gemini.md
 GEMINI.md
+
+# Local leaderboard database
+server/data/

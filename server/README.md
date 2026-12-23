@@ -47,12 +47,14 @@ the car, so there is no trajectory format to trust.
 Errors are `{ ok: false, error: { code, message, reasons } }`. Codes: `BAD_REQUEST`, `BAD_JSON`,
 `UNSUPPORTED_MEDIA_TYPE` (415), `BODY_TOO_LARGE` (413), `NAME_REJECTED` (422),
 `RUN_REJECTED` (422), `RATE_LIMITED` (429 + `Retry-After`), `ORIGIN_NOT_ALLOWED` (403),
-`UNKNOWN_CIRCUIT`, `GHOST_NOT_FOUND`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL`.
+`HOST_NOT_ALLOWED` (403), `UNKNOWN_CIRCUIT`, `GHOST_NOT_FOUND`, `NOT_FOUND`, `METHOD_NOT_ALLOWED`, `INTERNAL`.
 
 ## Safety limits
 
 - JSON bodies only, at most 256 KB; every string and array is bounded (`LIMITS`).
 - CORS only for `http(s)://localhost`, `127.0.0.1` and `[::1]` origins; other origins get 403.
+- `Host` must be `localhost` or an IP address, so a website cannot reach the API by pointing
+  its own domain at your machine (DNS rebinding).
 - Token buckets: 5 submits/min per device, 20/min per IP, 120 reads burst (2/s) per IP.
   Submits are limited **before** the re-simulation runs. IPs are only held in memory.
 - Display names: 3–16 of `A-Z 0-9 space _ . -`, uppercased, profanity filtered
@@ -62,4 +64,5 @@ Errors are `{ ok: false, error: { code, message, reasons } }`. Codes: `BAD_REQUE
 
 `index.js` (start/stop), `app.js` (routes), `http.js` (router, JSON, CORS), `db.js`
 (schema + migrations via `PRAGMA user_version`), `identity.js`, `rateLimit.js`,
-`leaderboards.js`, `ghostStore.js`, `replayVerifier.js`. Tests: `tests/phase11-server.test.js`.
+`leaderboards.js`, `ghostStore.js`, `replayVerifier.js`. Tests: `tests/phase11-server.test.js`,
+`tests/server-hardening.test.js`.
