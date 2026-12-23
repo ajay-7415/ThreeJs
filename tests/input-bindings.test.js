@@ -129,9 +129,26 @@ describe('dodge input', () => {
     }
   });
 
+  it('jump works the same way, on V and gamepad LB', () => {
+    press(DEFAULT_KEYBINDS.jump);
+    key('keyup', DEFAULT_KEYBINDS.jump);
+    expect(inputSystem.poll(0.016)).toMatchObject({ jump: true, dodge: false });
+    inputSystem.clearTaps();
+    const emps = record(Events.PLAYER_EMP);
+    const buttons = Array.from({ length: 16 }, (_, i) => ({ pressed: i === 4, value: 0 }));
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [{ axes: [0, 0], buttons }], configurable: true });
+    try {
+      expect(inputSystem.poll(0.016).jump).toBe(true);
+      expect(emps).toEqual([]);
+    } finally {
+      delete navigator.getGamepads;
+    }
+  });
+
   it('takes a free key when an older save already uses its default', () => {
     const before = { ...DEFAULT_KEYBINDS };
     delete before.dodge;
+    delete before.jump;
     saveSystem.setSetting('keybinds', { ...before, parry: DEFAULT_KEYBINDS.dodge });
     const old = new InputSystem();
     old.destroy();

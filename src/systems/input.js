@@ -2,7 +2,7 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Multi-Modal Input System & Controller Hub
  * GEMINI.md §4.4 & §8 Standard:
  * - Decoupled abstract action state
- * - Keyboard: WASD / Arrows / Space / Shift / X / Q / E / F / C / R / P / Z / 1-3
+ * - Keyboard: WASD / Arrows / Space / Shift / X / Q / E / F / C / R / P / Z / V / 1-3
  * - Mouse cursor-guided steering with lateral interpolation
  * - HTML5 Gamepad API with dead-zone handling and vibration rumble
  * - Full keybinding rebinding API matching menus.js:
@@ -18,6 +18,7 @@ export const DEFAULT_KEYBINDS = {
   steerRight: 'KeyD',
   boost: 'Space',
   brake: 'ShiftLeft',
+  jump: 'KeyV',
   dodge: 'KeyZ',
   fire: 'KeyX',
   secondaryFire: 'KeyQ',
@@ -32,8 +33,8 @@ export const DEFAULT_KEYBINDS = {
  * Moves that belong to the simulation: they are polled like steering, but a tap shorter than a
  * frame still counts, because it is remembered until a fixed step has seen it.
  */
-const TAP_ACTIONS = ['dodge'];
-const TOUCH_TAPS = { 'touch-dodge-btn': 'dodge' };
+const TAP_ACTIONS = ['jump', 'dodge'];
+const TOUCH_TAPS = { 'touch-jump-btn': 'jump', 'touch-dodge-btn': 'dodge' };
 
 /** Keys tried for an action added after the save was made, when its default is already taken. */
 const SPARE_KEYS = ['KeyZ', 'KeyV', 'KeyG', 'KeyH', 'KeyB', 'KeyN', 'KeyT', 'KeyY'];
@@ -96,6 +97,7 @@ export class InputSystem {
       pause: false,
       pitchUp: false,
       pitchDown: false,
+      jump: false,
       dodge: false
     };
 
@@ -113,8 +115,8 @@ export class InputSystem {
     this.touchBoost = false;
     this.touchPointers = new Map();
     /** Taps no fixed step has seen yet. @type {Record<string, boolean>} */
-    this.taps = { dodge: false };
-    this.gamepadHeld = { dodge: false };
+    this.taps = { jump: false, dodge: false };
+    this.gamepadHeld = { jump: false, dodge: false };
     this.abortController = new AbortController();
 
     this._bindListeners();
@@ -190,6 +192,7 @@ export class InputSystem {
     this.actions.pause = false;
     this.actions.pitchUp = false;
     this.actions.pitchDown = false;
+    this.actions.jump = false;
     this.actions.dodge = false;
     this.clearTaps();
     this.listeningForAction = null;
@@ -200,6 +203,7 @@ export class InputSystem {
 
   /** Forget remembered taps: a fixed step has used them, or they came before the race started. */
   clearTaps() {
+    this.taps.jump = false;
     this.taps.dodge = false;
   }
 
@@ -373,6 +377,7 @@ export class InputSystem {
     this.actions.brake = kbBrake || this.gamepadBrake;
     this.actions.pitchUp = this.keys.has('KeyS') || this.keys.has('ArrowDown');
     this.actions.pitchDown = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    this.actions.jump = this.taps.jump || this.gamepadHeld.jump || this.keys.has(this.bindings.jump);
     this.actions.dodge = this.taps.dodge || this.gamepadHeld.dodge || this.keys.has(this.bindings.dodge);
 
     return this.actions;
@@ -381,6 +386,7 @@ export class InputSystem {
   _pollGamepad() {
     this.gamepadBoost = false;
     this.gamepadBrake = false;
+    this.gamepadHeld.jump = false;
     this.gamepadHeld.dodge = false;
 
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
@@ -405,6 +411,7 @@ export class InputSystem {
     if (gp.buttons[6]?.value > 0.5) {
       this.gamepadBrake = true;
     }
+    this.gamepadHeld.jump = !!gp.buttons[4]?.pressed;
     this.gamepadHeld.dodge = !!gp.buttons[1]?.pressed;
 
     if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) {
@@ -414,7 +421,7 @@ export class InputSystem {
       this._lastGpFire = false;
     }
 
-    if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) {
+    if (gp.buttons[3]?.pressed) {
       if (!this._lastGpEmp) eventBus.emit(Events.PLAYER_EMP);
       this._lastGpEmp = true;
     } else {

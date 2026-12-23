@@ -2744,7 +2744,8 @@ body[data-colorblind="tritanopia"] {
     touch-action: none;
   }
   .touch-left, .touch-right { font-size: 1.2rem; }
-  .touch-dodge { margin-left: auto; border-color: #6fffd0; color: #6fffd0; }
+  .touch-jump { margin-left: auto; border-color: #ffd27a; color: #ffd27a; }
+  .touch-dodge { border-color: #6fffd0; color: #6fffd0; }
   .touch-emp { border-color: #b692ff; }
   .touch-boost { border-color: #ffca70; color: #ffca70; }
   .touch-fire { border-color: #ff82af; }
