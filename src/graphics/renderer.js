@@ -17,7 +17,6 @@ import { CONFIG } from '../config/constants.js';
 /** Brightest allowed RoomEnvironment light panel (linear) for the PMREM reflections. */
 const ENV_PANEL_MAX = 2;
 
-const _vTemp = new THREE.Vector3();
 const _cFlash = new THREE.Color(0x88ccff);
 const _cSavedFog = new THREE.Color();
 
@@ -78,8 +77,6 @@ export class RenderEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = this.baseExposure;
-    this.renderer.shadowMap.enabled = false;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(this.width, this.height, false);
 
@@ -96,7 +93,6 @@ export class RenderEngine {
     this.hemiLight = new THREE.HemisphereLight(initPalette.sun, initPalette.fog, 0.65);
     this.keyLight = new THREE.DirectionalLight(initPalette.sun, this.baseKeyIntensity);
     this.keyLight.position.set(14, 32, 22);
-    this.keyLight.castShadow = false;
 
     // 1 pooled dynamic point light following player thrusters / muzzle flash
     this.playerLight = new THREE.PointLight(0x00ffff, 2.2, 26, 1.8);
@@ -128,10 +124,6 @@ export class RenderEngine {
       }
     });
 
-    eventBus.on(Events.QUALITY_CHANGE, (tier) => {
-      this.setQualityTier(tier);
-    });
-
     eventBus.on(Events.SETTINGS_CHANGED, (settings) => {
       if (settings && typeof settings.reducedMotion === 'boolean') {
         this.reducedMotion = settings.reducedMotion;
@@ -152,36 +144,13 @@ export class RenderEngine {
     }
   }
 
-  setQualityTier(tier = 'high') {
-    this.qualityTier = tier;
-    if (!this.renderer) return;
-
-    if (tier === 'low') {
-      this.setDPR(1.0);
-      this.renderer.shadowMap.enabled = false;
-      this.keyLight.castShadow = false;
-      if (this.playerLight) this.playerLight.intensity = 0;
-    } else if (tier === 'medium') {
-      this.setDPR(Math.min(window.devicePixelRatio || 1, 1.25));
-      this.renderer.shadowMap.enabled = false;
-      this.keyLight.castShadow = false;
-    } else if (tier === 'high') {
-      this.setDPR(Math.min(window.devicePixelRatio || 1, 1.75));
-      this.renderer.shadowMap.enabled = false;
-      this.keyLight.castShadow = false;
-    } else {
-      // 'ultra'
-      this.setDPR(Math.min(window.devicePixelRatio || 1, 2.0));
-      this.renderer.shadowMap.enabled = true;
-      this.keyLight.castShadow = true;
-      this.keyLight.shadow.mapSize.set(1024, 1024);
-      this.keyLight.shadow.camera.near = 2;
-      this.keyLight.shadow.camera.far = 140;
-      this.keyLight.shadow.camera.left = -28;
-      this.keyLight.shadow.camera.right = 28;
-      this.keyLight.shadow.camera.top = 28;
-      this.keyLight.shadow.camera.bottom = -28;
-    }
+  /**
+   * @param {{ id: string, maxDpr: number, playerLight: number }} tier  see quality.js
+   */
+  applyQuality(tier) {
+    this.qualityTier = tier.id;
+    this.setDPR(Math.min(window.devicePixelRatio || 1, tier.maxDpr));
+    if (this.playerLight) this.playerLight.intensity = tier.playerLight;
   }
 
   setExposure(exposureValue = 1.15) {
@@ -221,13 +190,6 @@ export class RenderEngine {
       this.playerLight.position.set(playerPos.x, playerPos.y + 1.1, playerPos.z - 0.5);
       this.playerLight.color.setHex(playerNeonHex);
       this.playerLight.intensity = 1.6 + boostEnergyFactor * 2.4;
-
-      if (this.keyLight && this.keyLight.castShadow) {
-        _vTemp.set(playerPos.x + 14, playerPos.y + 32, playerPos.z + 22);
-        this.keyLight.position.copy(_vTemp);
-        this.keyLight.target.position.copy(playerPos);
-        this.keyLight.target.updateMatrixWorld();
-      }
     }
 
     // 3. Track Boss PointLight when Boss Encounter active

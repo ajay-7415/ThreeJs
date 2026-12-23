@@ -15,6 +15,7 @@ import { saveSystem } from './core/save.js';
 import { seededRng } from './core/rng.js';
 import { renderEngine } from './graphics/renderer.js';
 import { postProcessing } from './graphics/postprocessing.js';
+import { AdaptiveQuality, QUALITY_TIERS, tierIndexOf } from './graphics/quality.js';
 import { cameraSystem } from './graphics/camera.js';
 import { proceduralAudio } from './audio/synthAudio.js';
 import { playerVessel } from './entities/player.js';
@@ -82,13 +83,7 @@ class GameEngine {
     this.lastFrameTime = performance.now();
 
     // Adaptive Performance Monitor (§1.4)
-    this.frameTimeEma = 16.6;
-    this.overBudgetTimer = 0;
-    this.underBudgetTimer = 0;
-    this.tiers = ['low', 'med', 'high', 'ultra'];
-    const savedTier = saveSystem.getSetting('qualityTier') || 'high';
-    this.maxTierIndex = Math.max(0, this.tiers.indexOf(savedTier));
-    this.currentTierIndex = this.maxTierIndex;
+    this.quality = new AdaptiveQuality(tierIndexOf(saveSystem.getSetting('qualityTier')));
 
     // Dev Stats Overlay Elements (§9)
     this.statFps = document.getElementById('stat-fps');
@@ -164,7 +159,7 @@ class GameEngine {
 
       // 3. Bind State Transitions & Events
       this._bindEvents();
-      this._applyQualityTier(this.tiers[this.currentTierIndex]);
+      this._applyQuality();
 
       // 5. Start Master Animation Loop Immediately
       this.lastFrameTime = performance.now();
@@ -417,8 +412,8 @@ class GameEngine {
       getDiagnostics: () => ({
         state: gameState.current,
         transitions: gameState.transitionLog.slice(-8).map((t) => `${t.from}->${t.to}`),
-        tier: this.tiers[this.currentTierIndex],
-        frameMs: Number(this.frameTimeEma.toFixed(2)),
+        tier: this._tier.id,
+        frameMs: Number(this.quality.frameMs.toFixed(2)),
         drawCalls: renderEngine.renderer?.info?.render?.calls ?? null,
         geometries: renderEngine.renderer?.info?.memory?.geometries ?? null,
         textures: renderEngine.renderer?.info?.memory?.textures ?? null,
@@ -573,21 +568,12 @@ class GameEngine {
 
     // Quality Preset Changes (§1.4 Manual Toggle Sets Ceiling)
     eventBus.on(Events.QUALITY_CHANGE, (tier) => {
-      const idx = this.tiers.indexOf(tier);
-      if (idx !== -1) {
-        this.maxTierIndex = idx;
-        this.currentTierIndex = idx;
-      }
-      this._applyQualityTier(tier);
+      this.quality.setCeiling(tierIndexOf(tier));
+      this._applyQuality();
     });
-
-    eventBus.on('TOGGLE_BLOOM', (enabled) => {
-      postProcessing.setBloomEnabled(enabled && this.tiers[this.currentTierIndex] !== 'low');
-    });
-
-    eventBus.on('TOGGLE_PARTICLES', (enabled) => {
-      particleSystem.setQuality(enabled ? (this.currentTierIndex === 0 ? 0.3 : (this.currentTierIndex === 1 ? 0.65 : 1.0)) : 0);
-    });
+    // The settings menu saves both preferences before it announces them.
+    eventBus.on(Events.TOGGLE_BLOOM, () => this._applyEffectPreferences());
+    eventBus.on(Events.TOGGLE_PARTICLES, () => this._applyEffectPreferences());
 
     // State Transitions
     gameState.on(GameState.MENU, () => {
@@ -707,7 +693,7 @@ class GameEngine {
           renderEngine.width,
           renderEngine.height
         );
-        this._applyQualityTier(saveSystem.getSetting('qualityTier') || 'high');
+        this._applyQuality();
       } catch (err) {
         console.error('[GameEngine] Error re-initializing post-processing:', err);
       }
@@ -825,63 +811,30 @@ class GameEngine {
   }
 
   _monitorPerformance(rawDt) {
-    const frameMs = rawDt * 1000;
-    // Exponential Moving Average over ~60 frames
-    this.frameTimeEma = this.frameTimeEma * 0.96 + frameMs * 0.04;
-
-    // Over budget (> 16.6 ms for 2 continuous seconds): Step Down (§1.4)
-    if (this.frameTimeEma > 17.5) {
-      this.overBudgetTimer += rawDt;
-      this.underBudgetTimer = 0;
-      if (this.overBudgetTimer > 2.0 && this.currentTierIndex > 0) {
-        this.currentTierIndex--;
-        this._applyQualityTier(this.tiers[this.currentTierIndex]);
-        this.overBudgetTimer = 0;
-        console.info(`[AdaptiveQuality] Auto-downgraded to tier: ${this.tiers[this.currentTierIndex]}`);
-      }
-    } else if (this.frameTimeEma < 14.0) {
-      // Sustained headroom (> 5 continuous seconds): Step Up with hysteresis (capped at user ceiling §1.4)
-      this.underBudgetTimer += rawDt;
-      this.overBudgetTimer = 0;
-      if (this.underBudgetTimer > 5.0 && this.currentTierIndex < this.maxTierIndex) {
-        this.currentTierIndex++;
-        this._applyQualityTier(this.tiers[this.currentTierIndex]);
-        this.underBudgetTimer = 0;
-        console.info(`[AdaptiveQuality] Auto-upgraded to tier: ${this.tiers[this.currentTierIndex]}`);
-      }
-    } else {
-      this.overBudgetTimer = 0;
-      this.underBudgetTimer = 0;
-    }
+    // The editor skips the 3D frame: its fast frames say nothing about the race's cost.
+    if (gameState.is(GameState.TRACK_EDITOR)) return;
+    if (!this.quality.sample(rawDt)) return;
+    this._applyQuality();
+    console.info(`[AdaptiveQuality] Now at tier: ${this._tier.id}`);
   }
 
-  _applyQualityTier(tier) {
-    const bloomPref = saveSystem.getSetting('bloomEnabled') !== false;
-    const particlesPref = saveSystem.getSetting('particlesEnabled') !== false;
+  get _tier() {
+    return QUALITY_TIERS[this.quality.index];
+  }
 
-    if (tier === 'low') {
-      renderEngine.setDPR(1.0);
-      postProcessing.setBloomEnabled(false);
-      particleSystem.setQuality(particlesPref ? 0.3 : 0);
-    } else if (tier === 'med') {
-      renderEngine.setDPR(1.25);
-      postProcessing.setBloomEnabled(bloomPref);
-      postProcessing.setBloomScale(0.5); // Half resolution bloom (§1.4)
-      particleSystem.setQuality(particlesPref ? 0.65 : 0);
-    } else if (tier === 'high') {
-      renderEngine.setDPR(Math.min(window.devicePixelRatio, 1.75));
-      postProcessing.setBloomEnabled(bloomPref);
-      postProcessing.setBloomScale(0.75);
-      particleSystem.setQuality(particlesPref ? 1.0 : 0);
-    } else {
-      // Ultra
-      renderEngine.setDPR(Math.min(window.devicePixelRatio, 2.0));
-      postProcessing.setBloomEnabled(bloomPref);
-      postProcessing.setBloomScale(1.0);
-      particleSystem.setQuality(particlesPref ? 1.0 : 0);
-    }
+  _applyQuality() {
+    const tier = this._tier;
+    renderEngine.applyQuality(tier);
+    postProcessing.setResolution(renderEngine.dpr, tier.bloomScale);
+    this._applyEffectPreferences();
+    if (this.statTier) this.statTier.textContent = tier.id.toUpperCase();
+  }
 
-    if (this.statTier) this.statTier.textContent = tier.toUpperCase();
+  /** The tier decides how much bloom and particles there may be, the player whether there are any. */
+  _applyEffectPreferences() {
+    const tier = this._tier;
+    postProcessing.setBloomEnabled(tier.bloom && saveSystem.getSetting('bloomEnabled') !== false);
+    particleSystem.setQuality(saveSystem.getSetting('particlesEnabled') !== false ? tier.particles : 0);
   }
 
   _updateDevStats(rawDt, currentTime) {
@@ -893,7 +846,7 @@ class GameEngine {
       this.lastFpsSampleTime = currentTime;
 
       if (this.statFps) this.statFps.textContent = fps;
-      if (this.statFrameTime) this.statFrameTime.textContent = `${this.frameTimeEma.toFixed(1)}ms`;
+      if (this.statFrameTime) this.statFrameTime.textContent = `${this.quality.frameMs.toFixed(1)}ms`;
       if (renderEngine.renderer && renderEngine.renderer.info) {
         if (this.statDrawCalls) this.statDrawCalls.textContent = renderEngine.renderer.info.render.calls;
         if (this.statTriangles) this.statTriangles.textContent = renderEngine.renderer.info.render.triangles;

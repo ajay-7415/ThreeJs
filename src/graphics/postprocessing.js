@@ -115,7 +115,9 @@ export class PostProcessingEngine {
     this.filterMode = 0;
   }
 
+  /** Build the pass chain; a second call (restored GPU context) replaces the previous one. */
   init(renderer, scene, camera, width, height) {
+    this.dispose();
     try {
       this.composer = new EffectComposer(renderer);
 
@@ -139,6 +141,8 @@ export class PostProcessingEngine {
       this.outputPass = new OutputPass();
       this.composer.addPass(this.outputPass);
 
+      this.setFilterMode(this.filterMode);
+      this._resizeBloom(width, height);
       this.isEnabled = true;
     } catch (err) {
       console.warn('[PostProcessing] Post-processing unavailable, falling back to standard forward renderer:', err);
@@ -151,24 +155,31 @@ export class PostProcessingEngine {
     if (this.composer) {
       try {
         this.composer.setSize(width, height);
-        if (this.bloomPass) {
-          this.bloomPass.resolution.set(
-            Math.floor(width * this.bloomResolutionScale),
-            Math.floor(height * this.bloomResolutionScale)
-          );
-        }
+        this._resizeBloom(width, height);
       } catch (e) {
         console.warn('[PostProcessing] Failed to resize composer:', e);
       }
     }
   }
 
-  setBloomScale(scale) {
-    this.bloomResolutionScale = Math.max(0.25, Math.min(scale, 1.0));
-    if (this.composer && this.bloomPass) {
-      this.composer.renderer.getSize(_vSize);
-      this.setSize(_vSize.x, _vSize.y);
-    }
+  /**
+   * The composer copies the renderer's pixel ratio once, when it is built: without this call a
+   * quality change resizes only the canvas and every pass keeps its old cost.
+   * @param {number} pixelRatio
+   * @param {number} bloomScale  bloom buffers relative to the frame (0.25..1)
+   */
+  setResolution(pixelRatio, bloomScale) {
+    this.bloomResolutionScale = Math.max(0.25, Math.min(bloomScale, 1.0));
+    if (!this.composer) return;
+    this.composer.setPixelRatio(pixelRatio);
+    this.composer.renderer.getSize(_vSize);
+    this._resizeBloom(_vSize.x, _vSize.y);
+  }
+
+  /** composer.setSize gives every pass the full frame size, so bloom is scaled down after it. */
+  _resizeBloom(width, height) {
+    const scale = this.composer._pixelRatio * this.bloomResolutionScale;
+    this.bloomPass.setSize(Math.floor(width * scale), Math.floor(height * scale));
   }
 
   setBloomEnabled(enabled) {
@@ -224,8 +235,8 @@ export class PostProcessingEngine {
 
   dispose() {
     if (this.composer) {
-      this.composer.renderTarget1.dispose();
-      this.composer.renderTarget2.dispose();
+      for (const pass of this.composer.passes) pass.dispose();
+      this.composer.dispose();
       this.composer = null;
     }
   }

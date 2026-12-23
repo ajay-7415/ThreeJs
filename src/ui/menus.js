@@ -245,7 +245,7 @@ class MenuManager {
       toggleBloom.checked = !!saveSystem.getSetting('bloomEnabled');
       toggleBloom.addEventListener('change', (e) => {
         saveSystem.setSetting('bloomEnabled', e.target.checked);
-        eventBus.emit('TOGGLE_BLOOM', e.target.checked);
+        eventBus.emit(Events.TOGGLE_BLOOM, e.target.checked);
       });
     }
 
@@ -254,7 +254,7 @@ class MenuManager {
       toggleParticles.checked = !!saveSystem.getSetting('particlesEnabled');
       toggleParticles.addEventListener('change', (e) => {
         saveSystem.setSetting('particlesEnabled', e.target.checked);
-        eventBus.emit('TOGGLE_PARTICLES', e.target.checked);
+        eventBus.emit(Events.TOGGLE_PARTICLES, e.target.checked);
       });
     }
 
