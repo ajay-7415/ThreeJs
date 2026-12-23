@@ -412,6 +412,7 @@ export class TrackManager {
       const chunkS = alignedStart + i * this.segmentLength;
       this.ribbonBuilder.deformChunk(this.chunks[i], chunkS, this.spline);
     }
+    this.megacity.reset(this.spline);
   }
 
   /**

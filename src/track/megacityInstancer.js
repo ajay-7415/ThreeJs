@@ -31,7 +31,7 @@ export class MegacityInstancer {
     this.billboardMaterial = null;
   }
 
-  init(windowMaterial, accentColorHex = 0x00ffff, spline = null) {
+  init(windowMaterial, accentColorHex, spline) {
     // 1. Batched Skyscraper Towers (1 Draw Call for 48 Towers)
     const towerGeo = new THREE.BoxGeometry(1, 1, 1);
     this.towerInstanced = new THREE.InstancedMesh(towerGeo, windowMaterial, this.numTowers);
@@ -45,24 +45,8 @@ export class MegacityInstancer {
       const depth = 12 + (i % 3) * 5 + Math.random() * 6;
       const height = 50 + (i % 6) * 18 + Math.random() * 35;
 
-      let x = side * dist;
-      let y = height * 0.5 - 12;
-      let z = -s;
-
-      if (spline) {
-        spline.evaluateFrame(s, _cityFrame);
-        x = _cityFrame.position.x + _cityFrame.binormal.x * side * dist;
-        y = _cityFrame.position.y + height * 0.5 - 12;
-        z = _cityFrame.position.z + _cityFrame.binormal.z * side * dist;
-      }
-
-      _dummyPos.set(x, y, z);
-      _dummyQuat.identity();
-      _dummyScale.set(width, height, depth);
-      _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-      this.towerInstanced.setMatrixAt(i, _dummyMat);
-
-      this.towers.push({ index: i, s, x, y, z, width, height, depth, side, dist });
+      this.towers.push({ index: i, startS: s, s, width, height, depth, side, dist });
+      this._placeTower(this.towers[i], spline);
     }
 
     this.towerInstanced.instanceMatrix.needsUpdate = true;
@@ -111,32 +95,57 @@ export class MegacityInstancer {
       const dist = 26 + (i % 3) * 6;
       const heightOffset = 14 + (i % 4) * 5;
 
-      let x = side * dist;
-      let y = heightOffset;
-      let z = -s;
-      let yaw = 0;
-
-      if (spline) {
-        spline.evaluateFrame(s, _cityFrame);
-        x = _cityFrame.position.x + _cityFrame.binormal.x * side * dist;
-        y = _cityFrame.position.y + heightOffset;
-        z = _cityFrame.position.z + _cityFrame.binormal.z * side * dist;
-        yaw = _cityFrame.yaw - side * 0.22;
-      }
-
-      _dummyPos.set(x, y, z);
-      _dummyEuler.set(0, yaw, 0);
-      _dummyQuat.setFromEuler(_dummyEuler);
-      _dummyScale.set(1, 1, 1);
-      _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-      this.billboardInstanced.setMatrixAt(i, _dummyMat);
-
-      this.billboards.push({ index: i, s, side, dist, heightOffset });
+      this.billboards.push({ index: i, startS: s, s, side, dist, heightOffset });
+      this._placeBillboard(this.billboards[i], spline);
     }
 
     this.billboardInstanced.instanceMatrix.needsUpdate = true;
     this.billboardInstanced.computeBoundingSphere();
     this.root.add(this.billboardInstanced);
+  }
+
+  /**
+   * Put the city back at the start line. Recycling only moves buildings forward, so without
+   * this a new race keeps the last run's buildings: far ahead, and along the old circuit.
+   */
+  reset(spline) {
+    for (const tower of this.towers) {
+      tower.s = tower.startS;
+      this._placeTower(tower, spline);
+    }
+    for (const board of this.billboards) {
+      board.s = board.startS;
+      this._placeBillboard(board, spline);
+    }
+    this.towerInstanced.instanceMatrix.needsUpdate = true;
+    this.billboardInstanced.instanceMatrix.needsUpdate = true;
+  }
+
+  _placeTower(b, spline) {
+    spline.evaluateFrame(b.s, _cityFrame);
+    _dummyPos.set(
+      _cityFrame.position.x + _cityFrame.binormal.x * b.side * b.dist,
+      _cityFrame.position.y + b.height * 0.5 - 12,
+      _cityFrame.position.z + _cityFrame.binormal.z * b.side * b.dist
+    );
+    _dummyQuat.identity();
+    _dummyScale.set(b.width, b.height, b.depth);
+    _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
+    this.towerInstanced.setMatrixAt(b.index, _dummyMat);
+  }
+
+  _placeBillboard(bd, spline) {
+    spline.evaluateFrame(bd.s, _cityFrame);
+    _dummyPos.set(
+      _cityFrame.position.x + _cityFrame.binormal.x * bd.side * bd.dist,
+      _cityFrame.position.y + bd.heightOffset,
+      _cityFrame.position.z + _cityFrame.binormal.z * bd.side * bd.dist
+    );
+    _dummyEuler.set(0, _cityFrame.yaw - bd.side * 0.22, 0);
+    _dummyQuat.setFromEuler(_dummyEuler);
+    _dummyScale.set(1, 1, 1);
+    _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
+    this.billboardInstanced.setMatrixAt(bd.index, _dummyMat);
   }
 
   /**
@@ -160,17 +169,7 @@ export class MegacityInstancer {
       if (b.s < playerS - 45) {
         maxTowerS += 22 + (i % 4) * 4;
         b.s = maxTowerS;
-        spline.evaluateFrame(b.s, _cityFrame);
-
-        b.x = _cityFrame.position.x + _cityFrame.binormal.x * b.side * b.dist;
-        b.y = _cityFrame.position.y + b.height * 0.5 - 12;
-        b.z = _cityFrame.position.z + _cityFrame.binormal.z * b.side * b.dist;
-
-        _dummyPos.set(b.x, b.y, b.z);
-        _dummyQuat.identity();
-        _dummyScale.set(b.width, b.height, b.depth);
-        _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-        this.towerInstanced.setMatrixAt(b.index, _dummyMat);
+        this._placeTower(b, spline);
         towersDirty = true;
       }
     }
@@ -191,18 +190,7 @@ export class MegacityInstancer {
       if (bd.s < playerS - 30) {
         maxBoardS += 64 + (i % 3) * 12;
         bd.s = maxBoardS;
-        spline.evaluateFrame(bd.s, _cityFrame);
-
-        const x = _cityFrame.position.x + _cityFrame.binormal.x * bd.side * bd.dist;
-        const y = _cityFrame.position.y + bd.heightOffset;
-        const z = _cityFrame.position.z + _cityFrame.binormal.z * bd.side * bd.dist;
-
-        _dummyPos.set(x, y, z);
-        _dummyEuler.set(0, _cityFrame.yaw - bd.side * 0.22, 0);
-        _dummyQuat.setFromEuler(_dummyEuler);
-        _dummyScale.set(1, 1, 1);
-        _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-        this.billboardInstanced.setMatrixAt(bd.index, _dummyMat);
+        this._placeBillboard(bd, spline);
         boardsDirty = true;
       }
     }
