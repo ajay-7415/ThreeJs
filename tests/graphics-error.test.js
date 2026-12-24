@@ -14,6 +14,17 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 describe('graphics error screen', () => {
+  it('accepts WebGL 2 and refuses a browser that only has WebGL 1', () => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    vi.stubGlobal('WebGLRenderingContext', class {});
+    vi.stubGlobal('WebGL2RenderingContext', class {});
+    getContext.mockImplementation((type) => (type === 'webgl2' ? null : {}));
+    expect(renderEngine._isWebGLAvailable()).toBe(false);
+    getContext.mockImplementation((type) => (type === 'webgl2' ? {} : null));
+    expect(renderEngine._isWebGLAvailable()).toBe(true);
+    getContext.mockReturnValue(null);
+  });
+
   it('shows over the loading screen when WebGL is missing, and retries', () => {
     const style = document.createElement('style');
     style.textContent = readFileSync('style.css', 'utf8');

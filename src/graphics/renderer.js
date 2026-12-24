@@ -232,11 +232,11 @@ export class RenderEngine {
     }
   }
 
-  _isWebGLAvailable() {
+  _isWebGLAvailable() { // WebGL 2 only: this Three.js version cannot use WebGL 1
     if (typeof window === 'undefined' || typeof document === 'undefined') return false;
     try {
       const c = document.createElement('canvas');
-      return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl')));
+      return !!(window.WebGL2RenderingContext && c.getContext('webgl2'));
     } catch {
       return false;
     }
