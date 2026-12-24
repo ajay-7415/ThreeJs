@@ -13,7 +13,7 @@ import { saveSystem } from '../core/save.js';
 import { trackManager } from '../entities/track.js';
 import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager, BossState } from '../entities/boss.js';
-import { runCredits, runRating } from './runRewards.js';
+import { isLapRace, runCredits, runRating } from './runRewards.js';
 
 class ProgressionEngine {
   constructor() {
@@ -261,7 +261,8 @@ class ProgressionEngine {
       this.currentSector,
       this.elapsedFlightTime,
       null,
-      creditsEarned
+      creditsEarned,
+      !isLapRace(race)
     );
 
     // Calculate Pilot Performance Rating (S+, S, A, B, C)
@@ -278,7 +279,7 @@ class ProgressionEngine {
       maxCombo: `x${this.maxComboReached.toFixed(1)}`,
       creditsEarned,
       rank,
-      isNewRecord: isNewHighScore,
+      isNewHighScore,
     };
   }
 }

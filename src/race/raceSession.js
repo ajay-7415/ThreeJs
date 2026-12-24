@@ -385,15 +385,9 @@ export class RaceSession {
     const lapNumber = t.lapTimesMs.length;
     const sectorsMs = t.sectorTimesMs.slice(-t.sectorsPerLap);
 
-    const isPb = this.pbStore.submit(this.config.modeId, this.circuitId, {
-      lapMs,
-      sectorsMs,
-      shipIndex: this.setup ? this.setup.shipIndex : 0
-    });
-    if (isPb) {
-      this.pb = this.pbStore.get(this.config.modeId, this.circuitId);
-      this.newPersonalBest = true;
-    }
+    // The reference for the next laps at once, but only a finished race saves it.
+    const isPb = !this.pb || lapMs < this.pb.lapMs;
+    if (isPb) this.pb = { lapMs, sectorsMs, shipIndex: this.setup ? this.setup.shipIndex : 0, at: 0 };
     if (this.stats.hitsThisLap === 0) this.stats.cleanLaps++;
     this.stats.hitsThisLap = 0;
 
@@ -421,6 +415,7 @@ export class RaceSession {
       this._finish.position = 1;
     }
 
+    if (this.pb) this.newPersonalBest = this.pbStore.submit(this.config.modeId, this.circuitId, this.pb);
     const best = this.bestLapMs;
     if (best > 0) this.collab.save?.recordCircuitLapTime(this.circuitId, best / 1000);
   }
@@ -471,7 +466,7 @@ export class RaceSession {
       sectorTimesMs: t.sectorTimesMs.slice(),
       sectorsPerLap: t.sectorsPerLap,
       bestLapMs: this.bestLapMs,
-      personalBestMs: this.pb ? this.pb.lapMs : 0,
+      personalBestMs: this.pbStore.get(cfg.modeId, this.circuitId)?.lapMs ?? 0,
       newPersonalBest: this.newPersonalBest,
       nearMisses: this.stats.nearMisses,
       cleanLaps: this.stats.cleanLaps,

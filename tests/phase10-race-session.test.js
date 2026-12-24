@@ -155,6 +155,21 @@ describe('RaceSession', () => {
     expect(session.result.personalBestMs).toBeLessThan(session.result.bestLapMs);
   });
 
+  it('saves the best lap of a finished race only', () => {
+    const { session, storage } = ctx;
+    session.configure({ modeId: GameModeId.GRAND_PRIX, laps: 2, countdown: false });
+    session.begin();
+    for (let i = 0; i < Math.ceil((LAP + 50) / (100 * STEP)); i++) session.afterStep(STEP, i * 100 * STEP);
+    const wrecked = session.abandon();
+    expect(wrecked.lapTimesMs).toHaveLength(1);
+    expect(wrecked).toMatchObject({ dnf: true, newPersonalBest: false, personalBestMs: 0 });
+    expect(storage.getItem(PB_STORAGE_KEY)).toBeNull();
+
+    session.begin();
+    drive(session, 80); // slower than the lap that did not count
+    expect(session.result).toMatchObject({ finished: true, newPersonalBest: true, personalBestMs: session.result.bestLapMs });
+  });
+
   it('abandoning a lap race reports a DNF; endless runs are not DNFs', () => {
     const { session } = ctx;
     session.configure({ modeId: GameModeId.GRAND_PRIX, laps: 3, countdown: false });

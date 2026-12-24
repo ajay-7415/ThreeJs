@@ -18,7 +18,7 @@ import { inputSystem } from '../systems/input.js';
 import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
-import { debriefHeading, ordinal } from './debriefHeading.js';
+import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
 
 
 class MenuManager {
@@ -480,8 +480,9 @@ class MenuManager {
     if (this.debriefSubtitle) this.debriefSubtitle.textContent = heading.subtitle;
     if (this.debriefRank) this.debriefRank.textContent = result.rank;
     if (this.debriefNewRecord) {
-      if (result.isNewRecord) this.debriefNewRecord.classList.remove('hidden');
-      else this.debriefNewRecord.classList.add('hidden');
+      const badge = recordBadge(result, raceResult);
+      this.debriefNewRecord.textContent = badge;
+      this.debriefNewRecord.classList.toggle('hidden', !badge);
     }
     if (this.debriefScore) this.debriefScore.textContent = result.score.toLocaleString();
     if (this.debriefDistance) this.debriefDistance.textContent = `${result.distance} KM`;

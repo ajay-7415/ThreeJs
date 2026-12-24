@@ -548,10 +548,12 @@ export class SaveSystem {
    * @param {number} timeSeconds
    * @param {object|null} [extraStats]
    * @param {number} [credits] credits earned (systems/runRewards.js); defaults to the legacy score / 50
+   * @param {boolean} [scoreCounts] false for lap races, which are ranked by time and not by score
+   * @returns {boolean} whether the score is the new best score
    */
-  recordRunResult(score, distance, sectorReached, timeSeconds, extraStats = null, credits = undefined) {
+  recordRunResult(score, distance, sectorReached, timeSeconds, extraStats = null, credits = undefined, scoreCounts = true) {
     let newRecord = false;
-    if (score > this.data.highScore) {
+    if (scoreCounts && score > this.data.highScore) {
       this.data.highScore = Math.floor(score);
       newRecord = true;
     }

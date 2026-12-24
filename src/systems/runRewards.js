@@ -17,7 +17,7 @@ export const SCORE_CREDIT_CAP = 400;
 export const PLACEMENT_SHARE = 0.5;
 
 /**
- * @typedef {{ dnf?: boolean, finished?: boolean, position?: number, finishOrder?: string[], totalLaps?: number }} RaceOutcome
+ * @typedef {{ dnf?: boolean, finished?: boolean, position?: number, finishOrder?: string[], totalLaps?: number, newPersonalBest?: boolean }} RaceOutcome
  */
 
 /**

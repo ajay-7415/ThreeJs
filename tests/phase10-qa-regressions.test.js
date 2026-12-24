@@ -98,6 +98,28 @@ describe('debrief heading', () => {
     const html = src('index.html');
     expect(html).not.toMatch(/STREET CIRCUIT TERMINATED/);
   });
+
+  it('names a record only for a finished race or an endless high score', async () => {
+    const { recordBadge } = await import('../src/ui/debriefHeading.js');
+    const best = { isNewHighScore: true };
+    expect(recordBadge(best, { totalLaps: 3, dnf: true, finished: false, newPersonalBest: true })).toBe('');
+    expect(recordBadge(best, { totalLaps: 3, finished: true, newPersonalBest: false })).toBe('');
+    expect(recordBadge(best, { totalLaps: 3, finished: true, newPersonalBest: true })).toContain('TRACK RECORD');
+    expect(recordBadge(best, { totalLaps: 0, finished: false })).toContain('HIGH SCORE');
+    expect(recordBadge({ isNewHighScore: false }, null)).toBe('');
+  });
+
+  it('keeps the best score for endless runs', async () => {
+    const { progressionEngine } = await import('../src/systems/progression.js');
+    const { saveSystem } = await import('../src/core/save.js');
+    const before = saveSystem.get('highScore');
+    progressionEngine.score = before + 28753;
+    expect(progressionEngine.finalizeRun({ totalLaps: 3, dnf: true, finished: false }).isNewHighScore).toBe(false);
+    expect(saveSystem.get('highScore')).toBe(before);
+    expect(progressionEngine.finalizeRun({ totalLaps: 0 }).isNewHighScore).toBe(true);
+    expect(saveSystem.get('highScore')).toBe(before + 28753);
+    progressionEngine.reset();
+  });
 });
 
 describe('road surface faces up', () => {

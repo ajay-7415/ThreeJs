@@ -1,5 +1,7 @@
 // @ts-check
 /** Debrief card heading: what the results screen says about how the run ended. */
+import { isLapRace } from '../systems/runRewards.js';
+
 export const ordinal = (n) => {
   const t = n % 100;
   if (t >= 11 && t <= 13) return `${n}th`;
@@ -19,4 +21,14 @@ export function debriefHeading(race) {
   const pos = race.position || 1;
   const title = pos === 1 ? 'VICTORY' : pos <= 3 ? `PODIUM // ${ordinal(pos)}` : `FINISHED ${ordinal(pos)}`;
   return { title, subtitle: `RACE TELEMETRY // ${where}`, alert: false };
+}
+
+/**
+ * The record a run set, or '' for none: the best lap of a finished race, or the score of an endless run.
+ * @param {{ isNewHighScore: boolean }} run
+ * @param {{ totalLaps?: number, finished?: boolean, newPersonalBest?: boolean }|null} race
+ */
+export function recordBadge(run, race) {
+  if (isLapRace(race)) return race.finished && race.newPersonalBest ? '★ NEW TRACK RECORD ★' : '';
+  return run.isNewHighScore ? '★ NEW HIGH SCORE ★' : '';
 }
