@@ -83,7 +83,9 @@ export class RenderEngine {
     this.scene = new THREE.Scene();
     const initPalette = CONFIG.PROGRESSION.SECTOR_PALETTES[0];
     this.scene.background = new THREE.Color(initPalette.skyTop);
-    this.scene.fog = new THREE.FogExp2(initPalette.fog, 0.0085);
+    // Only for cars, traffic and pickups: about as thick as the haze of the city and the road
+    // (track/atmosphere.js), so they do not vanish before the road they are on.
+    this.scene.fog = new THREE.FogExp2(initPalette.fog, 0.0045);
 
     this._buildEnvironmentMap();
 
