@@ -79,7 +79,7 @@ export const HexShieldShader = {
 
       // At rest only a hair-thin outline: the car has to stay visible inside it
       if (awake < 0.01) {
-        gl_FragColor = vec4(baseCol, fresnel * 0.06 * uShieldIntegrity);
+        gl_FragColor = vec4(baseCol, fresnel * 0.02 * uShieldIntegrity);
         return;
       }
 
@@ -89,7 +89,7 @@ export const HexShieldShader = {
       float wave = sin((length(vPosition.xy) + vPosition.z * 0.8 - uTime * 5.0) * 4.0) * 0.5 + 0.5;
 
       float glow = fresnel * 1.2 + hexBorder * (0.12 + 0.35 * wave) * (0.5 + 0.5 * cellPulse) + wave * 0.06;
-      float alpha = clamp(glow * min(awake, 1.4) * (0.4 + 0.6 * uShieldIntegrity) + fresnel * 0.06, 0.0, 0.8);
+      float alpha = clamp(glow * min(awake, 1.4) * (0.4 + 0.6 * uShieldIntegrity) + fresnel * 0.02, 0.0, 0.8);
       vec3 finalCol = mix(baseCol, vec3(1.0), clamp(uImpact * 0.35 * hexBorder, 0.0, 1.0));
 
       gl_FragColor = vec4(finalCol, alpha);

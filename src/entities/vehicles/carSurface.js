@@ -25,7 +25,7 @@ export const SURF = {
   carbon: [0.32, 0.15, 0, 0],
   metal: [0.25, 1, 0, 0],
   rubber: [0.05, 0, 0, 0],
-  lamp: [0, 0, 1.5, 0],
+  lamp: [0, 0, 0.9, 0],
   brake: [0, 0, -1, 0],
   neon: [0, 0, 0, 0.85],
   dimNeon: [0, 0, 0, 0.4]
@@ -96,7 +96,7 @@ export const CarSurfaceShader = {
       // Lacquer is deep: dark where it turns away, its colour mostly comes from what it mirrors
       float light = 0.06 + 0.17 * max(n.y * 0.6 + 0.4, 0.0) + 0.40 * pow(max(dot(n, sun), 0.0), 2.0);
       vec3 c = vColor * light * (0.45 + 0.55 * facing);
-      c += vColor * mirror * vSurf.y * 2.2;
+      c += vColor * (0.55 * pow(1.0 - facing, 1.6) + mirror * 2.2) * vSurf.y; // metallic sheen towards the edges
       c += mirror * vSurf.x * (0.12 + 1.0 * fresnel);
       c += vec3(0.8, 0.92, 1.0) * pow(max(dot(n, normalize(sun + v)), 0.0), 70.0) * vSurf.x * 0.5;
       c = mix(c, vec3(1.0), uFlash * (0.25 + 0.6 * fresnel) * step(vSurf.x, 1.0) * step(0.01, vSurf.x));
@@ -190,9 +190,9 @@ export function createGroundGlowMaterial(neon) {
         float edge = smoothstep(2.7, 1.9, abs(vGround.x)) * smoothstep(-3.4, -2.8, vGround.y);
         float neon = exp(-max(d, 0.0) * 2.4) * edge * smoothstep(3.6, 1.6, vGround.y);
         float behind = max(vGround.y - 2.0, 0.0);
-        float tail = smoothstep(0.0, 0.25, behind) * exp(-behind * 0.75) * smoothstep(4.2, 3.0, behind) * smoothstep(1.35, 0.55, abs(vGround.x));
+        float tail = smoothstep(0.0, 0.7, behind) * exp(-behind * 0.75) * smoothstep(4.2, 3.0, behind) * smoothstep(1.35, 0.55, abs(vGround.x));
         float haze = exp(-pow(fogDensity * vDepth, 2.0)) * uStrength;
-        vec3 light = uColor * neon * 0.26 + vec3(1.0, 0.0, 0.05) * tail * 0.3 * uBrake;
+        vec3 light = uColor * neon * 0.26 + vec3(1.0, 0.0, 0.05) * tail * 0.2 * uBrake;
         gl_FragColor = vec4(light * haze, shadow * 0.88 * haze);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
