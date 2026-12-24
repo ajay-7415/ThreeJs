@@ -396,33 +396,40 @@ class PhysicsSystem {
   /** @returns {boolean} whether the shot is used up; a piercing one flies on */
   _hitsObstacle(b) {
     const { x, y, z } = b.mesh.position;
+    let nearest = null;
     for (let j = 0; j < obstacleManager.obstacles.length; j++) {
       const obs = obstacleManager.obstacles[j];
-      if (!obs.active) continue;
+      if (!obs.active || obs.z > playerVessel.position.z) continue; // gone, or behind the car
 
       const dz = obs.z - Math.max(z, Math.min(obs.z, b.prevZ));
-      if (Math.abs(dz) > 5) continue;
       const dx = obs.x - x;
       const dy = obs.y - y;
       const reach = b.radius + obs.radius;
       if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
 
-      obs.health -= b.damage;
-      eventBus.emit(Events.HIT_MARKER);
-      if (obs.health <= 0) {
-        obs.active = false;
-        obs.mesh.visible = false;
-        particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
-        this.triggerHitStop(0.035);
-        playerVessel.rechargeEmp(16);
-        eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
-        eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
-      } else {
-        particleSystem.spawnExplosion(x, y, z, 8);
-      }
-      if (!b.piercing) return true;
+      if (b.piercing) this._damageObstacle(obs, b.damage, x, y, z);
+      else if (!nearest || obs.z > nearest.z) nearest = obs;
     }
-    return false;
+    if (!nearest) return false;
+    this._damageObstacle(nearest, b.damage, x, y, z);
+    return true;
+  }
+
+  /** Weapon damage to traffic or a hazard; sparks fly at x, y, z when it holds. */
+  _damageObstacle(obs, damage, x, y, z) {
+    obs.health -= damage;
+    eventBus.emit(Events.HIT_MARKER);
+    if (obs.health > 0) {
+      particleSystem.spawnExplosion(x, y, z, 8);
+      return;
+    }
+    obs.active = false;
+    obs.mesh.visible = false;
+    particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
+    this.triggerHitStop(0.035);
+    playerVessel.rechargeEmp(16);
+    eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
+    eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
   }
 }
 

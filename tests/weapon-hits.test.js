@@ -7,6 +7,7 @@ import { obstacleManager, EntityType } from '../src/entities/obstacles.js';
 import { bossManager, BossState } from '../src/entities/boss.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { eventBus, Events } from '../src/core/eventBus.js';
+import { grandPrixGrid } from '../src/ai/grandPrixGrid.js';
 import { gameModeDirector } from '../src/modes/gameModes.js';
 import { CONFIG, GameModeId, WeaponId } from '../src/config/constants.js';
 
@@ -46,13 +47,17 @@ function step(count) {
   for (let i = 0; i < count; i++) physicsSystem.step(STEP + 1e-9, drive, 0);
 }
 
-/** A drone in the car's lane that does not move. */
-function drone(ahead) {
-  const obs = obstacleManager.obstacles.find((o) => o.type === EntityType.CYBER_DRONE && !o.active);
+/** Something on the road that does not move, `lane` metres to the right of the car's lane. */
+function place(type, ahead, lane = 0) {
+  const obs = obstacleManager.obstacles.find((o) => o.type === type && !o.active);
   const track = trackSpline.evaluateFrame(playerVessel.physics.s + ahead);
-  Object.assign(obs, { active: true, health: 1, patrolSpeed: 0, laneOffset: 0, x: track.position.x, y: track.position.y + 1.2, z: -(playerVessel.physics.s + ahead) });
+  Object.assign(obs, {
+    active: true, health: type === EntityType.CYBER_DRONE ? 1 : 2, patrolSpeed: 0, forwardSpeed: 0, laneOffset: lane,
+    x: track.position.x + lane, y: track.position.y + 1.2, z: -(playerVessel.physics.s + ahead)
+  });
   return obs;
 }
+const drone = (ahead, lane) => place(EntityType.CYBER_DRONE, ahead, lane);
 
 describe('shots hit what is in front of the car', () => {
   it('the plasma cannon destroys a drone and the bolt is used up', () => {
@@ -107,5 +112,25 @@ describe('shots hit what is in front of the car', () => {
       bossManager.position.set(track.position.x, track.position.y + 4.5, playerVessel.position.z - 48);
     }
     expect(bossManager.coreHealth).toBeLessThan(before);
+  });
+});
+
+describe('which target a shot takes', () => {
+  it('a bolt that reaches two targets in one step hits the nearer one', () => {
+    // pool order must not decide: the far one comes first in the pool
+    const far = drone(31.5);
+    const near = drone(30);
+    weaponSystem.firePrimary(playerVessel);
+    step(25);
+    expect([near.active, far.active]).toEqual([false, true]);
+  });
+
+  it('no shot hits a target behind the car', () => {
+    const behind = place(EntityType.LASER_BARRIER, -0.6);
+    behind.y += 2.6; // over the roof, so the car does not touch it
+    weaponSystem.firePrimary(playerVessel);
+    weaponSystem.fireSecondary(playerVessel);
+    step(3);
+    expect(behind.health).toBe(2);
   });
 });
