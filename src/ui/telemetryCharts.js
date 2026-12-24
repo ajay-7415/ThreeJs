@@ -52,37 +52,25 @@ export class TelemetryCharts {
       return;
     }
 
-    // 1. Cyber Dark Background with Gridlines
-    ctx.fillStyle = '#060a12';
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.08)';
+    // The names of the curves are in the page, above the canvas.
+    ctx.strokeStyle = '#ffffff1f';
     ctx.lineWidth = 1;
-    const gridCols = 8;
-    const gridRows = 4;
-    for (let c = 1; c < gridCols; c++) {
-      const gx = (c / gridCols) * width;
+    for (let row = 1; row < 4; row++) {
+      const y = Math.round((row / 4) * height) + 0.5;
       ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, height);
-      ctx.stroke();
-    }
-    for (let r = 1; r < gridRows; r++) {
-      const gy = (r / gridRows) * height;
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.lineTo(width, gy);
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
       ctx.stroke();
     }
 
     // Graph plotting bounds
-    const padX = 14;
-    const padY = 16;
+    const padX = 0;
+    const padY = 4;
     const plotW = width - padX * 2;
     const plotH = height - padY * 2;
 
-    // 2. Draw Boost Energy Area (Amber Fill)
-    ctx.fillStyle = 'rgba(255, 170, 0, 0.12)';
+    // 2. Draw Boost Energy Area (amber area)
+    ctx.fillStyle = 'rgba(255, 176, 46, 0.35)';
     ctx.beginPath();
     ctx.moveTo(padX, height - padY);
     for (let i = 0; i < count; i++) {
@@ -95,11 +83,9 @@ export class TelemetryCharts {
     ctx.closePath();
     ctx.fill();
 
-    // 3. Draw Shield Integrity Line (Emerald Curve)
-    ctx.strokeStyle = '#00ff88';
+    // 3. Draw Shield Integrity Line (white)
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
-    ctx.shadowColor = 'rgba(0, 255, 136, 0.55)';
-    ctx.shadowBlur = 6;
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const x = padX + (i / (count - 1)) * plotW;
@@ -110,12 +96,10 @@ export class TelemetryCharts {
     }
     ctx.stroke();
 
-    // 4. Draw Speed Curve (Cyan Neon Line)
+    // 4. Draw Speed Curve (accent)
     const peakSpeed = Math.max(120, telemetryMonitor.peakSpeedKmh);
-    ctx.strokeStyle = '#00f0ff';
+    ctx.strokeStyle = '#48f7d6';
     ctx.lineWidth = 2.5;
-    ctx.shadowColor = 'rgba(0, 240, 255, 0.85)';
-    ctx.shadowBlur = 10;
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const x = padX + (i / (count - 1)) * plotW;
@@ -127,26 +111,14 @@ export class TelemetryCharts {
     }
     ctx.stroke();
 
-    // 5. Legend & Labels
-    ctx.shadowBlur = 0;
-    ctx.font = '10px "Orbitron", monospace';
-    ctx.fillStyle = '#00f0ff';
-    ctx.fillText(`SPEED (PEAK ${Math.round(telemetryMonitor.peakSpeedKmh)} KM/H)`, padX + 6, padY + 12);
-    ctx.fillStyle = '#00ff88';
-    ctx.fillText('SHIELD INTEGRITY', padX + 175, padY + 12);
-    ctx.fillStyle = '#ffaa00';
-    ctx.fillText('NITROUS CHARGE', padX + 310, padY + 12);
-
     ctx.restore();
   }
 
   _drawPlaceholder(ctx, width, height) {
-    ctx.fillStyle = '#060a12';
-    ctx.fillRect(0, 0, width, height);
-    ctx.font = '12px "Orbitron", monospace';
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.4)';
+    ctx.font = '600 16px "Rajdhani", sans-serif';
+    ctx.fillStyle = '#c3d2e2';
     ctx.textAlign = 'center';
-    ctx.fillText('NO TELEMETRY RECORDED FOR CURRENT SESSION', width * 0.5, height * 0.5);
+    ctx.fillText('This run was too short to draw', width * 0.5, height * 0.5);
   }
 }
 

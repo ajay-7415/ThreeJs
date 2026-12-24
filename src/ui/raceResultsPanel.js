@@ -36,14 +36,14 @@ export function describeResult(r) {
   const spec = GAME_MODE_SPECS[r.modeId];
   const circuit = r.circuitName ? null : getCircuitById(r.circuitId);
   const where = r.circuitName || (circuit ? circuit.name : r.circuitId);
-  if (r.dnf) return { title: 'DID NOT FINISH', detail: `${spec ? spec.name : r.modeId} // ${where}` };
+  if (r.dnf) return { title: 'DID NOT FINISH', detail: `${spec ? spec.name : r.modeId} · ${where}` };
   if (!r.totalLaps) {
-    return { title: `RUN TIME ${formatRaceTime(r.elapsedMs)}`, detail: `${spec ? spec.name : r.modeId} // ${where}` };
+    return { title: `RUN TIME ${formatRaceTime(r.elapsedMs)}`, detail: `${spec ? spec.name : r.modeId} · ${where}` };
   }
   const pos = spec && spec.hasRivals ? `${ordinal(r.position)} PLACE` : 'FINISHED';
   return {
-    title: `${pos} // ${formatRaceTime(r.finishMs)}`,
-    detail: `${spec ? spec.name : r.modeId} // ${where} // ${r.totalLaps} LAP${r.totalLaps === 1 ? '' : 'S'}`
+    title: `${pos} · ${formatRaceTime(r.finishMs)}`,
+    detail: `${spec ? spec.name : r.modeId} · ${where} · ${r.totalLaps} LAP${r.totalLaps === 1 ? '' : 'S'}`
   };
 }
 
@@ -96,7 +96,7 @@ export class RaceResultsPanel {
     const head = describeResult(result);
     const header = el('div', `race-result-head${result.dnf ? ' dnf' : ''}`);
     header.append(el('div', 'race-result-title', head.title), el('div', 'race-result-detail', head.detail));
-    if (result.newPersonalBest) header.append(el('div', 'race-result-pb', '★ NEW PERSONAL BEST LAP ★'));
+    if (result.newPersonalBest) header.append(el('div', 'race-result-pb', 'NEW PERSONAL BEST LAP'));
     root.appendChild(header);
 
     // Lap table
@@ -137,7 +137,7 @@ export class RaceResultsPanel {
       for (const row of cls) {
         const tr = el('tr', row.isPlayer ? 'is-player' : '');
         const name = el('td', 'driver', row.isPlayer ? 'YOU' : String(row.name || row.callsign || '—'));
-        if (row.color !== undefined && row.color !== null) name.style.color = cssColor(row.color);
+        if (row.color !== undefined && row.color !== null) name.style.borderLeftColor = cssColor(row.color); // dark team colours are hard to read as text
         tr.append(
           el('td', '', `P${row.rank}`),
           name,

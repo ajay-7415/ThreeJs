@@ -1,9 +1,9 @@
 /**
  * CYBERDRIVE 2099: APEX OVERDRIVE — Live Race Overlays & Roguelike Augment Draft Modal
  * GEMINI.md §1.2, §3.3 & §6 Standard:
- * - Live 12-Car Grand Prix Standings Ticker (P1 - P12) with delta gaps
+ * - Standings: the leader, the cars around the player and their gaps to the player
  * - Roguelike 3-Card Augment Draft Modal for sector transitions
- * - Radio Comms Transmission Banner with caller avatars
+ * - Rival radio, in the one place for messages (#hud-messages)
  * - Zero hot-path DOM allocations via element pooling and dirty checking
  */
 
@@ -12,13 +12,31 @@ import { proceduralAudio } from '../audio/synthAudio.js';
 import { gameState, GameState } from '../core/state.js';
 import { raceDirector } from '../systems/raceDirector.js';
 import { GAME_MODE_SPECS } from '../modes/gameModes.js';
+import { GameModeId } from '../config/constants.js';
 
 /**
- * Team colours are stored as Three.js hex numbers (0x00ffff); CSS needs '#00ffff'.
- * @param {number|string} c
+ * A driver's surname: 'KAELEN "ZERO" VANCE' is VANCE.
+ * @param {string} name
  */
-function cssColor(c) {
-  return typeof c === 'number' ? `#${(c >>> 0).toString(16).padStart(6, '0').slice(-6)}` : String(c);
+function shortName(name) {
+  return String(name).trim().split(/\s+/).pop() || '';
+}
+
+/** Rows of the standings: the leader, the car ahead, the player and the car behind. */
+const STANDING_ROWS = 4;
+
+/**
+ * Places worth showing: the leader and the cars next to the player.
+ * @param {number} count
+ * @param {number} player index of the player, or -1
+ * @returns {number[]} indices, first place first
+ */
+export function placesToShow(count, player) {
+  const rows = Math.min(STANDING_ROWS, count);
+  if (player < 0) return Array.from({ length: rows }, (_, i) => i);
+  const near = rows - 1; // next to the leader
+  const from = Math.max(1, Math.min(player - 1, count - near));
+  return [0, ...Array.from({ length: near }, (_, i) => from + i)];
 }
 
 /**
@@ -71,14 +89,13 @@ export class RaceOverlaysUI {
     this.standingsTicker.innerHTML = '';
     this._standingRows = [];
 
-    // Pre-allocate 12 standings rows
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < STANDING_ROWS; i++) {
       const row = document.createElement('div');
       row.className = 'standing-row';
       row.innerHTML = `
-        <span class="st-pos">P${i + 1}</span>
+        <span class="st-pos">${i + 1}</span>
         <span class="st-name">DRIVER</span>
-        <span class="st-gap">+0.0s</span>
+        <span class="st-gap"></span>
       `;
       this.standingsTicker.appendChild(row);
       this._standingRows.push({
@@ -98,8 +115,7 @@ export class RaceOverlaysUI {
       this.showRadioTransmission(
         data.sender || data.name || 'UNKNOWN',
         data.quote || '',
-        data.avatar || '📻',
-        data.color !== undefined ? cssColor(data.color) : '#00ffff'
+        data.avatar || ''
       );
     });
 
@@ -120,6 +136,10 @@ export class RaceOverlaysUI {
     eventBus.on(Events.RACE_SESSION_START, (info) => {
       const spec = info ? GAME_MODE_SPECS[info.modeId] : null;
       this.setRivalHudVisible(!!(spec && spec.hasRivals));
+      // Points and distance are the aim of an endless run; in a lap race only the clock counts.
+      const hud = document.getElementById('hud-overlay');
+      hud?.classList.toggle('is-lap-race', !!(info && info.laps > 0));
+      hud?.classList.toggle('is-solo', info?.modeId === GameModeId.TIME_TRIAL);
     });
 
     // 5. Live Grid Standings Update
@@ -146,49 +166,34 @@ export class RaceOverlaysUI {
     if (!this.standingsTicker || !standings || standings.length === 0) return;
     this.standingsTicker.classList.remove('hidden');
 
-    // Check if standings changed
+    const player = standings.findIndex((entry) => entry.isPlayer);
+    const own = player >= 0 ? gapOf(standings[player]) : 0;
+    const places = placesToShow(standings.length, player);
     let hash = '';
-    const maxEntries = Math.min(this._standingRows.length, standings.length);
-    for (let i = 0; i < maxEntries; i++) {
-      hash += `${standings[i].id}:${Math.round(gapOf(standings[i]) * 10)}|`;
-    }
+    for (const i of places) hash += `${i}:${standings[i].id}:${Math.round((gapOf(standings[i]) - own) * 10)}|`;
     if (hash === this._lastPositionsHash) return;
     this._lastPositionsHash = hash;
 
-    for (let i = 0; i < this._standingRows.length; i++) {
-      const row = this._standingRows[i];
-      if (i < standings.length) {
-        const entry = standings[i];
-        row.el.style.display = 'flex';
-        row.posEl.textContent = `P${i + 1}`;
-        row.nameEl.textContent = entry.name;
-        
-        if (entry.isPlayer) {
-          row.el.classList.add('is-player');
-          row.gapEl.textContent = 'YOU';
-        } else {
-          row.el.classList.remove('is-player');
-          const gap = gapOf(entry);
-          const gapStr = gap >= 0 ? `+${gap.toFixed(1)}s` : `${gap.toFixed(1)}s`;
-          row.gapEl.textContent = gapStr;
-        }
-
-        if (entry.color !== undefined && entry.color !== null) {
-          row.nameEl.style.color = cssColor(entry.color);
-        }
-      } else {
-        row.el.style.display = 'none';
-      }
-    }
+    this._standingRows.forEach((row, n) => {
+      const entry = standings[places[n]];
+      row.el.classList.toggle('hidden', !entry);
+      if (!entry) return;
+      row.el.classList.toggle('is-player', !!entry.isPlayer);
+      row.el.classList.toggle('is-after-gap', n === 1 && places[1] > 1);
+      row.posEl.textContent = String(places[n] + 1);
+      row.nameEl.textContent = entry.isPlayer ? 'YOU' : shortName(entry.name);
+      // Seconds to the player: minus is ahead of you, plus is behind you.
+      const gap = Math.round((gapOf(entry) - own) * 10) / 10;
+      row.gapEl.textContent = entry.isPlayer || player < 0 ? '' : `${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}`;
+    });
   }
 
-  showRadioTransmission(callsign, message, avatar = '📻', color = '#00ffff') {
+  showRadioTransmission(callsign, message, avatar = '') {
     if (!this.radioBanner) return;
 
     if (this.radioAvatar) this.radioAvatar.textContent = avatar;
     if (this.radioCallsign) {
       this.radioCallsign.textContent = callsign;
-      this.radioCallsign.style.color = color;
     }
     if (this.radioMessage) this.radioMessage.textContent = message;
 
@@ -209,22 +214,13 @@ export class RaceOverlaysUI {
   showSectorSplit(sectorIndex, deltaSeconds, splitSeconds = NaN) {
     if (!this.sectorDeltaOverlay) return;
 
-    let text;
-    let color;
-    if (Number.isFinite(deltaSeconds)) {
-      const isAhead = deltaSeconds <= 0;
-      color = isAhead ? '#00ff88' : '#ef4444';
-      text = `SECTOR 0${sectorIndex + 1} SPLIT: ${isAhead ? '-' : '+'}${Math.abs(deltaSeconds).toFixed(2)}s`;
-    } else {
-      color = '#00ffff';
-      text = Number.isFinite(splitSeconds)
-        ? `SECTOR 0${sectorIndex + 1}: ${splitSeconds.toFixed(3)}s`
-        : `SECTOR 0${sectorIndex + 1}`;
-    }
-
-    this.sectorDeltaOverlay.textContent = text;
-    this.sectorDeltaOverlay.style.color = color;
-    this.sectorDeltaOverlay.style.textShadow = `0 0 12px ${color}`;
+    const known = Number.isFinite(deltaSeconds);
+    const behind = known && deltaSeconds > 0;
+    const value = known
+      ? `${behind ? '+' : '−'}${Math.abs(deltaSeconds).toFixed(2)}`
+      : Number.isFinite(splitSeconds) ? splitSeconds.toFixed(2) : '';
+    this.sectorDeltaOverlay.textContent = `SECTOR ${sectorIndex + 1}  ${value}`.trim();
+    this.sectorDeltaOverlay.classList.toggle('is-behind', behind);
     this.sectorDeltaOverlay.classList.remove('hidden');
 
     if (this._deltaTimeout) clearTimeout(this._deltaTimeout);

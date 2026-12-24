@@ -20,9 +20,9 @@
 
 .lb-title,
 .lb-dialog h2 {
-  font-family: var(--font-display);
+  font-family: var(--font-tech);
   font-size: 0.9rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.03em;
   color: var(--neon-cyan);
   margin-bottom: 0.6rem;
 }
@@ -36,9 +36,9 @@
 }
 
 .lb-label {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   opacity: 0.8;
 }
 
@@ -49,8 +49,8 @@
   border-radius: 4px;
   background: rgba(3, 7, 18, 0.7);
   color: #fff;
-  font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  font-family: var(--font-tech);
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
@@ -58,13 +58,13 @@
 .lb-overlay button:focus-visible,
 .lb-overlay select:focus-visible,
 .lb-debrief button:focus-visible {
-  outline: 3px solid var(--neon-amber);
+  outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
 .lb-hint {
   margin-top: 0.4rem;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   opacity: 0.7;
 }
 
@@ -88,8 +88,8 @@
 
 .lb-table caption {
   text-align: left;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   opacity: 0.75;
   padding-bottom: 0.4rem;
 }
@@ -101,14 +101,14 @@
 }
 
 .lb-table thead th {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   opacity: 0.7;
 }
 
 .lb-time {
-  font-family: var(--font-display);
+  font-family: var(--font-tech);
   font-variant-numeric: tabular-nums;
 }
 
@@ -133,7 +133,7 @@
 .lb-ghost-btn,
 .lb-clear-ghost {
   padding: 0.3rem 0.6rem;
-  font-size: 0.7rem;
+  font-size: 0.95rem;
 }
 
 .lb-empty {
@@ -175,7 +175,7 @@
 
 .lb-tab {
   padding: 0.35rem 0.7rem;
-  font-size: 0.75rem;
+  font-size: 0.95rem;
 }
 
 .lb-tab[aria-pressed='true'] {
@@ -185,39 +185,15 @@
 }
 
 .lb-ghost-line {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.85;
 }
 
-/* Ghost delta HUD (src/race/ghostRunner.js) */
-/* Right edge, mid-height: clear of the top HUD row, threat scanner and bottom gauges. */
-.ghost-delta {
-  position: absolute;
-  top: 42%;
-  right: max(1rem, env(safe-area-inset-right));
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.15rem;
-  padding: 0.45rem 0.75rem;
-  pointer-events: none;
-  font-family: var(--font-display);
-}
-
-.ghost-delta-name {
-  font-size: 0.65rem;
-  letter-spacing: 0.14em;
-  color: #7df9ff;
-}
-
-.ghost-delta-value {
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-}
-
-.ghost-delta.is-ahead .ghost-delta-value { color: var(--neon-emerald); }
-.ghost-delta.is-ahead .ghost-delta-value::after { content: ' ▲'; font-size: 0.7em; }
-.ghost-delta.is-behind .ghost-delta-value { color: var(--neon-magenta); }
-.ghost-delta.is-behind .ghost-delta-value::after { content: ' ▼'; font-size: 0.7em; }
+/* Ghost delta HUD (src/race/ghostRunner.js); its place on the screen is in style.css */
+.ghost-delta { display: grid; gap: .1em; }
+.ghost-delta-name { color: #d3dfeb; }
+.ghost-delta-value { font-size: 2.4em; font-weight: 700; line-height: 1; }
+.ghost-delta.is-ahead .ghost-delta-value { color: var(--accent); }
+.ghost-delta.is-behind .ghost-delta-value { color: var(--warn); }
+.ghost-delta.is-ahead .ghost-delta-value::after { content: ' \25B2'; font-size: .5em; }
+.ghost-delta.is-behind .ghost-delta-value::after { content: ' \25BC'; font-size: .5em; }

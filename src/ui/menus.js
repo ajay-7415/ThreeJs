@@ -20,6 +20,7 @@ import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
 import { renderEngine } from '../graphics/renderer.js';
 import { refreshGuideKeys } from './controlsHint.js';
+import { cockpitHUD } from './hud.js';
 import { MenuFocus } from './menuFocus.js';
 import { MenuGamepad } from './menuGamepad.js';
 import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
@@ -61,6 +62,7 @@ class MenuManager {
     this.debriefTitle = document.getElementById('debrief-title');
     this.debriefSubtitle = document.getElementById('debrief-subtitle');
     this.debriefNewRecord = document.getElementById('debrief-new-record');
+    this.debriefMedals = document.getElementById('debrief-medals');
     this.debriefScore = document.getElementById('debrief-score');
     this.debriefDistance = document.getElementById('debrief-distance');
     this.debriefTopSpeed = document.getElementById('debrief-topspeed');
@@ -519,12 +521,18 @@ class MenuManager {
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
     if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;
 
+    if (this.debriefMedals) {
+      const medals = cockpitHUD.notices.earned;
+      this.debriefMedals.textContent = `New medals: ${medals.map((m) => `${m.title} +${m.reward} CR`).join(' · ')}`;
+      this.debriefMedals.classList.toggle('hidden', medals.length === 0);
+    }
+
     this.gameoverScreen.classList.remove('hidden');
 
     // after unhiding, so the chart can measure its box
     if (this.telemetryCanvas) {
       this.telemetryCharts.setCanvas(this.telemetryCanvas);
-      this.telemetryCharts.render(680, 200);
+      this.telemetryCharts.render(680, 130);
     }
   }
 

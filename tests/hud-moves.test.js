@@ -42,7 +42,7 @@ describe('gap warning', () => {
       hud.updateGapWarning({ s, forwardVelocity: 60, isAirborne });
       if (warning.classList.contains('hidden')) return 'off';
       const [message] = [...warning.children].filter((el) => !el.classList.contains('hidden')).map((el) => el.textContent);
-      return { 'GAP AHEAD // GET READY': 'soon', 'JUMP NOW [V]': 'now' }[message];
+      return { 'GAP AHEAD': 'soon', 'JUMP NOW [V]': 'now' }[message];
     };
     hud.refreshKeyHints();
     expect(at(300)).toBe('off');

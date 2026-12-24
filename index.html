@@ -35,11 +35,6 @@
     <canvas id="webgl-canvas"></canvas>
   </div>
 
-  <!-- Accessible Screen Flash Overlay -->
-  <div id="flash-overlay" class="vfx-overlay"></div>
-  <!-- Speed Lines Overlay -->
-  <div id="speed-warp-overlay" class="vfx-overlay"></div>
-
   <!-- Context Lost / Fatal Error Screen -->
   <div id="error-screen" class="screen-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message error-help">
     <div class="glass-card error-card">
@@ -59,7 +54,7 @@
       <div class="progress-bar-container">
         <div id="loading-bar" class="progress-bar-fill"></div>
       </div>
-      <div id="loading-status" class="loading-label">INITIALIZING NEON GRAPHICS PIPELINE...</div>
+      <div id="loading-status" class="loading-label">LOADING...</div>
     </div>
   </div>
 
@@ -67,11 +62,7 @@
   <div id="menu-screen" class="screen-overlay hidden">
     <div class="menu-layout">
       <header class="menu-header">
-        <div class="cyber-logo small"><svg width="42" height="26" viewBox="0 0 42 26" aria-hidden="true"><path fill="currentColor" d="M0 24 13 2h7L7 24zm11 0L24 2h7L18 24z"/><path fill="#42f5db" d="M22 24 35 2h7L29 24z"/></svg>CYBERDRIVE<span>2099</span></div>
-        <nav class="menu-modes" aria-label="Game modes">
-          <button id="btn-career" class="cyber-btn">Career <kbd>C</kbd></button>
-          <button id="btn-editor" class="cyber-btn">Track editor <kbd>T</kbd></button>
-        </nav>
+        <h1 class="cyber-logo">CYBERDRIVE<span>2099</span></h1>
         <div class="header-right-group">
           <div class="credits-display"><span id="player-credits">0</span> CR</div>
           <button id="btn-fullscreen" class="cyber-btn icon-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
@@ -82,7 +73,7 @@
         <section class="hangar-panel glass-card" aria-labelledby="ship-name">
           <div class="panel-header">
             <div class="panel-title">
-              <span class="sector-tag">Vehicle</span>
+              <span class="sector-tag">Your car</span>
               <div class="ship-nav-row">
                 <button id="btn-prev-ship" class="cyber-btn icon-btn" aria-label="Previous car">‹</button>
                 <button id="btn-next-ship" class="cyber-btn icon-btn" aria-label="Next car">›</button>
@@ -141,13 +132,10 @@
         </section>
 
         <section class="race-panel glass-card" aria-labelledby="race-title">
-          <div class="panel-title">
-            <h2 id="race-title" class="sector-tag">Quick race</h2>
-            <span class="finish-flag" aria-hidden="true"></span>
-          </div>
+          <h2 id="race-title">Quick race</h2>
           <div class="hangar-actions">
             <label class="seed-config-row">
-              <span class="custom-label">RACE SEED</span>
+              <span class="custom-label">SEED (OPTIONAL)</span>
               <input type="text" id="input-run-seed" class="cyber-seed-input" placeholder="Random" maxlength="14" title="Reuse a seed to replay the same traffic patterns" />
             </label>
             <button id="btn-launch" class="cyber-btn primary">
@@ -159,9 +147,11 @@
       </main>
 
       <footer class="menu-footer">
-        <nav class="secondary-btn-row" aria-label="Garage and game options">
+        <nav class="secondary-btn-row" aria-label="Career, garage and game options">
+          <button id="btn-career" class="cyber-btn secondary">Career <kbd>C</kbd></button>
           <button id="btn-open-garage" class="cyber-btn secondary">Garage</button>
           <button id="btn-tech-lab" class="cyber-btn secondary">Tech lab</button>
+          <button id="btn-editor" class="cyber-btn secondary">Track editor <kbd>T</kbd></button>
           <button id="btn-achievements" class="cyber-btn secondary">Medals</button>
           <button id="btn-how-to-play" class="cyber-btn secondary">How to play</button>
           <button id="btn-settings" class="cyber-btn secondary">Settings</button>
@@ -177,106 +167,77 @@
 
   <!-- In-Game HUD Overlay -->
   <div id="hud-overlay" class="hud-container hidden">
-    <!-- Top Bar: Scores, Position & Multipliers -->
+    <!-- Top corners: race position on the left; points, distance and combo on the right -->
     <header class="hud-top-bar">
-      <div class="hud-card glass-hud">
-        <div class="hud-meta">SECTOR <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
-        <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
+      <div class="hud-card pos-card hidden" role="group" aria-label="Race position">
+        <div id="hud-position" class="hud-position"><b>12</b><sup>th</sup> / 12</div>
+        <div id="standings-ticker" class="standings-ticker hidden" aria-label="Race standings"></div>
       </div>
 
-      <div class="hud-card glass-hud pos-card">
-        <div class="hud-meta">POSITION <span id="hud-overtakes" class="hud-seed-tag">0 OVERTAKES</span></div>
-        <div id="hud-position" class="hud-val neon-accent">12th / 12</div>
-      </div>
-
-      <div class="hud-card glass-hud score-card">
-        <div class="hud-meta">SCORE</div>
-        <div id="hud-score" class="hud-val big">000000</div>
-      </div>
-
-      <div class="hud-card glass-hud combo-card">
-        <div class="hud-meta">CHAIN MULTIPLIER</div>
-        <div id="hud-combo" class="hud-val combo-val">x1.0</div>
-        <div class="combo-timer-bar"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
+      <div class="hud-card run-card">
+        <div class="score-card">
+          <div id="hud-score" class="hud-val" role="group" aria-label="Score">0</div>
+          <div class="hud-meta"><span id="hud-distance">0.00</span> KM</div>
+        </div>
+        <div class="combo-card is-idle">
+          <div class="hud-meta">COMBO <span id="hud-combo" class="combo-val">x1.0</span></div>
+          <div class="hud-gauge-bar"><div id="hud-combo-bar" class="gauge-fill"></div></div>
+        </div>
+        <!-- What is ahead, only while a boss is there to look for -->
+        <div class="hud-radar-container hidden" role="img" aria-label="Radar">
+          <div class="radar-player-marker"></div>
+          <div id="radar-blips" class="radar-blips-layer"></div>
+        </div>
       </div>
     </header>
 
-    <button type="button" id="btn-race-pause" class="glass-hud" aria-label="Pause race" title="Pause (Esc)">
+    <button type="button" id="btn-race-pause" aria-label="Pause race" title="Pause (Esc)">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M3 2h4v14H3zm8 0h4v14h-4z"/></svg>
     </button>
 
-    <!-- 12-Car Grand Prix Standings Ticker (§6) -->
-    <div id="standings-ticker" class="standings-ticker glass-hud hidden" aria-label="Race standings"></div>
-
-    <!-- Comms Radio Broadcast Banner (§6) -->
-    <div id="radio-banner" class="radio-banner glass-hud hidden">
-      <span id="radio-avatar" class="radio-avatar">📻</span>
-      <div class="radio-content">
-        <span id="radio-callsign" class="radio-callsign">RACE CONTROL</span>
-        <span id="radio-message" class="radio-message">SYSTEMS INITIALIZED</span>
-      </div>
-    </div>
-
-    <!-- Everything shown in the middle of the screen, one below the other: the race clock (raceHud.js)
-         comes first, then the messages in order of urgency. At most three show at a time, two on small screens. -->
+    <!-- Top middle, above the road: the race clock (raceHud.js), the boss, and one message. -->
     <div id="hud-column" class="hud-column">
-      <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
       <div id="boss-hud" class="boss-hud-container hidden">
         <div class="boss-title-row">
-          <span class="boss-badge">FLAGSHIP TARGET</span>
           <span class="boss-name" id="boss-name-text">OMEGA-7 CYBER DREADNOUGHT</span>
-          <span class="boss-phase-tag" id="boss-phase-text">PHASE 1 // DUAL SHIELDS</span>
+          <span id="boss-core-val" class="core-val">100%</span>
         </div>
-        <div class="boss-bars-container">
-          <div class="boss-sub-bars">
-            <div class="boss-gen-bar">
-              <span class="gen-label">LEFT GENERATOR</span>
-              <div class="boss-bar-track"><div id="boss-left-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
-            </div>
-            <div class="boss-gen-bar">
-              <span class="gen-label">RIGHT GENERATOR</span>
-              <div class="boss-bar-track"><div id="boss-right-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
-            </div>
-          </div>
-          <div class="boss-main-bar">
-            <div class="core-header">
-              <span class="core-label">REACTOR CORE INTEGRITY</span>
-              <span id="boss-core-val" class="core-val">100%</span>
-            </div>
-            <div class="boss-bar-track core-track"><div id="boss-core-fill" class="boss-bar-fill core-fill" style="width: 100%;"></div></div>
-          </div>
+        <div class="hud-gauge-bar core-track"><div id="boss-core-fill" class="gauge-fill"></div></div>
+        <div class="boss-sub-bars">
+          <span class="boss-phase-tag" id="boss-phase-text">DESTROY BOTH GENERATORS</span>
+          <div class="hud-gauge-bar" role="img" aria-label="Left shield generator"><div id="boss-left-gen-fill" class="gauge-fill"></div></div>
+          <div class="hud-gauge-bar" role="img" aria-label="Right shield generator"><div id="boss-right-gen-fill" class="gauge-fill"></div></div>
         </div>
       </div>
+      <!-- In order of urgency: only the first one that is not hidden is on screen (hudNotices.js).
+           The lap banner (raceHud.js) goes in front of the sector time. -->
       <div id="hud-messages" class="hud-messages">
-        <div id="hud-restart" class="hud-route-banner hidden">HOLD TO RESTART<div class="hud-dodge-track"><div id="hud-restart-fill" class="hud-dodge-fill"></div></div></div>
-        <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD // GET READY</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
-        <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <div id="hud-gap-warning" class="hud-message is-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
+        <div id="hud-dodge-hint" class="hud-message is-warning hidden">TRAFFIC AHEAD: DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <div id="hud-restart" class="hud-message hidden">HOLD TO RESTART<div class="hud-gauge-bar"><div id="hud-restart-fill" class="gauge-fill"></div></div></div>
+        <div id="boss-warning-banner" class="hud-message is-warning boss-warning-banner hidden"><span id="boss-warning-subtitle">BOSS AHEAD</span></div>
         <!-- First race only (src/ui/controlsHint.js) -->
-        <div id="hud-controls" class="hud-controls hidden"></div>
-        <!-- Red Alert Warning Banner (§6) -->
-        <div id="boss-warning-banner" class="boss-warning-banner hidden">
-          <div class="warning-stripe top"></div>
-          <div class="warning-text-box">
-            <div class="warning-icon">⚠</div>
-            <div class="warning-main">RED ALERT // CAPITAL CLASS THREAT</div>
-            <div id="boss-warning-subtitle" class="warning-sub">CYBER DREADNOUGHT WARPING INTO SECTOR VECTOR</div>
-          </div>
-          <div class="warning-stripe bottom"></div>
+        <div id="hud-controls" class="hud-message hud-controls hidden"></div>
+        <div id="sector-delta-overlay" class="hud-message hidden"></div>
+        <div id="hud-toast" class="hud-message hidden">
+          <span id="hud-toast-title">SECTOR</span>
+          <span id="hud-toast-body" class="hud-message-more"></span>
         </div>
-        <!-- Sector Delta Split Time Overlay (§6) -->
-        <div id="sector-delta-overlay" class="sector-delta-overlay hidden"></div>
-        <!-- Track Split Route Indicator (§6) -->
-        <div id="hud-route-banner" class="hud-route-banner hidden"></div>
-        <!-- Notification Toast Message -->
-        <div id="hud-toast" class="hud-toast hidden">
-          <span id="hud-toast-title">WARNING</span>
-          <span id="hud-toast-body">DENSE HAZARD FIELD DETECTED</span>
+        <div id="hud-callout" class="hud-message is-quiet hidden"></div>
+        <div id="radio-banner" class="hud-message is-quiet hidden">
+          <span id="radio-avatar" class="radio-avatar"></span>
+          <span id="radio-callsign">RACE CONTROL</span>
+          <span id="radio-message" class="hud-message-more"></span>
+        </div>
+        <div id="hud-achievement-toast" class="hud-message is-quiet hidden">
+          <span class="hud-message-more">MEDAL</span>
+          <span id="ach-toast-title"></span>
         </div>
       </div>
     </div>
 
-    <!-- Center Crosshair, Hit Marker & Graze Indicator -->
-    <div id="hud-crosshair" class="hud-reticle">
+    <!-- Aim: brackets while shooting or locked on, a tick for each hit -->
+    <div id="hud-crosshair" class="hud-reticle is-idle">
       <div class="reticle-center"></div>
       <div class="reticle-bracket left"></div>
       <div class="reticle-bracket right"></div>
@@ -286,77 +247,37 @@
         <span class="hm-tick bl"></span>
         <span class="hm-tick br"></span>
       </div>
-      <div id="graze-notice" class="graze-popup hidden">NEAR MISS +250</div>
-      <div id="hud-floating-layer" class="hud-floating-layer"></div>
     </div>
 
-    <!-- Threat Radar / Minimap -->
-    <div class="hud-radar-container glass-hud">
-      <div class="radar-header">THREAT SCANNER</div>
-      <div class="radar-display">
-        <div class="radar-sweep"></div>
-        <div class="radar-player-marker"></div>
-        <div id="radar-blips" class="radar-blips-layer"></div>
-      </div>
-    </div>
-
-    <!-- Bottom Dashboard Cockpit Gauges -->
+    <!-- Bottom corners: the state of the car on the left, speed and boost on the right -->
     <footer class="hud-bottom-bar">
-      <!-- Shield Matrix -->
-      <div class="hud-gauge-group glass-hud">
-        <div class="gauge-header">
-          <span>SHIELD</span>
-          <span id="hud-shield-val">100%</span>
+      <div class="hud-corner is-left">
+        <div class="weapons-gauge-group is-idle">
+          <div class="gauge-header"><span>HEAT</span><span id="hud-heat-val">0%</span></div>
+          <div class="hud-gauge-bar"><div id="hud-heat-bar" class="gauge-fill"></div></div>
+          <div class="gauge-header"><span>AMMO</span><span id="hud-ammo-val">6/6</span></div>
         </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-shield-bar" class="gauge-fill shield-fill"></div>
+        <div class="shield-group">
+          <div class="gauge-header"><span>SHIELD</span><span id="hud-shield-val">100%</span></div>
+          <div class="hud-gauge-bar"><div id="hud-shield-bar" class="gauge-fill"></div></div>
         </div>
       </div>
 
-      <!-- Speedometer & Mach Meter -->
-      <div class="hud-center-speed glass-hud">
-        <div class="speed-number">
-          <span id="hud-speed-digits">000</span>
+      <div class="hud-corner is-right">
+        <div class="hud-ready">
+          <div id="hud-dodge" class="hud-dodge is-ready">
+            <span id="hud-dodge-label">DODGE<span class="key-hint" data-key="dodge"></span></span>
+            <div class="hud-gauge-bar"><div id="hud-dodge-fill" class="gauge-fill"></div></div>
+          </div>
+          <div id="hud-emp" class="hud-emp">EMP READY<span class="key-hint" data-key="emp"></span></div>
+        </div>
+        <div class="hud-center-speed">
+          <span id="hud-speed-digits">0</span>
           <span class="speed-unit">KM/H</span>
         </div>
-        <div class="mach-badge" id="hud-mach-text">SUBSONIC</div>
-        <div class="distance-ticker">DIST: <span id="hud-distance">0.00</span> KM</div>
-        <div id="hud-dodge" class="hud-dodge is-ready">
-          <span id="hud-dodge-label">DODGE<span class="key-hint" data-key="dodge"></span></span>
-          <div class="hud-dodge-track"><div id="hud-dodge-fill" class="hud-dodge-fill"></div></div>
-        </div>
-      </div>
-
-      <!-- Overdrive / Boost Capacitor & EMP Nova Matrix -->
-      <div class="hud-gauge-group glass-hud dual-gauge-group">
-        <div class="gauge-header">
-          <span>BOOST</span>
-          <span id="hud-boost-val">100%</span>
-        </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-boost-bar" class="gauge-fill boost-fill"></div>
-        </div>
-        <div class="gauge-header emp-header">
-          <span>EMP</span>
-          <span id="hud-emp-val">50%</span>
-        </div>
-        <div class="hud-gauge-bar emp-gauge-bar">
-          <div id="hud-emp-bar" class="gauge-fill emp-fill" style="width: 50%;"></div>
-        </div>
-      </div>
-
-      <!-- Tactical Weapons Heat & Ordnance Matrix -->
-      <div class="hud-gauge-group glass-hud weapons-gauge-group">
-        <div class="gauge-header">
-          <span>WEAPON HEAT</span>
-          <span id="hud-heat-val">0%</span>
-        </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-heat-bar" class="gauge-fill heat-fill"></div>
-        </div>
-        <div class="gauge-header ammo-header">
-          <span>ORDNANCE AMMO</span>
-          <span id="hud-ammo-val">6 / 6</span>
+        <div class="boost-group">
+          <div class="hud-gauge-bar"><div id="hud-boost-bar" class="gauge-fill"></div></div>
+          <div class="gauge-header"><span>BOOST</span><span id="hud-boost-val">100%</span></div>
         </div>
       </div>
     </footer>
@@ -365,33 +286,24 @@
     <div id="mobile-controls" class="mobile-controls-layer">
       <button type="button" class="touch-zone touch-left" id="touch-left-btn" aria-label="Steer left">◄</button>
       <button type="button" class="touch-zone touch-right" id="touch-right-btn" aria-label="Steer right">►</button>
+      <button type="button" class="touch-zone touch-emp" id="touch-emp-btn" aria-label="EMP">EMP</button>
       <button type="button" class="touch-zone touch-jump" id="touch-jump-btn" aria-label="JUMP">JUMP</button>
       <button type="button" class="touch-zone touch-dodge" id="touch-dodge-btn" aria-label="DODGE">DODGE</button>
-      <button type="button" class="touch-zone touch-emp" id="touch-emp-btn" aria-label="EMP">EMP</button>
-      <button type="button" class="touch-zone touch-boost" id="touch-boost-btn" aria-label="BOOST">BOOST</button>
       <button type="button" class="touch-zone touch-fire" id="touch-fire-btn" aria-label="FIRE">FIRE</button>
+      <button type="button" class="touch-zone touch-boost" id="touch-boost-btn" aria-label="BOOST">BOOST</button>
     </div>
-
-    <!-- Achievement Unlocked Banner -->
-    <div id="hud-achievement-toast" class="hud-achievement-toast hidden">
-      <div class="ach-toast-icon">🏆</div>
-      <div class="ach-toast-text">
-        <div class="ach-toast-tag">PILOT MEDAL UNLOCKED</div>
-        <div id="ach-toast-title" class="ach-toast-title">HYPERDRIVE INITIATE</div>
-      </div>
-    </div>
-
   </div>
 
   <!-- Pause Menu Screen -->
   <div id="pause-screen" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="glass-card modal-card">
       <h2 id="pause-title" class="glitch-title">RACE PAUSED</h2>
+      <p class="pause-race"><span id="hud-sector"></span><span>Seed <span id="hud-seed"></span></span></p>
       <div class="pause-options">
-        <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME RACE</button>
+        <button id="btn-resume" class="cyber-btn primary huge">RESUME RACE</button>
         <button id="btn-pause-controls" class="cyber-btn secondary">CONTROLS</button>
-        <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
-        <button id="btn-pause-fullscreen" class="cyber-btn secondary">TOGGLE FULLSCREEN</button>
+        <button id="btn-pause-settings" class="cyber-btn secondary">SETTINGS</button>
+        <button id="btn-pause-fullscreen" class="cyber-btn secondary">FULLSCREEN</button>
         <button id="btn-restart" class="cyber-btn secondary">RESTART RACE</button>
         <button id="btn-quit-hangar" class="cyber-btn outline">RETURN TO GARAGE</button>
       </div>
@@ -407,7 +319,7 @@
       </div>
 
       <div class="rank-display">
-        <span class="rank-label">DRIVER RATING</span>
+        <span class="rank-label">RATING</span>
         <div id="debrief-rank" class="rank-letter">A+</div>
         <div id="debrief-new-record" class="new-record-badge hidden"></div>
       </div>
@@ -430,40 +342,41 @@
           <span id="debrief-overtakes" class="stat-value neon-accent">0 (12th)</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">HAZARDS CLEARED</span>
+          <span class="stat-name">TARGETS DESTROYED</span>
           <span id="debrief-drones" class="stat-value">0</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">ENERGY CELLS HARVESTED</span>
+          <span class="stat-name">ENERGY COLLECTED</span>
           <span id="debrief-orbs" class="stat-value neon-accent">0</span>
         </div>
         <div class="stat-box">
-          <span class="stat-name">MAX COMBO MULTIPLIER</span>
+          <span class="stat-name">BEST COMBO</span>
           <span id="debrief-maxcombo" class="stat-value">x1.0</span>
         </div>
         <div class="stat-box">
           <span class="stat-name">CREDITS EARNED</span>
-          <span id="debrief-credits" class="stat-value" style="color: #ff9900;">+0 CR</span>
+          <span id="debrief-credits" class="stat-value">+0 CR</span>
         </div>
       </div>
+
+      <p id="debrief-medals" class="hidden"></p>
 
       <!-- Post-Race 2D Canvas Telemetry Graph -->
       <div class="debrief-chart-container">
         <div class="chart-header">
-          <span>RACE TELEMETRY DIAGNOSTICS</span>
+          <span>YOUR RUN</span>
           <span class="chart-legend">
             <span class="leg-item leg-spd">SPEED</span>
             <span class="leg-item leg-shd">SHIELD</span>
             <span class="leg-item leg-bst">BOOST</span>
-            <span class="leg-item leg-cmb">COMBO</span>
           </span>
         </div>
         <canvas id="telemetry-canvas" width="680" height="200" class="telemetry-canvas"></canvas>
       </div>
 
       <div class="debrief-actions">
-        <button id="btn-quick-restart" class="cyber-btn primary huge glow-pulse">REDEPLOY VESSEL [SPACE]</button>
-        <button id="btn-debrief-hangar" class="cyber-btn secondary">RETURN TO HANGAR</button>
+        <button id="btn-quick-restart" class="cyber-btn primary huge">RACE AGAIN</button>
+        <button id="btn-debrief-hangar" class="cyber-btn secondary">MAIN MENU</button>
       </div>
     </div>
   </div>
@@ -473,8 +386,8 @@
     <div class="glass-card modal-card techlab-card">
       <div class="panel-header">
         <div>
-          <h2 id="techlab-title">TECH LAB // VESSEL UPGRADES</h2>
-          <div class="modal-sub">AVAILABLE CREDITS: <span id="techlab-credits" class="neon-accent">0</span> CR</div>
+          <h2 id="techlab-title">TECH LAB</h2>
+          <div class="modal-sub">Credits: <span id="techlab-credits" class="neon-accent">0</span> CR</div>
         </div>
         <button id="btn-close-techlab" class="close-x-btn" aria-label="Close tech lab">✕</button>
       </div>
@@ -546,19 +459,19 @@
       <div class="settings-content">
         <!-- Audio Category -->
         <div class="setting-group">
-          <h3>AUDIO MIXER (WEB AUDIO API)</h3>
+          <h3>SOUND</h3>
           <div class="slider-row">
             <label for="vol-master">MASTER VOLUME</label>
             <input type="range" id="vol-master" min="0" max="100" value="85" />
             <span id="vol-master-txt">85%</span>
           </div>
           <div class="slider-row">
-            <label for="vol-music">SYNTHWAVE MUSIC</label>
+            <label for="vol-music">MUSIC</label>
             <input type="range" id="vol-music" min="0" max="100" value="80" />
             <span id="vol-music-txt">80%</span>
           </div>
           <div class="slider-row">
-            <label for="vol-sfx">SOUND EFFECTS (SFX)</label>
+            <label for="vol-sfx">SOUND EFFECTS</label>
             <input type="range" id="vol-sfx" min="0" max="100" value="90" />
             <span id="vol-sfx-txt">90%</span>
           </div>
@@ -568,7 +481,7 @@
         <div class="setting-group">
           <h3>GRAPHICS</h3>
           <div class="choice-row">
-            <span>QUALITY PRESET</span>
+            <span>QUALITY</span>
             <div class="btn-toggle-group" id="quality-selector" role="group" aria-label="Quality preset">
               <button class="toggle-btn" data-quality="low">LOW</button>
               <button class="toggle-btn" data-quality="med">MED</button>
@@ -577,11 +490,11 @@
             </div>
           </div>
           <div class="toggle-row">
-            <label for="toggle-bloom">UNREAL BLOOM (NEON GLOW)</label>
+            <label for="toggle-bloom">NEON GLOW</label>
             <input type="checkbox" id="toggle-bloom" checked />
           </div>
           <div class="toggle-row">
-            <label for="toggle-particles">WARP SPEED LINES & DEBRIS</label>
+            <label for="toggle-particles">SPEED LINES AND DEBRIS</label>
             <input type="checkbox" id="toggle-particles" checked />
           </div>
         </div>
@@ -599,14 +512,14 @@
             <span id="slider-shake-txt">80%</span>
           </div>
           <div class="slider-row">
-            <label for="slider-fov">BASE FIELD OF VIEW (FOV)</label>
+            <label for="slider-fov">FIELD OF VIEW</label>
             <input type="range" id="slider-fov" min="60" max="85" value="66" />
             <span id="slider-fov-txt">66°</span>
           </div>
           <div class="choice-row">
-            <label for="select-colorblind">COLORBLIND PALETTE FILTER</label>
+            <label for="select-colorblind">COLORBLIND COLORS</label>
             <select id="select-colorblind" class="cyber-select">
-              <option value="none">Standard Cyberpunk Neon</option>
+              <option value="none">Standard</option>
               <option value="deuteranopia">Deuteranopia Safe</option>
               <option value="protanopia">Protanopia Safe</option>
               <option value="tritanopia">Tritanopia Safe</option>
@@ -668,8 +581,8 @@
     <div class="glass-card modal-card techlab-card">
       <div class="panel-header">
         <div>
-          <h2 id="achievements-title">PILOT MEDALS & HONORS</h2>
-          <div class="modal-sub">UNLOCK ACHIEVEMENTS TO EARN BONUS HANGAR CREDITS</div>
+          <h2 id="achievements-title">MEDALS</h2>
+          <div class="modal-sub">Every medal pays credits for your garage</div>
         </div>
         <button id="btn-close-achievements" class="close-x-btn" aria-label="Close medals">✕</button>
       </div>
@@ -750,8 +663,8 @@
     <div class="glass-card modal-card augment-modal-card">
       <div class="panel-header">
         <div>
-          <h2 id="augment-title">CYBER-AUGMENT PROTOCOL</h2>
-          <div class="modal-sub">SELECT 1 COMBAT OVERCLOCK FOR NEXT SECTOR</div>
+          <h2 id="augment-title">CHOOSE AN UPGRADE</h2>
+          <div class="modal-sub">It lasts until the end of this run</div>
         </div>
       </div>
       <div id="augment-cards-container" class="augment-cards-grid"></div>
@@ -782,7 +695,7 @@
         <label class="photo-label" for="photo-dist-slider">DISTANCE: <span id="photo-dist-val">7.2M</span></label>
         <input type="range" id="photo-dist-slider" min="3" max="20" step="0.5" value="7.2" class="cyber-slider" />
       </div>
-      <button id="btn-photo-capture" class="cyber-btn primary huge glow-pulse">CAPTURE HOLO-SNAPSHOT</button>
+      <button id="btn-photo-capture" class="cyber-btn primary huge">CAPTURE HOLO-SNAPSHOT</button>
     </div>
   </div>
 
@@ -791,8 +704,8 @@
     <div class="glass-card modal-card garage-card">
       <div class="panel-header">
         <div>
-          <h2 id="garage-title">GARAGE BAY // HYPERCAR CUSTOMIZER</h2>
-          <div class="modal-sub">AVAILABLE CREDITS: <span id="garage-credits" class="neon-accent">0</span> CR</div>
+          <h2 id="garage-title">GARAGE</h2>
+          <div class="modal-sub">Credits: <span id="garage-credits" class="neon-accent">0</span> CR</div>
         </div>
         <button id="btn-close-garage" class="close-x-btn" aria-label="Close garage">✕</button>
       </div>

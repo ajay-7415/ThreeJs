@@ -1,11 +1,9 @@
 /**
- * CYBERDRIVE 2099 - Glassmorphic Cockpit HUD & Radar Scanner
- * GEMINI.md §6 Standard
- * - High-efficiency DOM updates: only updates text/style when values change
- * - Speedometer, Mach gauge, Overdrive Boost & Shield Matrix
- * - Combo streak multiplier with dynamic decay progress bar
- * - Threat radar scanner rendering upcoming obstacle signatures
- * - Graze popup notification
+ * CYBERDRIVE 2099 - Race HUD
+ * - Always shown: position, speed, boost and shield. Shown when they matter: weapon heat
+ *   while firing, the EMP when it is ready, the combo while it runs, the radar in a boss fight.
+ * - All messages share #hud-messages, which shows the most urgent one (see hudNotices.js)
+ * - Text and styles are written only when a value changes; bars and radar dots move by transform
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
@@ -16,6 +14,8 @@ import { seededRng } from '../core/rng.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { bossManager } from '../entities/boss.js';
 import { inputSystem } from '../systems/input.js';
+import { ordinal } from './debriefHeading.js';
+import { HudNotices } from './hudNotices.js';
 
 /** Seconds before a gap at which the driver is told. */
 const GAP_NOTICE_S = 2;
@@ -26,6 +26,18 @@ const DODGE_HINT_UNTIL_S = 1.4;
 const DODGE_HINT_MIN_SHOWN_S = 0.8;
 const DODGES_TO_LEARN = 3;
 
+/** The weapon readout stays this long after the last shot. */
+const WEAPON_SHOWN_MS = 2500;
+/** Below this the shield is in the warning colour. */
+const LOW_SHIELD = 30;
+const RADAR_RANGE_M = 160;
+const RADAR_SIZE_PX = 96;
+
+/** @param {HTMLElement|null} el @param {number} percent */
+function setBar(el, percent) {
+  if (el) el.style.transform = `scaleX(${Math.max(0, Math.min(100, percent)) / 100})`;
+}
+
 class CockpitHUD {
   constructor() {
     this.container = document.getElementById('hud-overlay');
@@ -34,29 +46,31 @@ class CockpitHUD {
     this.elSector = document.getElementById('hud-sector');
     this.elSeed = document.getElementById('hud-seed');
     this.elPosition = document.getElementById('hud-position');
-    this.elOvertakes = document.getElementById('hud-overtakes');
     this.elScore = document.getElementById('hud-score');
     this.elCombo = document.getElementById('hud-combo');
     this.elComboBar = document.getElementById('hud-combo-bar');
     this.elSpeedDigits = document.getElementById('hud-speed-digits');
-    this.elMach = document.getElementById('hud-mach-text');
+    this.elSpeed = document.querySelector('.hud-center-speed');
     this.elDistance = document.getElementById('hud-distance');
     this.elShieldBar = document.getElementById('hud-shield-bar');
     this.elShieldVal = document.getElementById('hud-shield-val');
     this.elBoostBar = document.getElementById('hud-boost-bar');
     this.elBoostVal = document.getElementById('hud-boost-val');
-    this.elEmpBar = document.getElementById('hud-emp-bar');
-    this.elEmpVal = document.getElementById('hud-emp-val');
     this.elHeatBar = document.getElementById('hud-heat-bar');
     this.elHeatVal = document.getElementById('hud-heat-val');
     this.elAmmoVal = document.getElementById('hud-ammo-val');
+    this.elWeapons = document.querySelector('.weapons-gauge-group');
+    this.elEmp = document.getElementById('hud-emp');
+    this.elTouchEmp = document.getElementById('touch-emp-btn');
+    this.elComboCard = document.querySelector('.combo-card');
+    this.elShield = document.querySelector('.shield-group');
+    this.elRadar = document.querySelector('.hud-radar-container');
     this.elDodge = document.getElementById('hud-dodge');
     /** @type {HTMLElement[]} */
     this.keyHints = [...document.querySelectorAll('.key-hint')];
     this.elDodgeFill = document.getElementById('hud-dodge-fill');
     this.elTouchDodge = document.getElementById('touch-dodge-btn');
     this.elCrosshair = document.getElementById('hud-crosshair');
-    this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elGapWarning = document.getElementById('hud-gap-warning');
     this.elRestart = document.getElementById('hud-restart');
     this.elRestartFill = document.getElementById('hud-restart-fill');
@@ -66,14 +80,11 @@ class CockpitHUD {
     this._dodges = 0;
     this._hintUntil = -1;
     this.elRadarBlips = document.getElementById('radar-blips');
-    this.elGrazePopup = document.getElementById('graze-notice');
     this.elHitmarker = document.getElementById('hud-hitmarker');
-    this.elFloatingLayer = document.getElementById('hud-floating-layer');
     this.elToast = document.getElementById('hud-toast');
     this.elToastTitle = document.getElementById('hud-toast-title');
     this.elToastBody = document.getElementById('hud-toast-body');
-    this.elAchToast = document.getElementById('hud-achievement-toast');
-    this.elAchTitle = document.getElementById('ach-toast-title');
+    this.notices = new HudNotices();
 
     // Boss HUD Elements (§6)
     this.elBossHud = document.getElementById('boss-hud');
@@ -96,10 +107,13 @@ class CockpitHUD {
     this._lastEmp = -1;
     this._lastDodge = -1;
     this._lastCombo = -1;
-    this._grazeTimeout = null;
     this._hitmarkerTimeout = null;
     this._toastTimeout = null;
-    this._achTimeout = null;
+    this._weaponTimeout = null;
+    this._lastAmmo = -1;
+    this._lastHeat = 0;
+    this._overheated = false;
+    this._bossFight = false;
 
     // Pre-allocated blip pool to prevent 60fps DOM allocations (§1.2 & §6)
     this.blipPool = [];
@@ -113,18 +127,6 @@ class CockpitHUD {
       }
     }
 
-    // Pre-allocated floating combat text pool (§1.2 & §3.3)
-    this.floatingPool = [];
-    this.floatingCursor = 0;
-    if (this.elFloatingLayer) {
-      for (let i = 0; i < 8; i++) {
-        const item = document.createElement('div');
-        item.className = 'floating-combat-text hidden';
-        this.elFloatingLayer.appendChild(item);
-        this.floatingPool.push({ el: item, timer: null });
-      }
-    }
-
     this._bindEvents();
   }
 
@@ -133,7 +135,7 @@ class CockpitHUD {
       if (score !== this._lastScore) {
         this._lastScore = score;
         if (this.elScore) {
-          this.elScore.textContent = score.toString().padStart(6, '0');
+          this.elScore.textContent = score.toLocaleString('en-US');
         }
       }
     });
@@ -142,20 +144,9 @@ class CockpitHUD {
       if (speedKmh !== this._lastSpeed) {
         this._lastSpeed = speedKmh;
         if (this.elSpeedDigits) {
-          this.elSpeedDigits.textContent = speedKmh.toString().padStart(3, '0');
+          this.elSpeedDigits.textContent = speedKmh.toString();
         }
-        if (this.elMach) {
-          if (speedKmh > 350) {
-            this.elMach.textContent = 'NITROUS OVERDRIVE';
-            this.elMach.style.color = '#ff007f';
-          } else if (speedKmh > 220) {
-            this.elMach.textContent = 'REDLINE TURBO';
-            this.elMach.style.color = '#ff9900';
-          } else {
-            this.elMach.textContent = 'STREET CRUISE';
-            this.elMach.style.color = '#00ffff';
-          }
-        }
+        this.elSpeed?.classList.toggle('is-fast', speedKmh > 350);
       }
 
       if (distKm !== this._lastDistance) {
@@ -170,14 +161,8 @@ class CockpitHUD {
       const rounded = Math.round(shield);
       if (rounded !== this._lastShield) {
         this._lastShield = rounded;
-        if (this.elShieldBar) {
-          this.elShieldBar.style.width = `${rounded}%`;
-          if (rounded < 30) {
-            this.elShieldBar.style.background = 'linear-gradient(90deg, #ef4444, #f43f5e)';
-          } else {
-            this.elShieldBar.style.background = 'linear-gradient(90deg, #3b82f6, #00ffff)';
-          }
-        }
+        setBar(this.elShieldBar, rounded);
+        this.elShield?.classList.toggle('is-low', rounded < LOW_SHIELD);
         if (this.elShieldVal) {
           this.elShieldVal.textContent = `${rounded}%`;
         }
@@ -189,29 +174,26 @@ class CockpitHUD {
         this._lastCombo = combo;
         if (this.elCombo) {
           this.elCombo.textContent = `x${combo.toFixed(1)}`;
-          this.elCombo.classList.add('glow-pulse');
         }
+        this.elComboCard?.classList.toggle('is-idle', combo <= 1);
       }
-      if (this.elComboBar) {
-        this.elComboBar.style.width = `${progress * 100}%`;
-      }
-    });
-
-    eventBus.on(Events.GRAZE_TRIGGER, () => {
-      if (this.elGrazePopup) {
-        this.elGrazePopup.classList.remove('hidden');
-        if (this._grazeTimeout) clearTimeout(this._grazeTimeout);
-        this._grazeTimeout = setTimeout(() => {
-          this.elGrazePopup.classList.add('hidden');
-        }, 800);
-      }
+      setBar(this.elComboBar, progress * 100);
     });
 
     eventBus.on(Events.SECTOR_CHANGE, (sectorNum, sectorName) => {
       if (this.elSector) {
-        this.elSector.textContent = `0${sectorNum} // ${sectorName}`;
+        this.elSector.textContent = sectorName;
       }
-      this.showToast(`SECTOR 0${sectorNum} ENTERED`, sectorName);
+      this.showToast(sectorName, `SECTOR ${sectorNum}`);
+    });
+
+    // A fresh race: nothing of the last one stays on screen. (Pausing keeps a boss fight as it is.)
+    eventBus.on(Events.RACE_SESSION_START, () => {
+      this._setBossFight(false);
+      this.elBossHud?.classList.add('hidden');
+      this.elBossWarning?.classList.add('hidden');
+      this.elWeapons?.classList.add('is-idle');
+      this.elCrosshair?.classList.add('is-idle');
     });
 
     // Boss Encounter UI Events (§6)
@@ -219,33 +201,26 @@ class CockpitHUD {
       if (this.elBossHud) {
         this.elBossHud.classList.remove('hidden');
       }
+      this._setBossFight(true);
       if (this.elBossName && data.name) {
         this.elBossName.textContent = data.name;
       }
       if (this.elBossPhase) {
-        this.elBossPhase.textContent = 'PHASE 1 // DUAL SHIELDS';
-        this.elBossPhase.style.color = '#00ffff';
+        this.elBossPhase.textContent = 'DESTROY BOTH GENERATORS';
       }
-      this.showBossWarning(`RED ALERT // ${data.name || 'BOSS'} WARPING IN`);
+      this.showBossWarning(`${data.name || 'BOSS'} AHEAD`);
     });
 
     eventBus.on(Events.BOSS_UPDATE, (data) => {
-      if (this.elBossLeftGen) {
-        this.elBossLeftGen.style.width = `${data.leftGenPct}%`;
-      }
-      if (this.elBossRightGen) {
-        this.elBossRightGen.style.width = `${data.rightGenPct}%`;
-      }
-      if (this.elBossCoreFill) {
-        this.elBossCoreFill.style.width = `${data.corePct}%`;
-      }
+      setBar(this.elBossLeftGen, data.leftGenPct);
+      setBar(this.elBossRightGen, data.rightGenPct);
+      setBar(this.elBossCoreFill, data.corePct);
       if (this.elBossCoreVal) {
         this.elBossCoreVal.textContent = `${data.corePct}%`;
       }
       if (this.elBossPhase) {
         if (data.phase === 2) {
-          this.elBossPhase.textContent = 'PHASE 2 // CORE EXPOSED (OVERDRIVE)';
-          this.elBossPhase.style.color = '#ff0055';
+          this.elBossPhase.textContent = 'CORE EXPOSED';
         }
       }
     });
@@ -258,7 +233,8 @@ class CockpitHUD {
       if (this.elBossHud) {
         this.elBossHud.classList.add('hidden');
       }
-      this.showToast('SECTOR BOSS ELIMINATED!', `+${data.scoreBonus} PTS // +${data.creditsBonus} CREDITS`);
+      this._setBossFight(false);
+      this.showToast('BOSS DEFEATED', `+${data.scoreBonus} points · +${data.creditsBonus} credits`);
     });
 
     // EMP Nova Capacitor Update (§4.3)
@@ -268,24 +244,25 @@ class CockpitHUD {
 
     // Weapon Heat & Lockdown Updates
     eventBus.on(Events.WEAPON_HEAT_UPDATE, (heat, isOverheated) => {
-      if (this.elHeatBar) {
-        this.elHeatBar.style.width = `${Math.min(100, Math.round(heat))}%`;
-        if (isOverheated) {
-          this.elHeatBar.classList.add('overheated');
-        } else {
-          this.elHeatBar.classList.remove('overheated');
-        }
-      }
+      const rounded = Math.round(heat);
+      if (rounded === this._lastHeat && isOverheated === this._overheated) return;
+      if (rounded > this._lastHeat && rounded > 0) this._showWeapons();
+      this._lastHeat = rounded;
+      this._overheated = isOverheated;
+      setBar(this.elHeatBar, rounded);
+      this.elWeapons?.classList.toggle('is-overheated', !!isOverheated);
       if (this.elHeatVal) {
-        this.elHeatVal.textContent = isOverheated ? 'LOCKDOWN' : `${Math.round(heat)}%`;
+        this.elHeatVal.textContent = isOverheated ? 'TOO HOT' : `${rounded}%`;
       }
     });
 
     // Secondary Ordnance Ammo Update
     eventBus.on(Events.SECONDARY_AMMO_UPDATE, (ammo, maxAmmo) => {
       if (this.elAmmoVal) {
-        this.elAmmoVal.textContent = `${ammo} / ${maxAmmo}`;
+        this.elAmmoVal.textContent = `${ammo}/${maxAmmo}`;
       }
+      if (ammo < this._lastAmmo) this._showWeapons();
+      this._lastAmmo = ammo;
     });
 
     // Target Lock-On Reticle Status
@@ -303,28 +280,16 @@ class CockpitHUD {
       if (++this._dodges === DODGES_TO_LEARN && !saveSystem.getSetting('dodgeLearned')) saveSystem.setSetting('dodgeLearned', true);
     });
 
-    // Track Split Route Notice
-    // (track/trackFeatures.js emits the running count of upper-skyway entries)
-    eventBus.on(Events.SPLIT_ROUTE_ENTER, () => {
-      if (this.elRouteBanner) {
-        this.elRouteBanner.textContent = 'ROUTE // UPPER SKYWAY EXPRESS';
-        this.elRouteBanner.classList.remove('hidden');
-        setTimeout(() => {
-          if (this.elRouteBanner) this.elRouteBanner.classList.add('hidden');
-        }, 2500);
-      }
-    });
-
     // Live Race Position & Overtake Counter Update
-    eventBus.on(Events.RACE_POSITION_UPDATE, (pos, total, overtakes) => {
-      if (this.elPosition) {
-        const suffix = pos === 1 ? 'st' : (pos === 2 ? 'nd' : (pos === 3 ? 'rd' : 'th'));
-        this.elPosition.textContent = `${pos}${suffix} / ${total}`;
-        this.elPosition.style.color = pos === 1 ? '#00ff66' : (pos <= 3 ? '#ff9900' : '#00ffff');
-      }
-      if (this.elOvertakes) {
-        this.elOvertakes.textContent = `${overtakes} OVERTAKES`;
-      }
+    eventBus.on(Events.RACE_POSITION_UPDATE, (pos, total) => {
+      if (!this.elPosition || (pos === this._lastPos && total === this._lastTotal)) return;
+      this._lastPos = pos;
+      this._lastTotal = total;
+      const place = document.createElement('b');
+      place.textContent = String(pos);
+      const suffix = document.createElement('sup');
+      suffix.textContent = ordinal(pos).slice(String(pos).length);
+      this.elPosition.replaceChildren(place, suffix, ` / ${total}`);
     });
 
     // Hit Marker Reticle Flash (§3.3)
@@ -337,40 +302,23 @@ class CockpitHUD {
         }, 140);
       }
     });
+  }
 
-    // Pooled Floating Combat Text (§1.2 & §3.3)
-    eventBus.on(Events.FLOATING_TEXT, (text, colorHex) => {
-      if (this.floatingPool.length === 0) return;
-      const slot = this.floatingPool[this.floatingCursor];
-      this.floatingCursor = (this.floatingCursor + 1) % this.floatingPool.length;
+  /** The weapon readout is on screen only around the time it is used. */
+  _showWeapons() {
+    this.elWeapons?.classList.remove('is-idle');
+    this.elCrosshair?.classList.remove('is-idle');
+    clearTimeout(this._weaponTimeout);
+    this._weaponTimeout = setTimeout(() => {
+      this.elWeapons?.classList.add('is-idle');
+      this.elCrosshair?.classList.add('is-idle');
+    }, WEAPON_SHOWN_MS);
+  }
 
-      if (slot.timer) clearTimeout(slot.timer);
-      slot.el.textContent = text;
-      slot.el.style.color = colorHex || '#00ffff';
-      slot.el.style.textShadow = `0 0 10px ${colorHex || '#00ffff'}`;
-      slot.el.classList.remove('hidden');
-      // Re-trigger CSS animation cleanly
-      slot.el.style.animation = 'none';
-      void slot.el.offsetWidth;
-      slot.el.style.animation = '';
-
-      slot.timer = setTimeout(() => {
-        slot.el.classList.add('hidden');
-      }, 750);
-    });
-
-    // Achievement Medal Toast (§6)
-    eventBus.on(Events.ACHIEVEMENT_UNLOCKED, (ach) => {
-      if (!this.elAchToast) return;
-      if (this.elAchTitle) {
-        this.elAchTitle.textContent = `${ach.title} (+${ach.reward} CR)`;
-      }
-      this.elAchToast.classList.remove('hidden');
-      if (this._achTimeout) clearTimeout(this._achTimeout);
-      this._achTimeout = setTimeout(() => {
-        this.elAchToast.classList.add('hidden');
-      }, 3600);
-    });
+  /** @param {boolean} active */
+  _setBossFight(active) {
+    this._bossFight = active;
+    this.elRadar?.classList.toggle('hidden', !active);
   }
 
   showBossWarning(subtitle) {
@@ -390,9 +338,7 @@ class CockpitHUD {
     const rounded = Math.round(boost);
     if (rounded !== this._lastBoost) {
       this._lastBoost = rounded;
-      if (this.elBoostBar) {
-        this.elBoostBar.style.width = `${rounded}%`;
-      }
+      setBar(this.elBoostBar, rounded);
       if (this.elBoostVal) {
         this.elBoostVal.textContent = `${rounded}%`;
       }
@@ -474,82 +420,46 @@ class CockpitHUD {
     const rounded = Math.round(emp);
     if (rounded !== this._lastEmp) {
       this._lastEmp = rounded;
-      if (this.elEmpBar) {
-        this.elEmpBar.style.width = `${rounded}%`;
-        if (rounded >= 100) {
-          this.elEmpBar.classList.add('emp-ready');
-        } else {
-          this.elEmpBar.classList.remove('emp-ready');
-        }
-      }
-      if (this.elEmpVal) {
-        this.elEmpVal.textContent = rounded >= 100 ? 'READY' : `${rounded}%`;
-      }
+      const ready = rounded >= 100;
+      this.elEmp?.classList.toggle('is-idle', !ready);
+      this.elTouchEmp?.classList.toggle('is-charging', !ready);
     }
   }
 
+  /**
+   * What is ahead, while a boss is there to look for.
+   * @param {number} playerX
+   * @param {number} playerZ
+   */
   updateRadar(playerX, playerZ) {
-    if (!this.elRadarBlips || this.blipPool.length === 0) return;
-
-    const scanRange = 160;
-    let blipIdx = 0;
-
-    // 1. Plot Mega Boss Flagship signature if active
-    if (bossManager.active && blipIdx < this.blipPool.length) {
-      const dz = bossManager.root.position.z - playerZ;
-      if (dz < 0 && dz > -scanRange) {
-        const blip = this.blipPool[blipIdx++];
-        const relX = bossManager.root.position.x - playerX;
-        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
-        const radarX = Math.max(8, Math.min(92, (relX / 16) * 40 + 50)).toFixed(1);
-        blip.className = 'radar-blip blip-boss';
-        blip.style.left = `${radarX}%`;
-        blip.style.top = `${radarY}%`;
-        blip.style.display = 'block';
-      }
+    if (!this._bossFight || this.blipPool.length === 0) return;
+    this._blips = 0;
+    if (bossManager.active) this._plot('blip-boss', bossManager.root.position.x - playerX, bossManager.root.position.z - playerZ);
+    for (const o of obstacleManager.obstacles) {
+      if (o.active) this._plot(o.type === EntityType.RIVAL_CAR ? 'blip-rival' : 'blip-hazard', o.x - playerX, o.z - playerZ);
     }
-
-    // 2. Plot Obstacles & Collectibles with Colorblind-Safe Shape Coding (§6 & §8)
-    for (let i = 0; i < obstacleManager.obstacles.length; i++) {
-      const obs = obstacleManager.obstacles[i];
-      if (!obs.active) continue;
-
-      const dz = obs.z - playerZ; // negative = ahead
-      if (dz < 0 && dz > -scanRange && blipIdx < this.blipPool.length) {
-        const blip = this.blipPool[blipIdx++];
-        const relX = obs.x - playerX;
-        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
-        const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
-        blip.className = obs.type === EntityType.RIVAL_CAR
-          ? 'radar-blip blip-rival'
-          : 'radar-blip blip-hazard';
-        blip.style.left = `${radarX}%`;
-        blip.style.top = `${radarY}%`;
-        blip.style.display = 'block';
-      }
+    for (const c of obstacleManager.collectibles) {
+      if (c.active) this._plot('blip-orb', c.x - playerX, c.z - playerZ);
     }
+    for (let i = this._blips; i < this.blipPool.length; i++) this.blipPool[i].style.display = 'none';
+  }
 
-    for (let i = 0; i < obstacleManager.collectibles.length; i++) {
-      const col = obstacleManager.collectibles[i];
-      if (!col.active) continue;
-
-      const dz = col.z - playerZ;
-      if (dz < 0 && dz > -scanRange && blipIdx < this.blipPool.length) {
-        const blip = this.blipPool[blipIdx++];
-        const relX = col.x - playerX;
-        const radarY = Math.max(8, Math.min(92, (1 - Math.abs(dz) / scanRange) * 80 + 10)).toFixed(1);
-        const radarX = Math.max(8, Math.min(92, (relX / 15) * 40 + 50)).toFixed(1);
-        blip.className = 'radar-blip blip-orb';
-        blip.style.left = `${radarX}%`;
-        blip.style.top = `${radarY}%`;
-        blip.style.display = 'block';
-      }
+  /**
+   * @param {string} kind a class; each has its own shape as well as its own colour (§8)
+   * @param {number} dx metres to the right of the car
+   * @param {number} dz metres behind it (negative: ahead)
+   */
+  _plot(kind, dx, dz) {
+    if (dz >= 0 || dz <= -RADAR_RANGE_M || this._blips >= this.blipPool.length) return;
+    const blip = this.blipPool[this._blips++];
+    const x = Math.max(0.08, Math.min(0.92, dx / 37.5 + 0.5)) * RADAR_SIZE_PX;
+    const y = Math.max(0.08, Math.min(0.92, (1 + dz / RADAR_RANGE_M) * 0.8 + 0.1)) * RADAR_SIZE_PX;
+    if (blip.dataset.kind !== kind) {
+      blip.dataset.kind = kind;
+      blip.className = `radar-blip ${kind}`;
     }
-
-    // Hide unused pooled blips
-    while (blipIdx < this.blipPool.length) {
-      this.blipPool[blipIdx++].style.display = 'none';
-    }
+    blip.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    blip.style.display = 'block';
   }
 
   showToast(title, body) {
@@ -569,12 +479,10 @@ class CockpitHUD {
       if (visible) {
         this.container.classList.remove('hidden');
         if (this.elSeed) {
-          this.elSeed.textContent = `SEED: ${seededRng.seedString}`;
+          this.elSeed.textContent = seededRng.seedString;
         }
       } else {
         this.container.classList.add('hidden');
-        if (this.elBossHud) this.elBossHud.classList.add('hidden');
-        if (this.elBossWarning) this.elBossWarning.classList.add('hidden');
       }
     }
   }

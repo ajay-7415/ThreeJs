@@ -43,10 +43,8 @@ describe('rival HUD visibility', () => {
     expect(ticker.textContent).toContain('VIPER');
   });
 
-  it('every element the HUD toggles with .hidden has a CSS rule that hides it', () => {
+  it('everything toggled with .hidden is hidden, the closed garage tabs too', () => {
     const css = readFileSync(resolve(process.cwd(), 'style.css'), 'utf8');
-    for (const cls of ['boss-hud-container', 'boss-warning-banner', 'standings-ticker', 'hud-card']) {
-      expect(css).toMatch(new RegExp(`\\.${cls}\\.hidden`));
-    }
+    expect(css).toMatch(/^\.hidden \{ display: none !important; \}$/m);
   });
 });
