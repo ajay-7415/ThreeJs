@@ -228,7 +228,7 @@ function cleanZone(raw, i) {
   const z = /** @type {Record<string, unknown>} */ (raw);
   const type = /** @type {FeatureType} */ (z.type);
   if (typeof type !== 'string' || !FEATURE_TYPES.includes(type)) {
-    return fail('OUT_OF_RANGE', `${path}.type "${String(z.type)}" is not one of ${FEATURE_TYPES.join(', ')}`, `${path}.type`);
+    return fail('OUT_OF_RANGE', `${path}.type "${typeof type === 'string' ? type : typeof type}" is not one of ${FEATURE_TYPES.join(', ')}`, `${path}.type`);
   }
   const startS = cleanNumber(z.startS, `${path}.startS`, 0, LIMITS.MAX_S, QUANT.S);
   if (!startS.ok) return startS;
@@ -305,7 +305,7 @@ export function sanitizeTrackDef(raw) {
 
   const weather = r.weather === undefined ? WEATHER_IDS[0] : r.weather;
   if (typeof weather !== 'string' || !WEATHER_IDS.includes(weather)) {
-    return fail('OUT_OF_RANGE', `weather "${String(weather)}" is not a known weather id`, 'weather');
+    return fail('OUT_OF_RANGE', `weather "${typeof weather === 'string' ? weather : typeof weather}" is not a known weather id`, 'weather');
   }
 
   const bankGain = cleanNumber(r.bankGain === undefined ? 0.8 : r.bankGain, 'bankGain', 0, LIMITS.BANK_GAIN_MAX, QUANT.BANK_GAIN);

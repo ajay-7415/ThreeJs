@@ -165,6 +165,15 @@ describe('Phase 9 editor — track library with broken storage', () => {
     expect(lib.status.loadError).toBeNull();
   });
 
+  it('drops an entry whose fields cannot even be printed', () => {
+    const hostile = JSON.parse('{"toString":1}');
+    const entry = (id, extra) => ({ id, createdAt: 1, updatedAt: 1, def: { ...makeOvalTrack(), ...extra } });
+    const tracks = [entry('good'), entry('type', { featureZones: [{ type: hostile, startS: 200, endS: 300 }] }), entry('weather', { weather: hostile })];
+    const lib = makeLib(new MemoryStorage({ [LIBRARY_KEY]: JSON.stringify({ version: LIBRARY_VERSION, tracks }) }));
+    expect(lib.list().map((e) => e.id)).toEqual(['good']);
+    expect(lib.status.dropped).toBe(2);
+  });
+
   it('trims a stored library that exceeds maxTracks, keeping the newest', () => {
     const tracks = [1, 2, 3, 4].map((i) => ({ id: `t${i}`, createdAt: i, updatedAt: i, def: named(`T${i}`) }));
     const lib = makeLib(new MemoryStorage({ [LIBRARY_KEY]: JSON.stringify({ version: 1, tracks }) }), { maxTracks: 2 });
