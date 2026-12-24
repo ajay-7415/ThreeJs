@@ -109,14 +109,16 @@ export class GrandPrixGrid {
   /**
    * Reset grid for a new Grand Prix race
    * @param {number} playerStartGridSlot 0 = pole (P1), 1 = P2, etc. (Default: P12 for rookie back-of-the-grid charge!)
+   * @param {number} [lapLength]
+   * @param {number} [laps] 0 for a race without a finish line
    */
-  reset(playerStartGridSlot = 11, lapLength = 2400) {
-    this.setupRace(playerStartGridSlot, lapLength);
+  reset(playerStartGridSlot = 11, lapLength = 2400, laps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
+    this.setupRace(playerStartGridSlot, lapLength, laps);
   }
 
-  setupRace(playerStartGridSlot = 11, lapLength = 2400) {
+  setupRace(playerStartGridSlot = 11, lapLength = 2400, laps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
     this.lapLength = lapLength;
-    this.totalLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS;
+    this.totalLaps = laps;
     this.standingsUpdateTimer = 0;
 
     // Setup Rivals
@@ -133,7 +135,7 @@ export class GrandPrixGrid {
         this.playerSlot.rank = slot + 1;
       } else if (rivalSlot < this.rivals.length) {
         const rival = this.rivals[rivalSlot];
-        rival.resetToGrid(slot, lapLength);
+        rival.resetToGrid(slot, lapLength, laps);
         rivalSlot++;
       }
     }

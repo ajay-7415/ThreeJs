@@ -90,6 +90,7 @@ export class RivalDriver {
     this.speed = CONFIG.PHYSICS.BASE_SPEED;
     this.latVel = 0;
     this.targetD = 0;
+    this.raceLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS;
     this.currentLap = 1;
     this.isFinished = false;
     this.finishTime = 0;
@@ -147,7 +148,12 @@ export class RivalDriver {
     this.tactics = false;
   }
 
-  resetToGrid(gridSlot, lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS) {
+  /**
+   * @param {number} gridSlot
+   * @param {number} [lapLength]
+   * @param {number} [raceLaps]  0: the race has no finish line
+   */
+  resetToGrid(gridSlot, lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS, raceLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
     // 2x6 Staggered Formula 1 Starting Grid
     const row = Math.floor(gridSlot / 2);
     const col = gridSlot % 2; // 0: left, 1: right
@@ -168,6 +174,7 @@ export class RivalDriver {
     this.speed = CONFIG.PHYSICS.BASE_SPEED * (0.92 + this.skill * 0.12); // launch speed; race pace builds up
     this.latVel = 0;
     this.targetD = this.d;
+    this.raceLaps = raceLaps;
     this.currentLap = 1;
     this.isFinished = false;
     this.finishTime = 0;
@@ -294,7 +301,7 @@ export class RivalDriver {
     this._advance(dt);
     if (this.s >= this.currentLap * lapLength) {
       this.currentLap++;
-      if (this.currentLap > CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
+      if (this.raceLaps > 0 && this.currentLap > this.raceLaps) {
         this.isFinished = true;
       }
     }

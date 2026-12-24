@@ -639,7 +639,7 @@ class GameEngine {
         obstacleManager.reset();
         bossManager.reset();
         weaponSystem.reset();
-        grandPrixGrid.reset(11, lapLength);
+        grandPrixGrid.reset(11, lapLength, race.laps);
         physicsSystem.reset();
         progressionEngine.reset();
         raceResultsPanel.hide();
