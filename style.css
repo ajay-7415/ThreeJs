@@ -81,7 +81,8 @@ html, body {
 }
 
 /* One visible focus ring for every menu. */
-.screen-overlay :is(button, input, select):focus-visible {
+.screen-overlay :is(button, input, select):focus-visible,
+.gamepad-nav .screen-overlay :is(button, input, select):focus {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }

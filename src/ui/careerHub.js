@@ -54,6 +54,7 @@ export class CareerHubView {
     /** @type {HTMLElement|null} */
     this.summaryEl = null;
     this.gamepadNav = new GamepadNavigator();
+    this._padSeen = false;
     /** @type {HubView|null} */
     this.lastView = null;
   }
@@ -388,6 +389,10 @@ export class CareerHubView {
       }
     }
     const action = this.gamepadNav.next(pad, dt);
+    if (pad && !this._padSeen) {
+      this._padSeen = true;
+      if (action === 'activate' || action === 'back') return; // still held from the race or the main menu
+    }
     if (action !== null) this.handleNav(action);
   }
 

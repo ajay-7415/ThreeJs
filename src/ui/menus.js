@@ -20,6 +20,7 @@ import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
 import { renderEngine } from '../graphics/renderer.js';
 import { MenuFocus } from './menuFocus.js';
+import { MenuGamepad } from './menuGamepad.js';
 import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
 
 
@@ -92,6 +93,7 @@ class MenuManager {
 
     this._bindUI();
     this.menuFocus = new MenuFocus().init();
+    this.menuGamepad = new MenuGamepad().init();
     this.updateHangarShip(this.selectedShipIndex);
     this.refreshKeybindButtons();
   }

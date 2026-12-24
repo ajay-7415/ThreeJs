@@ -142,6 +142,22 @@ describe('Career hub scene', () => {
     expect(env.onExit).toHaveBeenCalledOnce();
   });
 
+  it('ignores a gamepad button that was already held when the hub opened', () => {
+    env.root.dispose();
+    const pads = [{ axes: [0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) }];
+    env = setup({ pads });
+    pads[0].buttons[0].pressed = true; // the press on CAREER in the main menu
+    env.sm.transitionTo(GameState.CAREER_HUB);
+    env.router.update(0.016);
+    env.router.update(0.016);
+    expect(env.onStartEvent).not.toHaveBeenCalled();
+    pads[0].buttons[0].pressed = false;
+    env.router.update(0.016);
+    pads[0].buttons[0].pressed = true;
+    env.router.update(0.016);
+    expect(env.onStartEvent).toHaveBeenCalledTimes(1);
+  });
+
   it('drives the hub with a gamepad', () => {
     const pads = [null, { buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0] }];
     env.root.dispose();
