@@ -507,6 +507,8 @@ class GameEngine {
 
     // Player Death Event (§6)
     eventBus.on(Events.PLAYER_DEATH, () => {
+      // a hit in the same physics step in which the race ended must not end (and pay) it again
+      if (!gameState.is(GameState.PLAYING)) return;
       if (licenceRun.active) {
         licenceRun.finish(); // graded on what was done; onComplete returns to the hub
         return;
