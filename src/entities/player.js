@@ -431,6 +431,7 @@ export class PlayerVessel {
    * Render Interpolation (60-144+ FPS)
    */
   interpolate(alpha, rawDt) {
+    if (this.showroom) return; // the last step of a race may come after the car was put on display
     const p = this.physics;
     this.renderFallDepth = Math.max(0, -(p.prevH + p.prevRampHeight + (p.h + p.rampHeight - p.prevH - p.prevRampHeight) * alpha));
     this.renderS = this.physics.prevS + (this.physics.s - this.physics.prevS) * alpha;
