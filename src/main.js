@@ -589,7 +589,7 @@ class GameEngine {
 
     // State Transitions
     gameState.on(GameState.MENU, () => {
-      raceSession.abandon(); // quitting a race counts as a DNF (and is applied to the career)
+      raceSession.abandon({ quit: true }); // quitting a race counts as a DNF (and is applied to the career)
       licenceRun.stop();
       this.careerLaunch = null;
       this.pendingCareerSummary = null;

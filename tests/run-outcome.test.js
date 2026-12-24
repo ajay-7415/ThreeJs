@@ -1,9 +1,10 @@
 /** Position and score that a run reports at its end. */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { RaceSession } from '../src/race/raceSession.js';
 import { PersonalBestStore } from '../src/race/personalBests.js';
 import { EventBus } from '../src/core/eventBus.js';
-import { buildRaceResultFromSession } from '../src/career/careerState.js';
+import { CareerState, buildRaceResultFromSession } from '../src/career/careerState.js';
 import { GameModeId, CONFIG } from '../src/config/constants.js';
 
 const { STEP } = CONFIG.PHYSICS;
@@ -26,11 +27,32 @@ describe('endless run against rivals', () => {
     expect(pointsPaid).toBe(0); // no Grand Prix points for an endless run
   });
 
-  it('does not report the unsorted grid when quitting during the start lights', () => {
+  it('is not finished when the player quits, however far ahead the car is', () => {
     const session = new RaceSession({ bus: new EventBus(), pbStore: new PersonalBestStore(null) });
-    session.attach({ grid: { competitors: [{ id: 'player', isPlayer: true, s: -75 }, { id: 'ai_01', s: -15 }], finishRace: () => [] } });
-    session.configure({ modeId: GameModeId.OVERDRIVE_ENDLESS });
+    const competitors = [{ id: 'player', isPlayer: true, s: 500 }, ...CONFIG.AI_RIVALS.map((r) => ({ id: r.id, isPlayer: false, s: 0 }))];
+    session.attach({ grid: { competitors, finishRace: () => [] } });
+    for (const countdown of [true, false]) { // during the start lights and on the road
+      session.configure({ modeId: GameModeId.OVERDRIVE_ENDLESS, countdown });
+      session.begin();
+      session.afterStep(STEP, 1);
+      const result = session.abandon({ quit: true });
+      expect(result).toMatchObject({ dnf: true, finished: false, position: 0 });
+      expect(new CareerState('QUIT').applyRaceResult(buildRaceResultFromSession(result))).toMatchObject({ dnf: true, position: 0 });
+    }
+  });
+
+  it('keeps the win when the player quits after the finish line', () => {
+    const session = new RaceSession({ bus: new EventBus(), pbStore: new PersonalBestStore(null) });
+    session.configure({ modeId: GameModeId.TIME_TRIAL, laps: 1, countdown: false });
     session.begin();
-    expect(session.abandon()).toMatchObject({ position: 2, finishOrder: ['ai_01', 'player'] });
+    for (let s = 0; s < 2410; s += 2) session.afterStep(STEP, s);
+    expect(session.abandon({ quit: true })).toMatchObject({ dnf: false, finished: true, position: 1 });
+  });
+
+  it('main.js reports leaving to the hangar as a quit and a crash as an end', () => {
+    const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+    const handler = (from) => main.slice(main.indexOf(from), main.indexOf('raceSession.abandon(', main.indexOf(from)) + 40);
+    expect(handler('eventBus.on(Events.PLAYER_DEATH')).toContain('raceSession.abandon();');
+    expect(handler('// State Transitions')).toContain('raceSession.abandon({ quit: true });');
   });
 });

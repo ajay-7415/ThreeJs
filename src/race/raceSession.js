@@ -355,18 +355,19 @@ export class RaceSession {
   /**
    * End the session early (crash-out, quit to menu). Emits a DNF result for lap races and for a
    * gauntlet with bosses left. An endless run always ends this way, so with rivals its
-   * result is the place held at that moment.
+   * result is the place held at that moment, unless the player quits.
+   * @param {{ quit?: boolean }} [how]  quit: the player left the race, instead of crashing
    * @returns {ReturnType<RaceSession['snapshot']>|null}
    */
-  abandon() {
+  abandon({ quit = false } = {}) {
     if (!this.isActive) return null;
     if (this.phase === RacePhase.FINISHING) return this._complete(false, false);
     const grid = this.collab.grid;
-    if (!this.isLapRace && this.spec.hasRivals && grid && grid.competitors.length > 0) {
-      // The grid sorts its cars only once they drive, so not yet during the start lights.
+    if (!quit && !this.isLapRace && this.spec.hasRivals && grid && grid.competitors.length > 0) {
+      // The grid may not have sorted its cars since they last moved.
       this._setFinishOrder([...grid.competitors].sort((a, b) => b.s - a.s));
     }
-    return this._complete(this.isLapRace || this.bossesToBeat > 0, false);
+    return this._complete(quit || this.isLapRace || this.bossesToBeat > 0, false);
   }
 
   /** Forget the session without reporting anything (e.g. leaving to the editor). */
