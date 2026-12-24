@@ -18,6 +18,7 @@ import { inputSystem } from '../systems/input.js';
 import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
+import { renderEngine } from '../graphics/renderer.js';
 import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
 
 
@@ -137,6 +138,11 @@ class MenuManager {
         playerVessel.setEngineColor(color);
         this._syncEngineColor();
       });
+    });
+
+    // Without WebGL the engine stops before it connects this button (see GameEngine.start).
+    document.getElementById('btn-recover')?.addEventListener('click', () => {
+      if (!renderEngine.renderer) renderEngine.recoverContext();
     });
 
     // 3. Pause Screen & Fullscreen Controls

@@ -27,11 +27,12 @@
   <div id="speed-warp-overlay" class="vfx-overlay"></div>
 
   <!-- Context Lost / Fatal Error Screen -->
-  <div id="error-screen" class="screen-overlay hidden">
+  <div id="error-screen" class="screen-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="error-title" aria-describedby="error-message error-help">
     <div class="glass-card error-card">
-      <div class="glitch-title" data-text="SYSTEM HALTED">SYSTEM HALTED</div>
+      <div id="error-title" class="glitch-title">3D GRAPHICS STOPPED</div>
       <p id="error-message">WebGL context lost. Attempting automated recovery...</p>
-      <button id="btn-recover" class="cyber-btn primary">RETRY REINITIALIZATION</button>
+      <p id="error-help">The game needs WebGL 2. If this message stays, turn on hardware acceleration in the browser settings, close other heavy tabs, or try a current version of Chrome, Edge, Firefox or Safari.</p>
+      <button id="btn-recover" class="cyber-btn primary">TRY AGAIN</button>
     </div>
   </div>
 
