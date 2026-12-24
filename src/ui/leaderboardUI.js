@@ -8,6 +8,9 @@
  * - LeaderboardsView: a LEADERBOARDS dialog from the hangar, per circuit and
  *   lap count, all-time or this week, with RACE GHOST on every row.
  *
+ * A build without a server (client.hasServer is false) shows the player's own times,
+ * kept in this browser, and says so instead of talking about a server.
+ *
  * All text goes through textContent. Keyboard: Tab/arrows between controls,
  * Enter submits the name, Esc closes the dialog; keys inside these panels do
  * not reach the game's global shortcuts. Status lines are aria-live.
@@ -24,6 +27,8 @@ import { h } from './careerDom.js';
 /** @typedef {import('../../shared/protocol.js').LeaderboardEntry} LeaderboardEntry */
 /** @typedef {import('../net/apiClient.js').ApiClient} ApiClient */
 /** @typedef {{ entries: LeaderboardEntry[], you: LeaderboardEntry|null, total: number, offline: boolean }} BoardData */
+
+const LOCAL_NOTE = 'This version has no online leaderboard. Your times are kept in this browser only and nobody checks them.';
 
 /** @param {number} i */
 function shipName(i) {
@@ -88,7 +93,7 @@ export function renderLeaderboardTable(doc, data, opts) {
   const rows = data.entries.map((e) => row(e));
   if (data.you && !data.entries.some((e) => e.entryId === data.you?.entryId)) rows.push(row(data.you, true));
   return h(doc, 'table', { class: 'lb-table' }, [
-    h(doc, 'caption', { text: `${opts.caption}${data.total ? ` · ${data.total} driver${data.total === 1 ? '' : 's'}` : ''}` }),
+    h(doc, 'caption', { text: `${opts.caption}${data.total ? ` · ${data.total} ${data.offline ? 'time' : 'driver'}${data.total === 1 ? '' : 's'}` : ''}` }),
     h(doc, 'thead', {}, [h(doc, 'tr', {}, [
       h(doc, 'th', { scope: 'col', text: '#' }),
       h(doc, 'th', { scope: 'col', text: 'DRIVER' }),
@@ -114,6 +119,7 @@ export class LeaderboardDebrief {
    */
   constructor(deps) {
     this.client = deps.client;
+    this.localOnly = deps.client.hasServer === false;
     this.doc = deps.doc === undefined ? (typeof document !== 'undefined' ? document : null) : deps.doc;
     /** @type {HTMLElement|null} */ this.root = null;
     /** @type {HTMLInputElement|null} */ this.input = null;
@@ -140,7 +146,7 @@ export class LeaderboardDebrief {
       id: 'lb-name', class: 'lb-name-input', type: 'text', maxlength: LIMITS.NAME_MAX, autocomplete: 'nickname', spellcheck: 'false',
       'aria-describedby': 'lb-name-hint'
     }));
-    const submitBtn = /** @type {HTMLButtonElement} */ (h(doc, 'button', { type: 'button', class: 'cyber-btn primary lb-submit', text: 'SUBMIT TIME' }));
+    const submitBtn = /** @type {HTMLButtonElement} */ (h(doc, 'button', { type: 'button', class: 'cyber-btn primary lb-submit', text: this.localOnly ? 'SAVE TIME' : 'SUBMIT TIME' }));
     const status = h(doc, 'p', { class: 'lb-status', role: 'status', 'aria-live': 'polite' });
     const title = h(doc, 'h3', { class: 'lb-title', id: 'lb-debrief-title' });
     const board = h(doc, 'div', { class: 'lb-board' });
@@ -151,7 +157,7 @@ export class LeaderboardDebrief {
         input,
         submitBtn
       ]),
-      h(doc, 'p', { id: 'lb-name-hint', class: 'lb-hint', text: `${LIMITS.NAME_MIN}-${LIMITS.NAME_MAX} letters, digits, spaces. The server re-simulates your run and records the verified time.` }),
+      h(doc, 'p', { id: 'lb-name-hint', class: 'lb-hint', text: `${LIMITS.NAME_MIN}-${LIMITS.NAME_MAX} letters, digits, spaces. ${this.localOnly ? LOCAL_NOTE : 'The server re-simulates your run and records the verified time.'}` }),
       status,
       board
     ]);
@@ -191,16 +197,16 @@ export class LeaderboardDebrief {
     this.submitted = false;
     this.busy = false;
     const laps = run.setup.laps;
-    if (this.title) this.title.textContent = `LEADERBOARD // ${circuitLabel(run.setup.circuitIndex)} // ${laps} LAP${laps === 1 ? '' : 'S'}`;
+    if (this.title) this.title.textContent = `${this.localOnly ? 'YOUR TIMES' : 'LEADERBOARD'} // ${circuitLabel(run.setup.circuitIndex)} // ${laps} LAP${laps === 1 ? '' : 'S'}`;
     if (this.input) {
       this.input.value = this.client.playerName;
       this.input.disabled = false;
     }
     if (this.submitBtn) {
       this.submitBtn.disabled = false;
-      this.submitBtn.textContent = 'SUBMIT TIME';
+      this.submitBtn.textContent = this.localOnly ? 'SAVE TIME' : 'SUBMIT TIME';
     }
-    this._status(`Your time ${formatRaceTime(run.finishMs)}. Submit it to the leaderboard?`);
+    this._status(`Your time ${formatRaceTime(run.finishMs)}. ${this.localOnly ? 'Save it in this browser?' : 'Submit it to the leaderboard?'}`);
     this.board?.replaceChildren();
     this.root.classList.remove('hidden');
     return true;
@@ -230,7 +236,7 @@ export class LeaderboardDebrief {
     const run = this.run;
     this.busy = true;
     if (this.submitBtn) this.submitBtn.disabled = true;
-    this._status('Verifying your run…');
+    this._status(this.localOnly ? 'Saving…' : 'Verifying your run…');
     this.pending = this._submit(run, name).finally(() => {
       if (this.run !== run) return;
       this.busy = false;
@@ -251,14 +257,15 @@ export class LeaderboardDebrief {
       if (this.run !== run) return;
       this.submitted = true;
       if (this.input) this.input.disabled = true;
-      if (this.submitBtn) this.submitBtn.textContent = 'SUBMITTED';
+      if (this.submitBtn) this.submitBtn.textContent = this.localOnly ? 'SAVED' : 'SUBMITTED';
       const ranks = `#${res.rank.all} all-time · #${res.rank.week} this week${res.personalBest ? ' · ★ NEW BEST' : ''}`;
-      this._status(res.offline
+      if (this.localOnly) this._status(`Saved in this browser. ${formatRaceTime(res.timeMs)} · among your times: ${ranks}`, 'ok');
+      else this._status(res.offline
         ? `Server offline: saved to your local board (unverified). ${formatRaceTime(res.timeMs)} · ${ranks}`
         : `Verified ${formatRaceTime(res.timeMs)} · ${ranks}`, res.offline ? 'offline' : 'ok');
       const data = await this.client.leaderboard({ circuitId: res.circuitId, laps: res.laps, period: Period.ALL_TIME, limit: 10 });
       if (this.run === run && this.board && this.doc) {
-        this.board.replaceChildren(renderLeaderboardTable(this.doc, data, { caption: data.offline ? 'LOCAL BOARD (OFFLINE)' : 'TOP 10 · ALL TIME' }));
+        this.board.replaceChildren(renderLeaderboardTable(this.doc, data, { caption: this.localOnly ? 'YOUR BEST TIMES · THIS BROWSER' : data.offline ? 'LOCAL BOARD (OFFLINE)' : 'TOP 10 · ALL TIME' }));
       }
     } catch (err) {
       if (this.run !== run) return;
@@ -274,6 +281,7 @@ export class LeaderboardsView {
    */
   constructor(deps) {
     this.client = deps.client;
+    this.localOnly = deps.client.hasServer === false;
     this.doc = deps.doc === undefined ? (typeof document !== 'undefined' ? document : null) : deps.doc;
     this.onGhostSelected = deps.onGhostSelected || (() => {});
     this.getSelectedGhost = deps.getSelectedGhost || (() => null);
@@ -299,7 +307,7 @@ export class LeaderboardsView {
     const doc = this.doc;
     if (!doc) return this;
     const row = buttonRow || /** @type {HTMLElement|null} */ (doc.querySelector('.secondary-btn-row'));
-    const open = h(doc, 'button', { type: 'button', id: 'btn-leaderboards', class: 'cyber-btn secondary', 'aria-haspopup': 'dialog', text: 'LEADERBOARDS' });
+    const open = h(doc, 'button', { type: 'button', id: 'btn-leaderboards', class: 'cyber-btn secondary', 'aria-haspopup': 'dialog', text: this.localOnly ? 'YOUR TIMES' : 'LEADERBOARDS' });
     open.addEventListener('click', () => this.open(open));
     if (row) row.appendChild(open);
 
@@ -315,10 +323,10 @@ export class LeaderboardsView {
     const status = h(doc, 'p', { class: 'lb-status', role: 'status', 'aria-live': 'polite' });
     const ghostLine = h(doc, 'p', { class: 'lb-ghost-line' });
     const board = h(doc, 'div', { class: 'lb-board' });
-    const close = h(doc, 'button', { type: 'button', class: 'close-x-btn lb-close', 'aria-label': 'Close leaderboards', text: '✕' });
+    const close = h(doc, 'button', { type: 'button', class: 'close-x-btn lb-close', 'aria-label': this.localOnly ? 'Close your times' : 'Close leaderboards', text: '✕' });
 
     const dialog = h(doc, 'div', { class: 'glass-card lb-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lb-dialog-title' }, [
-      h(doc, 'div', { class: 'lb-dialog-head' }, [h(doc, 'h2', { id: 'lb-dialog-title', text: 'LEADERBOARDS // TIME TRIAL' }), close]),
+      h(doc, 'div', { class: 'lb-dialog-head' }, [h(doc, 'h2', { id: 'lb-dialog-title', text: `${this.localOnly ? 'YOUR TIMES' : 'LEADERBOARDS'} // TIME TRIAL` }), close]),
       h(doc, 'div', { class: 'lb-controls', role: 'group', 'aria-label': 'Board' }, [
         h(doc, 'label', { for: 'lb-circuit', class: 'lb-label', text: 'CIRCUIT' }), circuitSel,
         h(doc, 'label', { for: 'lb-laps', class: 'lb-label', text: 'LAPS' }), lapsSel,
@@ -415,9 +423,10 @@ export class LeaderboardsView {
       if (seq !== this._seq || !this.board || !this.doc) return;
       const name = this.circuitSel?.selectedOptions[0]?.textContent || circuitId;
       const caption = `${name} · ${laps} LAP${laps === 1 ? '' : 'S'} · ${period === Period.WEEK ? 'THIS WEEK' : 'ALL TIME'}`;
-      this.board.replaceChildren(renderLeaderboardTable(this.doc, data, { caption: data.offline ? `${caption} · LOCAL (OFFLINE)` : caption, ghostButtons: true }));
-      this._status(data.offline
-        ? 'Leaderboard server offline: showing your local times only (unverified). Start it with npm run server.'
+      this.board.replaceChildren(renderLeaderboardTable(this.doc, data, { caption: data.offline && !this.localOnly ? `${caption} · LOCAL (OFFLINE)` : caption, ghostButtons: !this.localOnly }));
+      if (this.localOnly) this._status(LOCAL_NOTE);
+      else this._status(data.offline
+        ? `Leaderboard server offline: showing your local times only (unverified).${import.meta.env?.DEV ? ' Start it with npm run server.' : ''}`
         : '', data.offline ? 'offline' : '');
     }).catch((err) => {
       if (seq !== this._seq) return;
@@ -462,7 +471,7 @@ export class LeaderboardsView {
         `Racing ghost: ${g.name} ${formatRaceTime(g.timeMs)} on ${circuitLabel(g.run.setup.circuitIndex)} `,
         h(this.doc, 'button', { type: 'button', class: 'cyber-btn secondary lb-clear-ghost', 'data-action': 'clear-ghost', text: 'CLEAR GHOST' })
       ]
-      : ['Time Trials race your own best ghost unless you pick one here.']));
+      : [this.localOnly ? 'Time Trials race the ghost of your own best run.' : 'Time Trials race your own best ghost unless you pick one here.']));
   }
 
   /** @param {string} text @param {string} [tone] */
