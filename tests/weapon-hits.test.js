@@ -278,3 +278,40 @@ describe('the phase lance', () => {
     expect(bossManager.coreHealth).toBe(bossManager.maxCoreHealth - damage);
   });
 });
+
+describe('arc lightning', () => {
+  const zap = (weapon = WeaponId.ARC_LIGHTNING) => {
+    weaponSystem.setPrimaryWeapon(weapon);
+    weaponSystem.firePrimary(playerVessel);
+    step(25);
+  };
+
+  it('jumps from the target it hits to drones nearby, one after the other', () => {
+    const chain = [drone(40), drone(46, 6), drone(54, 10)];
+    const far = drone(90, 0);
+    zap();
+    expect(chain.map((o) => o.active)).toEqual([false, false, false]);
+    expect(far.active).toBe(true);
+    expect(destroyed).toBe(3);
+  });
+
+  it('is the only primary weapon that does', () => {
+    const targets = [drone(40), drone(46, 6)];
+    zap(WeaponId.PLASMA_CANNONS);
+    expect(targets.map((o) => o.active)).toEqual([false, true]);
+  });
+
+  it('jumps to three more targets at most, and strikes each once', () => {
+    const cars = [0, 5, 10, 15, 20].map((more) => place(EntityType.RIVAL_CAR, 40 + more, more ? 7 : 0));
+    zap();
+    expect(cars.map((o) => o.health < 2)).toEqual([true, true, true, true, false]);
+    cars.slice(0, 4).forEach((o) => expect(o.health).toBeCloseTo(0.3));
+  });
+
+  it('does not jump to road blocks', () => {
+    drone(40);
+    const block = place(EntityType.BARRICADE, 44, 6);
+    zap();
+    expect(block.health).toBe(2);
+  });
+});

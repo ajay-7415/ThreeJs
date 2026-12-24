@@ -37,6 +37,11 @@ export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE:
 const HITBOX_SCALE = 0.85;
 const DODGE_HITBOX_SCALE = 0.6;
 
+/** Arc lightning: further targets that one discharge jumps to. */
+const MAX_CHAIN_JUMPS = 3;
+/** What the current discharge has struck; at most MAX_CHAIN_JUMPS + 1 entries. */
+const _struck = [];
+
 /** Half the width of the phase lance's beam that counts for a hit (m). */
 const LANCE_RADIUS = 0.6;
 const _beamPoint = new THREE.Vector3();
@@ -430,7 +435,31 @@ class PhysicsSystem {
     }
     if (!nearest) return false;
     this._damageObstacle(nearest, b.damage, x, y, z);
+    if (b.chainRadius > 0) this._chainFrom(nearest, b.damage, b.chainRadius);
     return true;
+  }
+
+  /** The discharge jumps from car to drone, each time to the nearest one that it has not struck yet. */
+  _chainFrom(first, damage, chainRadius) {
+    _struck.length = 0;
+    _struck.push(first);
+    while (_struck.length <= MAX_CHAIN_JUMPS) {
+      const from = _struck[_struck.length - 1];
+      let next = null;
+      let nextDistance = chainRadius;
+      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+        const obs = obstacleManager.obstacles[j];
+        if (!obs.active || !isVehicle(obs) || obs.z > playerVessel.position.z || _struck.includes(obs)) continue;
+        const distance = Math.hypot(obs.x - from.x, obs.y - from.y, obs.z - from.z);
+        if (distance < nextDistance) {
+          next = obs;
+          nextDistance = distance;
+        }
+      }
+      if (!next) return;
+      this._damageObstacle(next, damage, next.x, next.y, next.z);
+      _struck.push(next);
+    }
   }
 
   /** The phase lance follows the road in the car's lane, at the height the car has over it, like the bolts do. */
