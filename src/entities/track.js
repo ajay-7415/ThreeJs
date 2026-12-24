@@ -195,7 +195,7 @@ export class TrackManager {
       side: THREE.DoubleSide
     }));
 
-    this.rampMaterial = useCityHaze(new THREE.MeshBasicMaterial({ color: 0xff9900 }));
+    this.rampMaterial = useCityHaze(new THREE.MeshBasicMaterial({ color: 0xff9900 }), 'warning', 0.5);
   }
 
   _buildContinuousChunks() {
@@ -207,7 +207,7 @@ export class TrackManager {
     };
     this.props = new TrackProps(this.totalSegments, {
       rampMat: this.rampMaterial,
-      signMat: useCityHaze(new THREE.MeshBasicMaterial({ map: createGapSignTexture() })),
+      signMat: useCityHaze(new THREE.MeshBasicMaterial({ map: createGapSignTexture() }), 'warning', 0.5),
       structureMat: this.structureMaterial
     });
     this.root.add(this.props.root);

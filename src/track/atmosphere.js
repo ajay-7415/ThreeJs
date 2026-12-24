@@ -115,9 +115,10 @@ export const ATMOSPHERE_GLSL = /* glsl */`
  * Replaces the fog of a built-in material with the haze of the city.
  * @param {THREE.Material} material
  * @param {string} name  tells materials with different shader changes apart
+ * @param {number} share  less than 1 for things a driver has to see early
  */
-export function useCityHaze(material, name = 'plain') {
-  material.customProgramCacheKey = () => `city-haze-${name}`;
+export function useCityHaze(material, name = 'plain', share = 1) {
+  material.customProgramCacheKey = () => `city-haze-${name}-${share}`;
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -135,7 +136,7 @@ export function useCityHaze(material, name = 'plain') {
       .replace('#include <fog_fragment>', `
         vec3 toPoint = vHazeAt - cameraPosition;
         float hazeDist = length(toPoint);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, skyTone(toPoint / hazeDist), hazeAt(hazeDist, vHazeAt.y));`);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, skyTone(toPoint / hazeDist), hazeAt(hazeDist, vHazeAt.y) * ${share.toFixed(2)});`);
   };
   return material;
 }
