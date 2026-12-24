@@ -24,6 +24,22 @@ describe('the car on display', () => {
   });
 });
 
+describe('the car after a hit', () => {
+  it('stays visible, with a flaring shield that calms down again', () => {
+    playerVessel.takeDamage(20);
+    const { uImpact } = playerVessel.shieldMat.uniforms;
+    expect(uImpact.value).toBe(1);
+    for (let t = 0; t < 3; t += 1 / 60) {
+      playerVessel.update(1 / 60, 0, false, false);
+      playerVessel.interpolate(1, 1 / 60);
+      expect(playerVessel.root.visible).toBe(true);
+    }
+    expect(playerVessel.isInvulnerable).toBe(false);
+    expect(uImpact.value).toBeLessThan(0.01);
+    expect(playerVessel.currentHypercar.materials.surfaceMat.uniforms.uFlash.value).toBe(0);
+  });
+});
+
 describe('car models', () => {
   const sizeOf = (object) => new THREE.Box3().setFromObject(object, true);
 

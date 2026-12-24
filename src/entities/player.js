@@ -39,6 +39,8 @@ const SQUASH = 0.6;
 const BRAKE_GLOW = 2.1;
 /** City lights sliding over the paint: lights per metre driven, about one a second. */
 const LIGHT_TRAVEL = 0.013;
+/** Pulse of a car that cannot be hit (rad/s): two a second, slow enough for photosensitive players. */
+const PULSE_RATE = 12.5;
 /** Height of the car's origin above the road (m). */
 const RIDE_HEIGHT = 0.45;
 
@@ -116,12 +118,12 @@ export class PlayerVessel {
     this.shieldMat = createHexShieldMaterial(0x00f0ff, 0xff007f);
     shaderRegistry.register(this.shieldMat);
 
-    const shieldGeo = new THREE.SphereGeometry(2.2, 22, 16);
-    shieldGeo.scale(0.82, 0.46, 1.32);
+    const shieldGeo = new THREE.SphereGeometry(2.2, 28, 18);
+    shieldGeo.scale(0.72, 0.5, 1.28);
     this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
     /** True while the car is shown in the hangar. */
     this.showroom = false;
-    this.shieldDome.position.set(0, 0.35, 0);
+    this.shieldDome.position.set(0, 0.1, 0);
     this.meshGroup.add(this.shieldDome);
 
     // EMP Nova Shockwave Ring
@@ -320,11 +322,7 @@ export class PlayerVessel {
     // 1. Invulnerability & Parry Timers
     if (this.invulnerableTimer > 0) {
       this.invulnerableTimer -= dt;
-      this.root.visible = Math.floor(performance.now() / 70) % 2 === 0;
-      if (this.invulnerableTimer <= 0) {
-        this.isInvulnerable = false;
-        this.root.visible = true;
-      }
+      if (this.invulnerableTimer <= 0) this.isInvulnerable = false;
     }
 
     if (this.parryTimer > 0) {
@@ -511,7 +509,7 @@ export class PlayerVessel {
 
   }
 
-  /** Brake lights and the light on the road. */
+  /** Brake lights, the light on the road, and a slow pulse while nothing can hit the car. */
   _updateCarLights(rawDt) {
     const { surfaceMat, underglowMat } = this.currentHypercar.materials;
     const brake = surfaceMat.uniforms.uBrake;
@@ -520,6 +518,11 @@ export class PlayerVessel {
     const height = Math.max(0, this.physics.h + this.physics.rampHeight);
     underglowMat.uniforms.uStrength.value = 1 / (1 + 2.5 * height); // it belongs on the road, not in the air
     travelUniform.value = (travelUniform.value + this.forwardVelocity * rawDt * LIGHT_TRAVEL) % 1;
+
+    const protectedFor = Math.max(0, this.invulnerableTimer);
+    const pulse = protectedFor > 0 ? 0.5 + 0.5 * Math.sin(protectedFor * PULSE_RATE) : 0;
+    surfaceMat.uniforms.uFlash.value = 0.3 * pulse;
+    if (protectedFor > 0) this.triggerShieldImpact(0.18 + 0.2 * pulse);
   }
 
   updateHangar(dt) {

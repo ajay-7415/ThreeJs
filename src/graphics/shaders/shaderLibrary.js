@@ -30,12 +30,15 @@ export const HexShieldShader = {
   vertexShader: `
     varying vec3 vNormal;
     varying vec3 vPosition;
+    varying vec3 vView;
     varying vec2 vUv;
     void main() {
-      vNormal = normalize(normalMatrix * normal);
+      vNormal = normalMatrix * normal;
       vPosition = position;
       vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vView = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
     }
   `,
   fragmentShader: `
@@ -47,6 +50,7 @@ export const HexShieldShader = {
     uniform float uParryActive;
     varying vec3 vNormal;
     varying vec3 vPosition;
+    varying vec3 vView;
     varying vec2 vUv;
 
     float hexDist(vec2 p) {
@@ -68,28 +72,25 @@ export const HexShieldShader = {
     }
 
     void main() {
-      vec3 viewDir = vec3(0.0, 0.0, 1.0);
-      float fresnel = pow(1.0 - abs(dot(vNormal, viewDir)), 2.6);
+      float facing = abs(dot(normalize(vNormal), normalize(vView)));
+      float fresnel = pow(1.0 - facing, 3.5) * smoothstep(0.0, 0.3, facing) * 1.6;
+      float awake = uImpact + uParryActive;
+      vec3 baseCol = mix(uColor, uSecondaryColor, clamp((1.0 - uShieldIntegrity) * 0.8 + uParryActive * 0.6, 0.0, 1.0));
 
-      vec4 hc = hexCoords(vUv * 16.0);
-      float hexBorder = 1.0 - smoothstep(0.035, 0.11, hc.y);
-      float cellPulse = sin(hc.z * 1.7 + hc.w * 2.3 + uTime * 4.5) * 0.5 + 0.5;
-
-      float distFromFront = length(vPosition.xy) + (vPosition.z * 0.35);
-      float ripple = sin((distFromFront - uTime * 7.5) * 14.0) * 0.5 + 0.5;
-      ripple *= uImpact;
-
-      float lowShieldFlicker = 1.0;
-      if (uShieldIntegrity < 0.3) {
-        lowShieldFlicker = 0.65 + 0.35 * sin(uTime * 18.0 + hc.z);
+      // At rest only a hair-thin outline: the car has to stay visible inside it
+      if (awake < 0.01) {
+        gl_FragColor = vec4(baseCol, fresnel * 0.06 * uShieldIntegrity);
+        return;
       }
 
-      float glow = (fresnel * 0.5 + hexBorder * (0.35 + cellPulse * 0.15) + ripple * 0.95 + uParryActive * 0.55);
-      // Faint until something happens: the car has to stay visible inside it
-      float alpha = clamp(glow * uShieldIntegrity * lowShieldFlicker * (0.1 + uImpact * 0.9 + uParryActive * 0.45), 0.0, 0.95);
+      vec4 hc = hexCoords(vUv * vec2(26.0, 13.0));
+      float hexBorder = 1.0 - smoothstep(0.03, 0.09, hc.y);
+      float cellPulse = sin(hc.z * 1.7 + hc.w * 2.3 + uTime * 4.5) * 0.5 + 0.5;
+      float wave = sin((length(vPosition.xy) + vPosition.z * 0.8 - uTime * 5.0) * 4.0) * 0.5 + 0.5;
 
-      vec3 baseCol = mix(uColor, uSecondaryColor, clamp((1.0 - uShieldIntegrity) * 0.8 + uParryActive * 0.6, 0.0, 1.0));
-      vec3 finalCol = mix(baseCol, vec3(1.0, 1.0, 1.0), clamp(uImpact * 0.65 + hexBorder * 0.25, 0.0, 1.0));
+      float glow = fresnel * 1.2 + hexBorder * (0.12 + 0.35 * wave) * (0.5 + 0.5 * cellPulse) + wave * 0.06;
+      float alpha = clamp(glow * min(awake, 1.4) * (0.4 + 0.6 * uShieldIntegrity) + fresnel * 0.06, 0.0, 0.8);
+      vec3 finalCol = mix(baseCol, vec3(1.0), clamp(uImpact * 0.35 * hexBorder, 0.0, 1.0));
 
       gl_FragColor = vec4(finalCol, alpha);
     }
@@ -432,7 +433,7 @@ export function createHexShieldMaterial(colorHex = 0x00f0ff, secondaryHex = 0xff
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide
+    side: THREE.FrontSide
   });
   mat.uniforms.uColor.value.setHex(colorHex);
   mat.uniforms.uSecondaryColor.value.setHex(secondaryHex);
