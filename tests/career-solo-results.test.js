@@ -50,6 +50,13 @@ describe('Boss Gauntlet event', () => {
     expect(applied(GAUNTLET, result)).toMatchObject({ countedAsEvent: true, dnf: true, pointsEarned: 0, eventCredits: 0 });
   });
 
+  it('is not finished when the player quits during the start lights', () => {
+    session.configure({ modeId: GameModeId.BOSS_GAUNTLET, eventId: GAUNTLET });
+    session.begin();
+    expect(session.holdsPhysics).toBe(true);
+    expect(applied(GAUNTLET, session.abandon({ quit: true }))).toMatchObject({ countedAsEvent: true, dnf: true, position: 0, eventCredits: 0 });
+  });
+
   it('is won when all bosses are beaten, also if the car crashes right after', () => {
     start(GAUNTLET);
     drive(500);
