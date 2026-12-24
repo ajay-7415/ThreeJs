@@ -192,6 +192,35 @@ describe('offline fallback', () => {
   });
 });
 
+describe('production build without a server', () => {
+  const RUN = { setup: SETUP, tape: 'AAAA', finishMs: 50000 };
+
+  it('has no server unless VITE_LEADERBOARD_URL is set', () => {
+    vi.stubEnv('PROD', true);
+    try {
+      expect(resolveApiBase()).toBe('');
+      expect(new ApiClient({ storage: null }).hasServer).toBe(false);
+      vi.stubEnv('VITE_LEADERBOARD_URL', 'https://times.test/');
+      expect(resolveApiBase()).toBe('https://times.test');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('sends nothing, waits for nothing and keeps the times in this browser', async () => {
+    const f = fakeFetch([]);
+    const c = client(f, { baseUrl: '' });
+    expect(await c.submitRun(RUN, { name: 'neon' })).toMatchObject({ offline: true, timeMs: 50000, name: 'NEON', rank: { all: 1, week: 1 } });
+    const board = await c.leaderboard({ circuitId: CIRCUIT_REGISTRY[2].id, laps: 1 });
+    expect(board).toMatchObject({ offline: true, total: 1 });
+    await expect(c.health()).rejects.toMatchObject({ code: 'NO_SERVER', network: true });
+    await expect(c.ghost(1)).rejects.toMatchObject({ code: 'NO_SERVER' });
+    expect(f).not.toHaveBeenCalled();
+    expect(c.sleep).not.toHaveBeenCalled();
+    expect(c.storage.getItem(DEVICE_ID_KEY)).toBe(null);
+  });
+});
+
 describe('against the real local server', () => {
   let srv;
   beforeAll(async () => {
