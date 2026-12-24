@@ -156,6 +156,30 @@ export class SaveSystem {
     this.data = this._load();
     this._initCareer();
     if (this._migrated) this.save();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY && e.newValue) this._adoptOtherTab(e.newValue);
+      });
+    }
+  }
+
+  /**
+   * The game runs in another tab as well and has just saved. Go on from that save: the next
+   * save() here writes everything, and would undo what was earned there. The car of this tab
+   * stays, because a race may be under way in it.
+   * @param {string} text
+   */
+  _adoptOtherTab(text) {
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (parsed?.version !== CURRENT_VERSION || !parsed.career) return;
+    const { loadout, selectedShip, engineColor } = this.data;
+    this.data = { ...this._mergeWithDefaults(parsed), loadout, selectedShip, engineColor };
+    this._initCareer();
   }
 
   _cloneDefaults() {
