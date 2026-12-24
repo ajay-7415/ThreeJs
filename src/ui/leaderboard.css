@@ -189,35 +189,11 @@
   opacity: 0.85;
 }
 
-/* Ghost delta HUD (src/race/ghostRunner.js) */
-/* Right edge, mid-height: clear of the top HUD row, threat scanner and bottom gauges. */
-.ghost-delta {
-  position: absolute;
-  top: 42%;
-  right: max(1rem, env(safe-area-inset-right));
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.15rem;
-  padding: 0.45rem 0.75rem;
-  pointer-events: none;
-  font-family: var(--font-display);
-}
-
-.ghost-delta-name {
-  font-size: 0.65rem;
-  letter-spacing: 0.14em;
-  color: #7df9ff;
-}
-
-.ghost-delta-value {
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-}
-
-.ghost-delta.is-ahead .ghost-delta-value { color: var(--neon-emerald); }
-.ghost-delta.is-ahead .ghost-delta-value::after { content: ' ▲'; font-size: 0.7em; }
-.ghost-delta.is-behind .ghost-delta-value { color: var(--neon-magenta); }
-.ghost-delta.is-behind .ghost-delta-value::after { content: ' ▼'; font-size: 0.7em; }
+/* Ghost delta HUD (src/race/ghostRunner.js); its place on the screen is in style.css */
+.ghost-delta { display: grid; gap: .1em; }
+.ghost-delta-name { color: #d3dfeb; }
+.ghost-delta-value { font-size: 2.4em; font-weight: 700; line-height: 1; }
+.ghost-delta.is-ahead .ghost-delta-value { color: var(--accent); }
+.ghost-delta.is-behind .ghost-delta-value { color: var(--warn); }
+.ghost-delta.is-ahead .ghost-delta-value::after { content: ' \25B2'; font-size: .5em; }
+.ghost-delta.is-behind .ghost-delta-value::after { content: ' \25BC'; font-size: .5em; }

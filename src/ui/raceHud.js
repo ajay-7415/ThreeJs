@@ -63,7 +63,7 @@ export class RaceHud {
 
     const panel = doc.createElement('div');
     panel.id = 'race-hud';
-    panel.className = 'race-hud glass-hud hidden';
+    panel.className = 'race-hud hidden';
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', 'Race timing');
 
@@ -98,7 +98,10 @@ export class RaceHud {
     banner.setAttribute('aria-live', 'polite');
 
     (doc.getElementById('hud-column') || parent).prepend(panel);
-    (doc.getElementById('hud-messages') || parent).append(banner);
+    // Safety warnings are above it in the list of messages, news of the race below.
+    const news = doc.getElementById('sector-delta-overlay');
+    if (news?.parentElement) news.before(banner);
+    else (doc.getElementById('hud-messages') || parent).append(banner);
     parent.append(countdown);
     this.panel = panel;
     this.countdown = countdown;
@@ -113,7 +116,7 @@ export class RaceHud {
       bus.on(Events.RACE_SESSION_START, (info) => this._onStart(info)),
       bus.on(Events.RACE_COUNTDOWN, (n) => this._onCountdown(n)),
       bus.on(Events.LAP_COMPLETED, (lapNumber, lapMs, isPb) => {
-        this.showBanner(`LAP ${lapNumber}  ${formatRaceTime(lapMs)}${isPb ? '  ★ PERSONAL BEST' : ''}`, isPb ? 'pb' : 'lap');
+        this.showBanner(`LAP ${lapNumber}  ${formatRaceTime(lapMs)}${isPb ? '  PERSONAL BEST' : ''}`, isPb ? 'pb' : 'lap');
       }),
       bus.on(Events.FINAL_LAP_TRIGGER, () => this.showBanner('FINAL LAP', 'final')),
       bus.on(Events.RACE_RESULT, (result) => {
@@ -133,6 +136,7 @@ export class RaceHud {
     this._lastTimeText = '';
     this._lastBestText = '';
     this._clockTimer = 0;
+    this._showBest(!!(info && info.personalBestMs));
     this._setText('best', info && info.personalBestMs ? formatRaceTime(info.personalBestMs) : '--:--.---');
     if (this.banner) this.banner.classList.add('hidden');
   }
@@ -161,6 +165,11 @@ export class RaceHud {
     el.textContent = text;
     el.className = `race-banner banner-${kind}`;
     this._bannerTimer = BANNER_SECONDS;
+  }
+
+  /** There is no best lap to show before the first one. @param {boolean} known */
+  _showBest(known) {
+    this.bestVal?.parentElement?.classList.toggle('hidden', !known);
   }
 
   /**
@@ -207,6 +216,7 @@ export class RaceHud {
     this._setText('time', formatRaceTime(session.elapsedMs));
     const best = session.bestLapMs;
     if (best > 0) {
+      this._showBest(true);
       const pb = session.pb ? session.pb.lapMs : 0;
       this._setText('best', pb > 0 && pb < best ? `${formatRaceTime(best)} (${formatDelta(best - pb)})` : formatRaceTime(best));
     }

@@ -177,106 +177,77 @@
 
   <!-- In-Game HUD Overlay -->
   <div id="hud-overlay" class="hud-container hidden">
-    <!-- Top Bar: Scores, Position & Multipliers -->
+    <!-- Top corners: race position on the left; points, distance and combo on the right -->
     <header class="hud-top-bar">
-      <div class="hud-card glass-hud">
-        <div class="hud-meta">SECTOR <span id="hud-seed" class="hud-seed-tag">SEED: CYB-0000</span></div>
-        <div id="hud-sector" class="hud-val neon-accent">01 // NEO-TOKYO</div>
+      <div class="hud-card pos-card hidden" role="group" aria-label="Race position">
+        <div id="hud-position" class="hud-position"><b>12</b><sup>th</sup> / 12</div>
+        <div id="standings-ticker" class="standings-ticker hidden" aria-label="Race standings"></div>
       </div>
 
-      <div class="hud-card glass-hud pos-card">
-        <div class="hud-meta">POSITION <span id="hud-overtakes" class="hud-seed-tag">0 OVERTAKES</span></div>
-        <div id="hud-position" class="hud-val neon-accent">12th / 12</div>
-      </div>
-
-      <div class="hud-card glass-hud score-card">
-        <div class="hud-meta">SCORE</div>
-        <div id="hud-score" class="hud-val big">000000</div>
-      </div>
-
-      <div class="hud-card glass-hud combo-card">
-        <div class="hud-meta">CHAIN MULTIPLIER</div>
-        <div id="hud-combo" class="hud-val combo-val">x1.0</div>
-        <div class="combo-timer-bar"><div id="hud-combo-bar" class="combo-timer-fill"></div></div>
+      <div class="hud-card run-card">
+        <div class="score-card">
+          <div id="hud-score" class="hud-val" role="group" aria-label="Score">0</div>
+          <div class="hud-meta"><span id="hud-distance">0.00</span> KM</div>
+        </div>
+        <div class="combo-card is-idle">
+          <div class="hud-meta">COMBO <span id="hud-combo" class="combo-val">x1.0</span></div>
+          <div class="hud-gauge-bar"><div id="hud-combo-bar" class="gauge-fill"></div></div>
+        </div>
+        <!-- What is ahead, only while a boss is there to look for -->
+        <div class="hud-radar-container hidden" role="img" aria-label="Radar">
+          <div class="radar-player-marker"></div>
+          <div id="radar-blips" class="radar-blips-layer"></div>
+        </div>
       </div>
     </header>
 
-    <button type="button" id="btn-race-pause" class="glass-hud" aria-label="Pause race" title="Pause (Esc)">
+    <button type="button" id="btn-race-pause" aria-label="Pause race" title="Pause (Esc)">
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M3 2h4v14H3zm8 0h4v14h-4z"/></svg>
     </button>
 
-    <!-- 12-Car Grand Prix Standings Ticker (§6) -->
-    <div id="standings-ticker" class="standings-ticker glass-hud hidden" aria-label="Race standings"></div>
-
-    <!-- Comms Radio Broadcast Banner (§6) -->
-    <div id="radio-banner" class="radio-banner glass-hud hidden">
-      <span id="radio-avatar" class="radio-avatar">📻</span>
-      <div class="radio-content">
-        <span id="radio-callsign" class="radio-callsign">RACE CONTROL</span>
-        <span id="radio-message" class="radio-message">SYSTEMS INITIALIZED</span>
-      </div>
-    </div>
-
-    <!-- Everything shown in the middle of the screen, one below the other: the race clock (raceHud.js)
-         comes first, then the messages in order of urgency. At most three show at a time, two on small screens. -->
+    <!-- Top middle, above the road: the race clock (raceHud.js), the boss, and one message. -->
     <div id="hud-column" class="hud-column">
-      <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
       <div id="boss-hud" class="boss-hud-container hidden">
         <div class="boss-title-row">
-          <span class="boss-badge">FLAGSHIP TARGET</span>
           <span class="boss-name" id="boss-name-text">OMEGA-7 CYBER DREADNOUGHT</span>
-          <span class="boss-phase-tag" id="boss-phase-text">PHASE 1 // DUAL SHIELDS</span>
+          <span id="boss-core-val" class="core-val">100%</span>
         </div>
-        <div class="boss-bars-container">
-          <div class="boss-sub-bars">
-            <div class="boss-gen-bar">
-              <span class="gen-label">LEFT GENERATOR</span>
-              <div class="boss-bar-track"><div id="boss-left-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
-            </div>
-            <div class="boss-gen-bar">
-              <span class="gen-label">RIGHT GENERATOR</span>
-              <div class="boss-bar-track"><div id="boss-right-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
-            </div>
-          </div>
-          <div class="boss-main-bar">
-            <div class="core-header">
-              <span class="core-label">REACTOR CORE INTEGRITY</span>
-              <span id="boss-core-val" class="core-val">100%</span>
-            </div>
-            <div class="boss-bar-track core-track"><div id="boss-core-fill" class="boss-bar-fill core-fill" style="width: 100%;"></div></div>
-          </div>
+        <div class="hud-gauge-bar core-track"><div id="boss-core-fill" class="gauge-fill"></div></div>
+        <div class="boss-sub-bars">
+          <span class="boss-phase-tag" id="boss-phase-text">DESTROY BOTH GENERATORS</span>
+          <div class="hud-gauge-bar" role="img" aria-label="Left shield generator"><div id="boss-left-gen-fill" class="gauge-fill"></div></div>
+          <div class="hud-gauge-bar" role="img" aria-label="Right shield generator"><div id="boss-right-gen-fill" class="gauge-fill"></div></div>
         </div>
       </div>
+      <!-- In order of urgency: only the first one that is not hidden is on screen (hudNotices.js).
+           The lap banner (raceHud.js) goes in front of the sector time. -->
       <div id="hud-messages" class="hud-messages">
-        <div id="hud-restart" class="hud-route-banner hidden">HOLD TO RESTART<div class="hud-dodge-track"><div id="hud-restart-fill" class="hud-dodge-fill"></div></div></div>
-        <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD // GET READY</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
-        <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <div id="hud-gap-warning" class="hud-message is-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
+        <div id="hud-dodge-hint" class="hud-message is-warning hidden">TRAFFIC AHEAD: DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <div id="hud-restart" class="hud-message hidden">HOLD TO RESTART<div class="hud-gauge-bar"><div id="hud-restart-fill" class="gauge-fill"></div></div></div>
+        <div id="boss-warning-banner" class="hud-message is-warning boss-warning-banner hidden"><span id="boss-warning-subtitle">BOSS AHEAD</span></div>
         <!-- First race only (src/ui/controlsHint.js) -->
-        <div id="hud-controls" class="hud-controls hidden"></div>
-        <!-- Red Alert Warning Banner (§6) -->
-        <div id="boss-warning-banner" class="boss-warning-banner hidden">
-          <div class="warning-stripe top"></div>
-          <div class="warning-text-box">
-            <div class="warning-icon">⚠</div>
-            <div class="warning-main">RED ALERT // CAPITAL CLASS THREAT</div>
-            <div id="boss-warning-subtitle" class="warning-sub">CYBER DREADNOUGHT WARPING INTO SECTOR VECTOR</div>
-          </div>
-          <div class="warning-stripe bottom"></div>
+        <div id="hud-controls" class="hud-message hud-controls hidden"></div>
+        <div id="sector-delta-overlay" class="hud-message hidden"></div>
+        <div id="hud-toast" class="hud-message hidden">
+          <span id="hud-toast-title">SECTOR</span>
+          <span id="hud-toast-body" class="hud-message-more"></span>
         </div>
-        <!-- Sector Delta Split Time Overlay (§6) -->
-        <div id="sector-delta-overlay" class="sector-delta-overlay hidden"></div>
-        <!-- Track Split Route Indicator (§6) -->
-        <div id="hud-route-banner" class="hud-route-banner hidden"></div>
-        <!-- Notification Toast Message -->
-        <div id="hud-toast" class="hud-toast hidden">
-          <span id="hud-toast-title">WARNING</span>
-          <span id="hud-toast-body">DENSE HAZARD FIELD DETECTED</span>
+        <div id="hud-callout" class="hud-message is-quiet hidden"></div>
+        <div id="radio-banner" class="hud-message is-quiet hidden">
+          <span id="radio-avatar" class="radio-avatar"></span>
+          <span id="radio-callsign">RACE CONTROL</span>
+          <span id="radio-message" class="hud-message-more"></span>
+        </div>
+        <div id="hud-achievement-toast" class="hud-message is-quiet hidden">
+          <span class="hud-message-more">MEDAL</span>
+          <span id="ach-toast-title"></span>
         </div>
       </div>
     </div>
 
-    <!-- Center Crosshair, Hit Marker & Graze Indicator -->
-    <div id="hud-crosshair" class="hud-reticle">
+    <!-- Aim: brackets while shooting or locked on, a tick for each hit -->
+    <div id="hud-crosshair" class="hud-reticle is-idle">
       <div class="reticle-center"></div>
       <div class="reticle-bracket left"></div>
       <div class="reticle-bracket right"></div>
@@ -286,77 +257,37 @@
         <span class="hm-tick bl"></span>
         <span class="hm-tick br"></span>
       </div>
-      <div id="graze-notice" class="graze-popup hidden">NEAR MISS +250</div>
-      <div id="hud-floating-layer" class="hud-floating-layer"></div>
     </div>
 
-    <!-- Threat Radar / Minimap -->
-    <div class="hud-radar-container glass-hud">
-      <div class="radar-header">THREAT SCANNER</div>
-      <div class="radar-display">
-        <div class="radar-sweep"></div>
-        <div class="radar-player-marker"></div>
-        <div id="radar-blips" class="radar-blips-layer"></div>
-      </div>
-    </div>
-
-    <!-- Bottom Dashboard Cockpit Gauges -->
+    <!-- Bottom corners: the state of the car on the left, speed and boost on the right -->
     <footer class="hud-bottom-bar">
-      <!-- Shield Matrix -->
-      <div class="hud-gauge-group glass-hud">
-        <div class="gauge-header">
-          <span>SHIELD</span>
-          <span id="hud-shield-val">100%</span>
+      <div class="hud-corner is-left">
+        <div class="weapons-gauge-group is-idle">
+          <div class="gauge-header"><span>HEAT</span><span id="hud-heat-val">0%</span></div>
+          <div class="hud-gauge-bar"><div id="hud-heat-bar" class="gauge-fill"></div></div>
+          <div class="gauge-header"><span>AMMO</span><span id="hud-ammo-val">6/6</span></div>
         </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-shield-bar" class="gauge-fill shield-fill"></div>
+        <div class="shield-group">
+          <div class="gauge-header"><span>SHIELD</span><span id="hud-shield-val">100%</span></div>
+          <div class="hud-gauge-bar"><div id="hud-shield-bar" class="gauge-fill"></div></div>
         </div>
       </div>
 
-      <!-- Speedometer & Mach Meter -->
-      <div class="hud-center-speed glass-hud">
-        <div class="speed-number">
-          <span id="hud-speed-digits">000</span>
+      <div class="hud-corner is-right">
+        <div class="hud-ready">
+          <div id="hud-dodge" class="hud-dodge is-ready">
+            <span id="hud-dodge-label">DODGE<span class="key-hint" data-key="dodge"></span></span>
+            <div class="hud-gauge-bar"><div id="hud-dodge-fill" class="gauge-fill"></div></div>
+          </div>
+          <div id="hud-emp" class="hud-emp">EMP READY<span class="key-hint" data-key="emp"></span></div>
+        </div>
+        <div class="hud-center-speed">
+          <span id="hud-speed-digits">0</span>
           <span class="speed-unit">KM/H</span>
         </div>
-        <div class="mach-badge" id="hud-mach-text">SUBSONIC</div>
-        <div class="distance-ticker">DIST: <span id="hud-distance">0.00</span> KM</div>
-        <div id="hud-dodge" class="hud-dodge is-ready">
-          <span id="hud-dodge-label">DODGE<span class="key-hint" data-key="dodge"></span></span>
-          <div class="hud-dodge-track"><div id="hud-dodge-fill" class="hud-dodge-fill"></div></div>
-        </div>
-      </div>
-
-      <!-- Overdrive / Boost Capacitor & EMP Nova Matrix -->
-      <div class="hud-gauge-group glass-hud dual-gauge-group">
-        <div class="gauge-header">
-          <span>BOOST</span>
-          <span id="hud-boost-val">100%</span>
-        </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-boost-bar" class="gauge-fill boost-fill"></div>
-        </div>
-        <div class="gauge-header emp-header">
-          <span>EMP</span>
-          <span id="hud-emp-val">50%</span>
-        </div>
-        <div class="hud-gauge-bar emp-gauge-bar">
-          <div id="hud-emp-bar" class="gauge-fill emp-fill" style="width: 50%;"></div>
-        </div>
-      </div>
-
-      <!-- Tactical Weapons Heat & Ordnance Matrix -->
-      <div class="hud-gauge-group glass-hud weapons-gauge-group">
-        <div class="gauge-header">
-          <span>WEAPON HEAT</span>
-          <span id="hud-heat-val">0%</span>
-        </div>
-        <div class="hud-gauge-bar">
-          <div id="hud-heat-bar" class="gauge-fill heat-fill"></div>
-        </div>
-        <div class="gauge-header ammo-header">
-          <span>ORDNANCE AMMO</span>
-          <span id="hud-ammo-val">6 / 6</span>
+        <div class="boost-group">
+          <div class="hud-gauge-bar"><div id="hud-boost-bar" class="gauge-fill"></div></div>
+          <div class="gauge-header"><span>BOOST</span><span id="hud-boost-val">100%</span></div>
         </div>
       </div>
     </footer>
@@ -365,28 +296,19 @@
     <div id="mobile-controls" class="mobile-controls-layer">
       <button type="button" class="touch-zone touch-left" id="touch-left-btn" aria-label="Steer left">◄</button>
       <button type="button" class="touch-zone touch-right" id="touch-right-btn" aria-label="Steer right">►</button>
+      <button type="button" class="touch-zone touch-emp" id="touch-emp-btn" aria-label="EMP">EMP</button>
       <button type="button" class="touch-zone touch-jump" id="touch-jump-btn" aria-label="JUMP">JUMP</button>
       <button type="button" class="touch-zone touch-dodge" id="touch-dodge-btn" aria-label="DODGE">DODGE</button>
-      <button type="button" class="touch-zone touch-emp" id="touch-emp-btn" aria-label="EMP">EMP</button>
-      <button type="button" class="touch-zone touch-boost" id="touch-boost-btn" aria-label="BOOST">BOOST</button>
       <button type="button" class="touch-zone touch-fire" id="touch-fire-btn" aria-label="FIRE">FIRE</button>
+      <button type="button" class="touch-zone touch-boost" id="touch-boost-btn" aria-label="BOOST">BOOST</button>
     </div>
-
-    <!-- Achievement Unlocked Banner -->
-    <div id="hud-achievement-toast" class="hud-achievement-toast hidden">
-      <div class="ach-toast-icon">🏆</div>
-      <div class="ach-toast-text">
-        <div class="ach-toast-tag">PILOT MEDAL UNLOCKED</div>
-        <div id="ach-toast-title" class="ach-toast-title">HYPERDRIVE INITIATE</div>
-      </div>
-    </div>
-
   </div>
 
   <!-- Pause Menu Screen -->
   <div id="pause-screen" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="glass-card modal-card">
       <h2 id="pause-title" class="glitch-title">RACE PAUSED</h2>
+      <p class="pause-race"><span id="hud-sector"></span><span>Seed <span id="hud-seed"></span></span></p>
       <div class="pause-options">
         <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME RACE</button>
         <button id="btn-pause-controls" class="cyber-btn secondary">CONTROLS</button>
