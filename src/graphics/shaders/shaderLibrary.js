@@ -410,7 +410,8 @@ export const ExhaustFlameShader = {
       float intensity = coneFade * (0.65 + 0.35 * diamond) * (0.6 + uThrust * 0.8);
 
       vec3 col = mix(uOuterColor, uInnerColor, clamp(coreFactor(axial, radial) + diamond * 0.35, 0.0, 1.0));
-      gl_FragColor = vec4(col * 1.4, clamp(intensity, 0.0, 0.95));
+      // the flame adds to what is behind it, which from the chase camera is the car itself
+      gl_FragColor = vec4(col * 0.8, clamp(intensity, 0.0, 0.6));
     }
   `.replace(
     'coreFactor(axial, radial)',

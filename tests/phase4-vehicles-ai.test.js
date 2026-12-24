@@ -246,3 +246,19 @@ describe('Phase 4: 8 Hypercars, 3D Cockpit, 6-DOF Physics & 12-Car Grand Prix AI
     });
   });
 });
+
+describe('car paint', () => {
+  it('reflects the studio lights without blooming, in every car and livery', () => {
+    const brightestLight = 2 * 0.9; // renderer.js: ENV_PANEL_MAX and the scene's environmentIntensity
+    const bloomThreshold = 0.78; // postprocessing.js
+    for (let ship = 0; ship < CONFIG.SHIPS.length; ship++) {
+      for (const livery of CONFIG.GARAGE_PARTS.LIVERIES) {
+        const car = createHypercarMesh(ship, { liveryId: livery.id });
+        for (const { color } of [car.materials.paintMat, car.materials.secondaryPaintMat]) {
+          expect(Math.max(color.r, color.g, color.b) * brightestLight, `${ship} ${livery.id}`).toBeLessThan(bloomThreshold);
+        }
+        disposeHypercar(car);
+      }
+    }
+  });
+});

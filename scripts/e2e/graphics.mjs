@@ -15,6 +15,27 @@ const BUFFERS = `(async () => {
   return { frame: pp.composer.renderTarget1.width, bloom: pp.bloomPass.renderTargetBright.width, filter: pp.warpPass.material.uniforms.uFilterMode.value };
 })()`;
 
+/** Runs in the page: how colourful the back of the car is, and how much of it is burnt out to white. */
+const CAR_COLOURS = `(async () => {
+  const { postProcessing: pp } = await import('/src/graphics/postprocessing.js');
+  const { renderEngine: r, cameraSystem } = window.__cyberdrive;
+  pp.render(r.renderer, r.scene, cameraSystem.camera);
+  const k = r.canvas.width / innerWidth;
+  const [x, y, w, h] = [innerWidth * 0.39, innerHeight * 0.65, 220, 160];
+  const copy = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+  copy.drawImage(r.canvas, x * k, y * k, w * k, h * k, 0, 0, w, h);
+  const d = copy.getImageData(0, 0, w, h).data;
+  let white = 0;
+  let saturation = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const most = Math.max(d[i], d[i + 1], d[i + 2], 1);
+    const least = Math.min(d[i], d[i + 1], d[i + 2]);
+    saturation += (most - least) / most;
+    if (least > 225) white++;
+  }
+  return { white: white / (w * h), saturation: saturation / (w * h) };
+})()`;
+
 /** Runs in the page: every message at once, then what covers what. The car's back is projected to the screen. */
 const HUD_LAYOUT = `(async () => {
   const { playerVessel, cameraSystem } = window.__cyberdrive;
@@ -78,6 +99,24 @@ export const GRAPHICS_FLOWS = [
           const { clashes, messages } = await page.evaluate(HUD_LAYOUT);
           log(`${width}x${height}: ${messages} messages`);
           check(clashes.length === 0, `${width}x${height}: ${clashes.join(', ')}`);
+        }
+      });
+    }
+  },
+  {
+    name: 'car-colours',
+    async run({ browser, appUrl, log }) {
+      await withGame(browser, appUrl, async ({ page }) => {
+        await page.selectOption('#qr-mode', 'TIME_TRIAL');
+        await click(page, '#btn-launch');
+        await page.waitForFunction(() => /** @type {any} */ (window).__cyberdrive.raceSession.phase === 'RACING', null, { timeout: 15000 });
+        await page.evaluate(() => { /** @type {any} */ (window).__cyberdrive.engine.quality.sample = () => false; });
+        for (const tier of ['low', 'med', 'high', 'ultra']) {
+          await page.evaluate((t) => /** @type {any} */ (window).__cyberdrive.eventBus.emit('QUALITY_CHANGE', t), tier);
+          await page.waitForTimeout(500);
+          const { white, saturation } = await page.evaluate(CAR_COLOURS);
+          log(`${tier}: ${(white * 100).toFixed(1)} % white, saturation ${saturation.toFixed(2)}`);
+          check(white < 0.06 && saturation > 0.38, `the back of the car is washed out at ${tier}`);
         }
       });
     }

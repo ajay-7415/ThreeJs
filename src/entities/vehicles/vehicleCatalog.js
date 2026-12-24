@@ -43,6 +43,13 @@ export function getLiverySpec(liveryId) {
 // ============================================================================
 // SHARED PROCEDURAL MATERIAL PACK BUILDER
 // ============================================================================
+/**
+ * Metallic paint mirrors the studio lights around the scene, tinted by its own colour. With the full
+ * colour the reflection is brighter than the bloom threshold, and the car becomes a pale blur.
+ * (three.js ignores `envMapIntensity` for `scene.environment`, so the colour carries the factor.)
+ */
+const PAINT_DEPTH = 0.4;
+
 function createVehicleMaterialPack(shipDef, options = {}) {
   const livery = getLiverySpec(options.liveryId || 'factory');
   const neonHex = options.neonHex || `#${shipDef.accentColor.toString(16).padStart(6, '0')}`;
@@ -63,20 +70,21 @@ function createVehicleMaterialPack(shipDef, options = {}) {
   });
 
   const paintMat = new THREE.MeshPhysicalMaterial({
-    color: primaryColor,
+    color: new THREE.Color(primaryColor).multiplyScalar(PAINT_DEPTH),
     metalness: livery.id === 'omega_chrome' ? 0.98 : 0.78,
     roughness: livery.id === 'carbon_stealth' ? 0.42 : 0.14,
-    clearcoat: livery.id === 'carbon_stealth' ? 0.35 : 1.0,
-    clearcoatRoughness: 0.08,
+    clearcoat: livery.id === 'carbon_stealth' ? 0.35 : 0.5,
+    clearcoatRoughness: 0.2,
     emissive: stripeColor,
     emissiveIntensity: 0.20
   });
 
   const secondaryPaintMat = new THREE.MeshPhysicalMaterial({
-    color: stripeColor,
+    color: new THREE.Color(stripeColor).multiplyScalar(PAINT_DEPTH),
     metalness: 0.82,
     roughness: 0.18,
-    clearcoat: 0.95,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.2,
     emissive: stripeColor,
     emissiveIntensity: 0.28
   });
