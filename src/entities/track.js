@@ -17,56 +17,19 @@ import { TrackProps } from '../track/trackProps.js';
 import { MegacityInstancer } from '../track/megacityInstancer.js';
 import { getCircuitByIndex } from '../track/circuitRegistry.js';
 import { weatherSystem } from '../graphics/weatherSystem.js';
+import { atmosphere, setAtmosphereTarget, lerpAtmosphereTo } from '../track/atmosphere.js';
+import { createSkyBackdrop } from '../track/skyBackdrop.js';
+import { createLowerCity, ROAD_ABOVE_GROUND } from '../track/lowerCity.js';
 import { eventBus, Events } from '../core/eventBus.js';
 
 // Pre-allocated module scratch objects (§1.2 Zero Hot-Path Allocation)
 const _defaultTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
-const _segTrackTransform = { x: 0, y: 0, deckHeight: 0, gap: 0, pitch: 0, yaw: 0, roll: 0 };
 const _evalFrame = createTrackFrame();
 const _colorTargetLine = new THREE.Color();
 const _colorTargetFog = new THREE.Color();
 const _colorTargetSky = new THREE.Color();
 const _colorTargetAmbient = new THREE.Color();
 const _colorTargetSun = new THREE.Color();
-const _colorTargetHazard = new THREE.Color();
-
-// Custom GLSL Synthwave Retro Horizon Sun Shader (§3.1 Multi-layer cheap backdrop)
-const SynthSunShader = {
-  uniforms: {
-    uTime: { value: 0 },
-    uColorTop: { value: new THREE.Color(0x00ffff) },
-    uColorBottom: { value: new THREE.Color(0xff007f) }
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform float uTime;
-    uniform vec3 uColorTop;
-    uniform vec3 uColorBottom;
-    varying vec2 vUv;
-
-    void main() {
-      vec2 centered = vUv * 2.0 - 1.0;
-      float dist = length(centered);
-      if (dist > 1.0) discard;
-
-      vec3 col = mix(uColorBottom, uColorTop, vUv.y);
-
-      float scanRegion = smoothstep(0.58, 0.05, vUv.y);
-      float stripePhase = fract(vUv.y * 16.0 - uTime * 0.35);
-      float threshold = mix(0.0, 0.55, scanRegion);
-      float stripeMask = step(threshold, stripePhase);
-
-      float edgeSoft = smoothstep(1.0, 0.92, dist);
-      gl_FragColor = vec4(col, stripeMask * edgeSoft * 0.9);
-    }
-  `
-};
 
 /** Whether no ramp, bridge or gap is close to `s`. */
 function isPlainRoad(zones, s, lapLength) {
@@ -136,7 +99,6 @@ export class TrackManager {
     this.root = new THREE.Group();
     this.chunks = [];
     this.segments = []; // Alias for backward compatibility
-    this.starfield = null;
 
     this.segmentLength = CONFIG.PHYSICS.TRACK_SEGMENT_LENGTH;
     this.totalSegments = CONFIG.PHYSICS.VISIBLE_SEGMENTS;
@@ -151,7 +113,6 @@ export class TrackManager {
     _colorTargetSky.setHex(this.targetPalette.skyTop);
     _colorTargetAmbient.setHex(this.targetPalette.ambient);
     _colorTargetSun.setHex(this.targetPalette.sun);
-    _colorTargetHazard.setHex(this.targetPalette.hazard);
 
     this.ribbonBuilder = new SplineRibbonBuilder(CONFIG.PHYSICS.SPLINE_SUBDIVISIONS || 12);
     this.megacity = new MegacityInstancer();
@@ -164,15 +125,16 @@ export class TrackManager {
     this.splitMaterial = null;
     this.pitMaterial = null;
     this.rampMaterial = null;
-    this.windowMaterial = null;
 
     this.spline.configureCircuit(0, this.targetPalette, getCircuitByIndex(0).featureZones);
     this._initMaterials();
     this._buildContinuousChunks();
-    this.megacity.init(this.windowMaterial, this.currentPalette.trackLine, this.spline);
+    this.megacity.init(this.spline);
     this.root.add(this.megacity.root);
     this.root.add(weatherSystem.root);
-    this._buildStarfield();
+    this.lowerCity = createLowerCity();
+    this.sky = createSkyBackdrop();
+    this.root.add(this.lowerCity, this.sky);
 
     // Reuse a single plinth for every car. Its top meets the tires at rest.
     this.showroom = new THREE.Group();
@@ -199,7 +161,6 @@ export class TrackManager {
     this.showroom.visible = active;
     for (const chunk of this.chunks) chunk.group.visible = !active;
     this.props.root.visible = !active;
-    this.starfield.material.opacity = active ? 0.16 : 0.75;
   }
 
   /**
@@ -231,7 +192,6 @@ export class TrackManager {
   _initMaterials() {
     const hasDom = typeof document !== 'undefined';
     let roadTex = null;
-    let winTexture = null;
 
     if (hasDom) {
       const roadCanvas = document.createElement('canvas');
@@ -280,28 +240,6 @@ export class TrackManager {
         roadTex.wrapT = THREE.RepeatWrapping;
         roadTex.repeat.set(1, 2);
       }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = 64;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#060810';
-        ctx.fillRect(0, 0, 64, 128);
-        ctx.fillStyle = '#ffffff';
-        for (let y = 4; y < 128; y += 8) {
-          for (let x = 4; x < 64; x += 8) {
-            if (Math.random() > 0.42) {
-              ctx.globalAlpha = 0.3 + Math.random() * 0.7;
-              ctx.fillRect(x, y, 4, 5);
-            }
-          }
-        }
-        winTexture = new THREE.CanvasTexture(canvas);
-        winTexture.wrapS = THREE.RepeatWrapping;
-        winTexture.wrapT = THREE.RepeatWrapping;
-        winTexture.repeat.set(2, 6);
-      }
     }
 
     this.roadMaterial = new THREE.MeshStandardMaterial({
@@ -340,15 +278,6 @@ export class TrackManager {
     this.rampMaterial = new THREE.MeshBasicMaterial({
       color: 0xff9900
     });
-
-    this.windowMaterial = new THREE.MeshStandardMaterial({
-      color: 0x0c1428,
-      roughness: 0.35,
-      metalness: 0.75,
-      emissiveMap: winTexture,
-      emissive: new THREE.Color(this.currentPalette.trackLine),
-      emissiveIntensity: 0.65
-    });
   }
 
   _buildContinuousChunks() {
@@ -381,44 +310,6 @@ export class TrackManager {
     this.props.placeChunk(i, startS, this.segmentLength, this.spline);
   }
 
-  _buildStarfield() {
-    const starCount = 650;
-    const starGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(starCount * 3);
-
-    for (let i = 0; i < starCount * 3; i += 3) {
-      positions[i] = (Math.random() - 0.5) * 380;
-      positions[i + 1] = 18 + Math.random() * 170;
-      positions[i + 2] = -Math.random() * 820;
-    }
-
-    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-    const starMat = new THREE.PointsMaterial({
-      color: 0x00ffff,
-      size: 1.8,
-      transparent: true,
-      opacity: 0.75
-    });
-
-    this.starfield = new THREE.Points(starGeo, starMat);
-    this.root.add(this.starfield);
-
-    this.sunMat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.clone(SynthSunShader.uniforms),
-      vertexShader: SynthSunShader.vertexShader,
-      fragmentShader: SynthSunShader.fragmentShader,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      fog: false
-    });
-    const sunGeo = new THREE.PlaneGeometry(185, 185);
-    this.horizonSun = new THREE.Mesh(sunGeo, this.sunMat);
-    this.horizonSun.position.set(0, 52, -520);
-    this.root.add(this.horizonSun);
-  }
-
   /**
    * Switch active circuit/sector palette, spline profile, feature schedule, and weather.
    * @param {number} sectorIndex
@@ -435,18 +326,16 @@ export class TrackManager {
     _colorTargetSky.setHex(this.targetPalette.skyTop);
     _colorTargetAmbient.setHex(this.targetPalette.ambient);
     _colorTargetSun.setHex(this.targetPalette.sun);
-    _colorTargetHazard.setHex(this.targetPalette.hazard);
+
+    setAtmosphereTarget(this.targetPalette.look);
+    atmosphere.uGroundY.value = -ROAD_ABOVE_GROUND;
 
     const circuitDef = getCircuitByIndex(safeIdx);
     this.spline.clearCustomTrack();
     this.spline.configureCircuit(safeIdx, this.targetPalette, circuitDef.featureZones);
     weatherSystem.setWeather(this.targetPalette.weather);
 
-    // Adjust road roughness dynamically based on circuit wetness
-    if (this.roadMaterial) {
-      const wetness = this.targetPalette.wetness ?? 0.5;
-      this.roadMaterial.roughness = Math.max(0.10, 0.36 - wetness * 0.22);
-    }
+    this.roadMaterial.roughness = Math.max(0.10, 0.36 - (this.targetPalette.wetness ?? 0.5) * 0.22);
 
     if (rebuildImmediately) {
       this.resetChunksAt(0);
@@ -476,14 +365,15 @@ export class TrackManager {
     _colorTargetSky.setHex(this.targetPalette.skyTop);
     _colorTargetAmbient.setHex(this.targetPalette.ambient);
     _colorTargetSun.setHex(this.targetPalette.sun);
-    _colorTargetHazard.setHex(this.targetPalette.hazard);
+
+    setAtmosphereTarget(this.targetPalette.look);
 
     this.spline.applyCustomTrack(splineTrack);
+    let lowest = 0;
+    for (const p of this.spline.controlPoints) lowest = Math.min(lowest, p.y);
+    atmosphere.uGroundY.value = lowest - ROAD_ABOVE_GROUND;
     weatherSystem.setWeather(def.weather || this.targetPalette.weather);
-    if (this.roadMaterial) {
-      const wetness = this.targetPalette.wetness ?? 0.5;
-      this.roadMaterial.roughness = Math.max(0.10, 0.36 - wetness * 0.22);
-    }
+    this.roadMaterial.roughness = Math.max(0.10, 0.36 - (this.targetPalette.wetness ?? 0.5) * 0.22);
     this.resetChunksAt(0);
     eventBus.emit(Events.CIRCUIT_CHANGED, idx, trackId);
   }
@@ -542,22 +432,14 @@ export class TrackManager {
     }
 
     // 2. Stream Instanced Megacity Towers & Holographic Billboards
-    this.megacity.update(playerS, this.spline, _colorTargetLine);
+    this.megacity.update(playerS, this.spline);
 
     // 3. Update Biome Weather Particles
-    weatherSystem.update(dt, playerX, playerY, playerZ);
+    weatherSystem.update(dt);
 
-    // 4. Parallax Starfield & Synthwave Horizon Sun
-    if (this.starfield) {
-      this.starfield.position.z = playerZ * 0.85;
-    }
-    if (this.horizonSun) {
-      const horizonTrack = this.getTrackTransform(playerZ - 260, _segTrackTransform);
-      this.horizonSun.position.x = horizonTrack.x * 0.7;
-      this.horizonSun.position.y = horizonTrack.y + 48;
-      this.horizonSun.position.z = playerZ - 520;
-      this.sunMat.uniforms.uTime.value += dt;
-    }
+    // 4. Clock and lightning of the scenery
+    atmosphere.uTime.value = (atmosphere.uTime.value + dt) % 3600;
+    atmosphere.uFlash.value = renderEngine.lightningIntensity;
 
     // 5. Smooth Biome Palette & Atmosphere Transition over ~2.5s (§3.1) - Zero Allocation
     const lerpFactor = 1 - Math.exp(-0.9 * dt);
@@ -568,13 +450,7 @@ export class TrackManager {
     if (this.roadMaterial) {
       this.roadMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
     }
-    if (this.windowMaterial) {
-      this.windowMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
-    }
-    if (this.sunMat) {
-      this.sunMat.uniforms.uColorTop.value.lerp(_colorTargetSun, lerpFactor);
-      this.sunMat.uniforms.uColorBottom.value.lerp(_colorTargetHazard, lerpFactor);
-    }
+    lerpAtmosphereTo(lerpFactor);
     renderEngine.lerpAtmosphere(
       _colorTargetFog,
       _colorTargetSky,
