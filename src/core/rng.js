@@ -1,6 +1,5 @@
 /**
  * CYBERDRIVE 2099: APEX OVERDRIVE — Deterministic Seeded PRNG & Procedural Noise Engine
- * Engineered to Top 1% Three.js Standards:
  * - Mulberry32 primary stream + SplitMix32 secondary stream for decoupled visual/gameplay RNG
  * - Deterministic 1D/2D Gradient Value Noise & Fractal Brownian Motion (fBm) for procedural
  *   spline terrain elevation, road surface micro-roughness, and skyline synthesis

@@ -1,6 +1,5 @@
 /**
  * CYBERDRIVE 2099 - Main Engine Entry Point & Master Animation Loop
- * GEMINI.md Top 1% Standard Architecture
  * - Fixed-timestep simulation with render interpolation
  * - Hot-path zero per-frame garbage collection
  * - Shader pre-warming (renderer.compileAsync) for 0-hitch gameplay

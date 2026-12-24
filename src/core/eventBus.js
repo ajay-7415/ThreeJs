@@ -1,6 +1,5 @@
 /**
  * CYBERDRIVE 2099: APEX OVERDRIVE — Zero-Allocation Event Bus & Telemetry Dispatcher
- * Engineered to Top 1% Three.js Standards:
  * - Zero per-emit heap allocations (classic indexed loops, no spread/closures in hot path)
  * - Priority-ordered listener queues, one-shot listeners, and wildcard diagnostics
  * - Fixed-capacity ring-buffer event history for deterministic replay & telemetry debugging

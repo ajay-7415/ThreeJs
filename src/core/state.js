@@ -1,6 +1,5 @@
 /**
  * CYBERDRIVE 2099: APEX OVERDRIVE — Hierarchical Game State Machine
- * Engineered to Top 1% Three.js Standards:
  * - Explicit state transitions with enter, exit, and guard hooks
  * - Sub-state tracking for Gameplay (Countdown, Racing, BossFight, AugmentDraft, StageClear)
  * - Elapsed state time tracking and transition history ring buffer
