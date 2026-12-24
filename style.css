@@ -2000,6 +2000,24 @@ body[data-colorblind="tritanopia"] {
   border-width: 2px;
 }
 
+.hud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  padding: 6px 14px;
+  font: 700 .85rem var(--font-tech);
+  letter-spacing: .06em;
+  color: #e2e8f0;
+  background: rgba(10, 16, 32, 0.85);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+}
+
+.hud-controls.hidden { display: none; }
+.hud-controls > span { white-space: nowrap; }
+.hud-controls kbd { font: 700 .75rem var(--font-display); color: var(--neon-cyan); }
+
 /* Touch players press the button of the same name. */
 @media (hover: none) and (pointer: coarse) {
   .key-hint { display: none; }

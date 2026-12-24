@@ -9,6 +9,7 @@
 
 import { eventBus, Events } from '../core/eventBus.js';
 import { formatRaceTime, formatDelta } from '../../shared/raceRules.js';
+import { ControlsHint } from './controlsHint.js';
 
 const CLOCK_REFRESH_SECONDS = 0.1;
 const BANNER_SECONDS = 2.6;
@@ -39,6 +40,7 @@ export class RaceHud {
     /** @type {HTMLElement|null} */ this.countdown = null;
     /** @type {HTMLElement|null} */ this.banner = null;
 
+    this.controlsHint = new ControlsHint();
     this._clockTimer = 0;
     this._bannerTimer = 0;
     this._countdownHide = 0;
@@ -193,6 +195,7 @@ export class RaceHud {
       if (this._countdownHide <= 0 && this.countdown) this.countdown.classList.add('hidden');
     }
     if (!this.panel) return;
+    this.controlsHint.update(dt, session.phase !== 'COUNTDOWN');
 
     this._clockTimer -= dt;
     if (this._clockTimer > 0) return;

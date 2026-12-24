@@ -237,6 +237,8 @@
         <div id="hud-restart" class="hud-route-banner hidden">HOLD TO RESTART<div class="hud-dodge-track"><div id="hud-restart-fill" class="hud-dodge-fill"></div></div></div>
         <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD // GET READY</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
         <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <!-- First race only (src/ui/controlsHint.js) -->
+        <div id="hud-controls" class="hud-controls hidden"></div>
         <!-- Red Alert Warning Banner (§6) -->
         <div id="boss-warning-banner" class="boss-warning-banner hidden">
           <div class="warning-stripe top"></div>
@@ -373,6 +375,7 @@
       <h2 id="pause-title" class="glitch-title">RACE PAUSED</h2>
       <div class="pause-options">
         <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME RACE</button>
+        <button id="btn-pause-controls" class="cyber-btn secondary">CONTROLS</button>
         <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
         <button id="btn-pause-fullscreen" class="cyber-btn secondary">TOGGLE FULLSCREEN</button>
         <button id="btn-restart" class="cyber-btn secondary">RESTART RACE</button>
@@ -670,39 +673,51 @@
 
       <div class="help-grid">
         <div class="help-box">
-          <div class="key-icon">A / D or ← / →</div>
+          <div class="key-icon"><span data-keys="steerLeft steerRight">A / D</span> or ← / →</div>
           <h4>STEERING</h4>
           <p>Steer into the center lane to climb the green skyway. Use either outer lane to stay below. Jump ramps launch the car automatically.</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">SPACEBAR / W</div>
+          <div class="key-icon"><span data-keys="boost">SPACE</span> or W</div>
           <h4>HYPERDRIVE BOOST</h4>
           <p>Warps your speed to Mach 3. Consumes Overdrive bar. Grants invulnerability during peak warp!</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">V</div>
+          <div class="key-icon"><span data-keys="jump">V</span></div>
           <h4>JUMP</h4>
           <p>One second in the air at any speed. A jump off a ramp or a rising bridge goes higher. Gamepad: LB.</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">Z + LEFT / RIGHT</div>
+          <div class="key-icon"><span data-keys="dodge">Z</span> + LEFT / RIGHT</div>
           <h4>DODGE</h4>
           <p>Dash sideways past traffic. Without steering you dodge towards the middle of the road. Gamepad: B. Recharges in under a second.</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">LEFT CLICK / X</div>
+          <div class="key-icon">LEFT CLICK / <span data-keys="fire">X</span></div>
           <h4>PLASMA CANNONS</h4>
           <p>Blasts rogue cyber drones and destructible barrier nodes before you collide.</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">S / SHIFT</div>
+          <div class="key-icon"><span data-keys="brake">L-SHIFT</span> or S</div>
           <h4>AIR BRAKES</h4>
           <p>Shed speed quickly to navigate dense laser gates and tight rotating passages.</p>
         </div>
         <div class="help-box">
-          <div class="key-icon">HOLD BACKSPACE</div>
+          <div class="key-icon">HOLD <span data-keys="restart">BACKSPACE</span></div>
           <h4>RESTART</h4>
           <p>Starts the race again from any point. Gamepad: hold Back. In Sector Overdrive the shield repairs itself after five seconds without a hit.</p>
+        </div>
+        <div class="help-box">
+          <div class="key-icon">ESC</div>
+          <h4>PAUSE</h4>
+          <p>Gamepad: Start. Touch: the pause button at the top right.</p>
+        </div>
+        <div class="help-box full-width">
+          <div class="key-icon">GAMEPAD &amp; TOUCH</div>
+          <p>
+            <strong>Gamepad:</strong> Left stick steers, A boosts, LT brakes, LB jumps, B dodges, RB fires, Y sets off the EMP.<br />
+            <strong>Touch:</strong> Hold ◄ or ► to steer. The other buttons are named after what they do.
+          </p>
         </div>
         <div class="help-box full-width">
           <div class="key-icon">TACTICAL COMBOS & SCORING</div>

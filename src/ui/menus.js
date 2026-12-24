@@ -19,6 +19,7 @@ import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
 import { renderEngine } from '../graphics/renderer.js';
+import { refreshGuideKeys } from './controlsHint.js';
 import { MenuFocus } from './menuFocus.js';
 import { MenuGamepad } from './menuGamepad.js';
 import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
@@ -222,7 +223,9 @@ class MenuManager {
     // How to Play Modal Controls
     const btnHowToPlay = document.getElementById('btn-how-to-play');
     const btnCloseHow = document.getElementById('btn-close-howtoplay');
-    if (btnHowToPlay) btnHowToPlay.addEventListener('click', () => this.howtoplayModal.classList.remove('hidden'));
+    for (const btn of [btnHowToPlay, document.getElementById('btn-pause-controls')]) {
+      btn?.addEventListener('click', () => this.howtoplayModal.classList.remove('hidden'));
+    }
     if (btnCloseHow) btnCloseHow.addEventListener('click', () => this.howtoplayModal.classList.add('hidden'));
 
     // Audio Mixer Sliders (§5.1)
@@ -377,6 +380,7 @@ class MenuManager {
   }
 
   refreshKeybindButtons() {
+    refreshGuideKeys();
     const rebindBtns = document.querySelectorAll('.rebind-btn');
     rebindBtns.forEach((btn) => {
       const action = btn.getAttribute('data-rebind');
