@@ -58,6 +58,8 @@ class CockpitHUD {
     this.elCrosshair = document.getElementById('hud-crosshair');
     this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elGapWarning = document.getElementById('hud-gap-warning');
+    this.elGapSoon = document.getElementById('hud-gap-soon');
+    this.elGapNow = document.getElementById('hud-gap-now');
     this.elDodgeHint = document.getElementById('hud-dodge-hint');
     this._dodges = 0;
     this._hintUntil = -1;
@@ -407,7 +409,7 @@ class CockpitHUD {
   }
 
   /**
-   * Announce a gap in the road in time to react, and light up when a jump will clear it.
+   * Announce a gap in the road in time to react. Only when a jump will clear it, ask for one.
    * @param {import('../systems/vehiclePhysics.js').VehiclePhysics} car
    */
   updateGapWarning(car) {
@@ -423,6 +425,8 @@ class CockpitHUD {
     this._lastGapStep = step;
     this.elGapWarning?.classList.toggle('hidden', step === 0);
     this.elGapWarning?.classList.toggle('is-now', step === 2);
+    this.elGapSoon?.classList.toggle('hidden', step === 2);
+    this.elGapNow?.classList.toggle('hidden', step !== 2);
   }
 
   /**

@@ -2016,7 +2016,8 @@ body[data-colorblind="tritanopia"] {
   text-shadow: none;
 }
 
-.hud-route-banner.hidden {
+.hud-route-banner.hidden,
+.hud-gap-warning > .hidden {
   display: none;
 }
 

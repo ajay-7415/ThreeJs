@@ -40,10 +40,11 @@ describe('gap warning', () => {
     const warning = document.getElementById('hud-gap-warning');
     const at = (s, isAirborne = false) => {
       hud.updateGapWarning({ s, forwardVelocity: 60, isAirborne });
-      return warning.classList.contains('hidden') ? 'off' : warning.classList.contains('is-now') ? 'now' : 'soon';
+      if (warning.classList.contains('hidden')) return 'off';
+      const [message] = [...warning.children].filter((el) => !el.classList.contains('hidden')).map((el) => el.textContent);
+      return { 'GAP AHEAD // GET READY': 'soon', 'JUMP NOW [V]': 'now' }[message];
     };
     hud.refreshKeyHints();
-    expect(warning.textContent).toContain('[V]');
     expect(at(300)).toBe('off');
     expect(at(360)).toBe('soon');
     expect(at(425)).toBe('soon');
@@ -52,6 +53,54 @@ describe('gap warning', () => {
     expect(at(464, true)).toBe('off');
     expect(at(490)).toBe('off');
     expect(at(360 + trackSpline.lapLength)).toBe('soon');
+  });
+
+  describe.each([10, 20, 30, 60])('followed at %i frames per second', (fps) => {
+    /** Race a circuit, pressing jump `delay` seconds after JUMP NOW shows, as a player would. */
+    const race = async (circuitIndex, overdriveLevel, pedals, delay) => {
+      const { TimeTrialSim, SIM_VERSION, withMutedEvents } = await import('../shared/simCore.js');
+      const { createStepInput } = await import('../shared/inputTape.js');
+      const sim = new TimeTrialSim({ simVersion: SIM_VERSION, circuitIndex, laps: 1, shipIndex: 0, wingId: 'stock_gt', shieldsLevel: 1, overdriveLevel });
+      const car = sim.physics;
+      const input = createStepInput();
+      const now = document.getElementById('hud-gap-now');
+      let falls = 0;
+      let jumps = 0;
+      let shown = 0;
+      withMutedEvents(() => {
+        for (let frame = 0; frame < fps * 240 && !sim.tracker.finished; frame++) {
+          const jump = shown > delay;
+          if (jump && !input.jump) jumps++;
+          Object.assign(input, pedals(frame / fps), { jump });
+          if (jump || car.isAirborne) input.brake = false; // nobody brakes over a gap
+          for (let i = 0; i < 60 / fps; i++) {
+            const wasFalling = car.isFalling;
+            sim.step(input);
+            if (car.isFalling && !wasFalling) falls++;
+          }
+          hud.updateGapWarning(car);
+          const asked = !document.getElementById('hud-gap-warning').classList.contains('hidden') && !now.classList.contains('hidden');
+          shown = asked ? shown + 1 / fps : 0;
+        }
+      });
+      expect(sim.tracker.finished).toBe(true);
+      return { falls, jumps };
+    };
+
+    it.each([
+      ['cruising', 1, () => ({ boost: false, brake: false })],
+      ['at full boost', 5, () => ({ boost: true, brake: false })],
+      ['with the boost coming and going', 3, (t) => ({ boost: t % 1.7 < 0.9, brake: false })],
+      ['braking now and then', 1, (t) => ({ boost: false, brake: t % 2.3 < 0.4 })]
+    ])('clears every gap %s, at once and a quarter of a second later', async (_, overdriveLevel, pedals) => {
+      const { CIRCUIT_REGISTRY } = await import('../src/track/circuitRegistry.js');
+      for (const { index, featureZones } of CIRCUIT_REGISTRY) {
+        const gaps = featureZones.filter((z) => z.type === 'gap').length;
+        for (const delay of [0, 0.25]) {
+          expect(await race(index, overdriveLevel, pedals, delay), `circuit ${index}, ${delay} s`).toEqual({ falls: 0, jumps: gaps });
+        }
+      }
+    });
   });
 });
 
