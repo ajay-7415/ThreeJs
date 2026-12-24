@@ -11,16 +11,17 @@
  * @property {number} maxDpr       ceiling on the device pixel ratio
  * @property {boolean} bloom       false forces bloom off whatever the player's setting
  * @property {number} bloomScale   bloom buffer size relative to the frame
+ * @property {boolean} smoothEdges  edge filter in the final pass
  * @property {number} particles    particle density 0..1
  * @property {number} playerLight  intensity of the light under the car
  */
 
 /** Cheapest first. @type {ReadonlyArray<Readonly<QualityTier>>} */
 export const QUALITY_TIERS = Object.freeze([
-  { id: 'low', maxDpr: 1.0, bloom: false, bloomScale: 0.5, particles: 0.3, playerLight: 0 },
-  { id: 'med', maxDpr: 1.25, bloom: true, bloomScale: 0.5, particles: 0.65, playerLight: 2.2 },
-  { id: 'high', maxDpr: 1.75, bloom: true, bloomScale: 0.75, particles: 1.0, playerLight: 2.2 },
-  { id: 'ultra', maxDpr: 2.0, bloom: true, bloomScale: 1.0, particles: 1.0, playerLight: 2.2 }
+  { id: 'low', maxDpr: 1.0, bloom: false, bloomScale: 0.5, smoothEdges: false, particles: 0.3, playerLight: 0 },
+  { id: 'med', maxDpr: 1.25, bloom: true, bloomScale: 0.5, smoothEdges: true, particles: 0.65, playerLight: 2.2 },
+  { id: 'high', maxDpr: 1.75, bloom: true, bloomScale: 0.75, smoothEdges: true, particles: 1.0, playerLight: 2.2 },
+  { id: 'ultra', maxDpr: 2.0, bloom: true, bloomScale: 1.0, smoothEdges: true, particles: 1.0, playerLight: 2.2 }
 ]);
 
 const DEFAULT_TIER_INDEX = 2;

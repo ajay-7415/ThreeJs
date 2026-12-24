@@ -851,6 +851,7 @@ class GameEngine {
     const tier = this._tier;
     renderEngine.applyQuality(tier);
     postProcessing.setResolution(renderEngine.dpr, tier.bloomScale);
+    postProcessing.setSmoothEdges(tier.smoothEdges);
     this._applyEffectPreferences();
     if (this.statTier) this.statTier.textContent = tier.id.toUpperCase();
   }
