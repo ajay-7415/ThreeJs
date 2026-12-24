@@ -14,6 +14,8 @@ export const ordinal = (n) => {
  * @returns {{ title: string, subtitle: string, alert: boolean }}
  */
 export function debriefHeading(race) {
+  if (race?.totalLaps === 0 && race.finished) return { title: 'VICTORY', subtitle: 'RUN TELEMETRY // ALL BOSSES DEFEATED', alert: false };
+  if (race?.totalLaps === 0 && race.dnf) return { title: 'DID NOT FINISH', subtitle: 'RUN TELEMETRY // RUN ENDED EARLY', alert: true };
   if (!race || race.totalLaps === 0) return { title: 'HYPERCAR WRECKED', subtitle: 'RUN TELEMETRY // SECTOR RUN TERMINATED', alert: true };
   const where = race.circuitName ? String(race.circuitName).toUpperCase() : 'CIRCUIT';
   if (race.dnf || !race.finished) return { title: 'DID NOT FINISH', subtitle: `RACE TELEMETRY // ${where}`, alert: true };
