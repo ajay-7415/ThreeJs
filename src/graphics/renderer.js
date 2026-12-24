@@ -103,6 +103,7 @@ export class RenderEngine {
     // 1 pooled dynamic point light for nearby boss / portal / EMP energy pulses
     this.bossLight = new THREE.PointLight(0xff0055, 0.0, 55, 1.4);
     this.bossLight.position.set(0, 8, -40);
+    this.bossLight.visible = false; // even at intensity 0 a visible light is computed for every pixel
 
     this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.playerLight, this.bossLight);
 
@@ -196,6 +197,7 @@ export class RenderEngine {
 
     // 3. Track Boss PointLight when Boss Encounter active
     if (this.bossLight) {
+      this.bossLight.visible = !!bossPos;
       if (bossPos) {
         this.bossLight.position.copy(bossPos);
         this.bossLight.color.setHex(bossColorHex);
