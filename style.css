@@ -80,6 +80,16 @@ html, body {
   mix-blend-mode: screen;
 }
 
+/* One visible focus ring for every menu. */
+.screen-overlay :is(button, input, select):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.glass-card[tabindex="-1"]:focus {
+  outline: none;
+}
+
 /* Glassmorphic Screens & Modals */
 .screen-overlay {
   position: absolute;

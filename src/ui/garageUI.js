@@ -100,11 +100,16 @@ export class GarageUI {
       neonColor: '#00ffff'
     };
 
+    // Rendering replaces the buttons: keep the keyboard on the same one.
+    const partButtons = () => /** @type {NodeListOf<HTMLElement>} */ (this.modal.querySelectorAll('.part-btn'));
+    const focused = Array.prototype.indexOf.call(partButtons(), document.activeElement);
+
     this._renderWings(loadout, credits);
     this._renderRims(loadout, credits);
     this._renderLiveries(loadout, credits);
     this._renderNeon(loadout);
     this._showCategory(this.currentCategory);
+    if (focused >= 0) partButtons()[focused]?.focus();
   }
 
   _renderWings(loadout, credits) {

@@ -19,6 +19,7 @@ import { TelemetryCharts } from './telemetryCharts.js';
 import { garageUI } from './garageUI.js';
 import { ShipLockPanel } from './shipLockPanel.js';
 import { renderEngine } from '../graphics/renderer.js';
+import { MenuFocus } from './menuFocus.js';
 import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
 
 
@@ -90,6 +91,7 @@ class MenuManager {
     });
 
     this._bindUI();
+    this.menuFocus = new MenuFocus().init();
     this.updateHangarShip(this.selectedShipIndex);
     this.refreshKeybindButtons();
   }
@@ -228,11 +230,16 @@ class MenuManager {
 
     // Graphics Quality Preset Buttons (§1.4)
     const qualityBtns = document.querySelectorAll('#quality-selector .toggle-btn');
+    const markQuality = (tier) => qualityBtns.forEach((b) => {
+      const selected = b.getAttribute('data-quality') === tier;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
+    });
+    markQuality(saveSystem.getSetting('qualityTier') || 'high');
     qualityBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        qualityBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
         const tier = btn.getAttribute('data-quality');
+        markQuality(tier);
         saveSystem.setSetting('qualityTier', tier);
         eventBus.emit(Events.QUALITY_CHANGE, tier);
       });
@@ -294,6 +301,7 @@ class MenuManager {
         rebindBtns.forEach((b) => b.classList.remove('listening'));
         btn.classList.add('listening');
         btn.textContent = 'PRESS KEY...';
+        btn.setAttribute('aria-label', 'Press the new key, or Escape to cancel');
         inputSystem.listenForNextKey(action, () => {
           btn.classList.remove('listening');
           this.refreshKeybindButtons();
@@ -373,6 +381,8 @@ class MenuManager {
       const codes = inputSystem.keybinds[action];
       if (codes && codes.length > 0) {
         btn.textContent = inputSystem.getKeyLabel(codes[0]);
+        const name = btn.closest('.rebind-item')?.querySelector('span')?.textContent;
+        if (name) btn.setAttribute('aria-label', `${name}: ${btn.textContent}. Change key`);
       }
     });
   }

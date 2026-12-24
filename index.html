@@ -116,11 +116,11 @@
         <div class="paint-customizer">
           <span class="custom-label">NEON COLOR</span>
           <div class="color-options">
-            <button class="color-dot active" data-color="#00ffff" style="--c: #00ffff;" title="Cyan Neon"></button>
-            <button class="color-dot" data-color="#ff007f" style="--c: #ff007f;" title="Magenta Pulse"></button>
-            <button class="color-dot" data-color="#ff9900" style="--c: #ff9900;" title="Solar Amber"></button>
-            <button class="color-dot" data-color="#00ff66" style="--c: #00ff66;" title="Quantum Emerald"></button>
-            <button class="color-dot" data-color="#9933ff" style="--c: #9933ff;" title="Void Violet"></button>
+            <button class="color-dot active" data-color="#00ffff" style="--c: #00ffff;" title="Cyan Neon" aria-label="Cyan Neon"></button>
+            <button class="color-dot" data-color="#ff007f" style="--c: #ff007f;" title="Magenta Pulse" aria-label="Magenta Pulse"></button>
+            <button class="color-dot" data-color="#ff9900" style="--c: #ff9900;" title="Solar Amber" aria-label="Solar Amber"></button>
+            <button class="color-dot" data-color="#00ff66" style="--c: #00ff66;" title="Quantum Emerald" aria-label="Quantum Emerald"></button>
+            <button class="color-dot" data-color="#9933ff" style="--c: #9933ff;" title="Void Violet" aria-label="Void Violet"></button>
           </div>
         </div>
 
@@ -368,9 +368,9 @@
   </div>
 
   <!-- Pause Menu Screen -->
-  <div id="pause-screen" class="screen-overlay hidden">
+  <div id="pause-screen" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
     <div class="glass-card modal-card">
-      <div class="glitch-title">RACE PAUSED</div>
+      <h2 id="pause-title" class="glitch-title">RACE PAUSED</h2>
       <div class="pause-options">
         <button id="btn-resume" class="cyber-btn primary huge glow-pulse">RESUME RACE</button>
         <button id="btn-pause-settings" class="cyber-btn secondary">AUDIO & GRAPHICS</button>
@@ -382,7 +382,7 @@
   </div>
 
   <!-- Game Over / Race Debrief Screen -->
-  <div id="gameover-screen" class="screen-overlay hidden">
+  <div id="gameover-screen" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="debrief-title">
     <div class="glass-card debrief-card">
       <div class="debrief-header">
         <div id="debrief-title" class="glitch-title alert">HYPERCAR WRECKED</div>
@@ -452,14 +452,14 @@
   </div>
 
   <!-- Tech Lab / Upgrades Modal Screen -->
-  <div id="techlab-modal" class="screen-overlay hidden">
+  <div id="techlab-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="techlab-title">
     <div class="glass-card modal-card techlab-card">
       <div class="panel-header">
         <div>
-          <h2>TECH LAB // VESSEL UPGRADES</h2>
+          <h2 id="techlab-title">TECH LAB // VESSEL UPGRADES</h2>
           <div class="modal-sub">AVAILABLE CREDITS: <span id="techlab-credits" class="neon-accent">0</span> CR</div>
         </div>
-        <button id="btn-close-techlab" class="close-x-btn">✕</button>
+        <button id="btn-close-techlab" class="close-x-btn" aria-label="Close tech lab">✕</button>
       </div>
 
       <div class="techlab-grid">
@@ -519,11 +519,11 @@
   </div>
 
   <!-- Settings Modal Screen -->
-  <div id="settings-modal" class="screen-overlay hidden">
+  <div id="settings-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="glass-card modal-card settings-card">
       <div class="panel-header">
-        <h2>SETTINGS</h2>
-        <button id="btn-close-settings" class="close-x-btn">✕</button>
+        <h2 id="settings-title">SETTINGS</h2>
+        <button id="btn-close-settings" class="close-x-btn" aria-label="Close settings">✕</button>
       </div>
 
       <div class="settings-content">
@@ -531,17 +531,17 @@
         <div class="setting-group">
           <h3>AUDIO MIXER (WEB AUDIO API)</h3>
           <div class="slider-row">
-            <span>MASTER VOLUME</span>
+            <label for="vol-master">MASTER VOLUME</label>
             <input type="range" id="vol-master" min="0" max="100" value="85" />
             <span id="vol-master-txt">85%</span>
           </div>
           <div class="slider-row">
-            <span>SYNTHWAVE MUSIC</span>
+            <label for="vol-music">SYNTHWAVE MUSIC</label>
             <input type="range" id="vol-music" min="0" max="100" value="80" />
             <span id="vol-music-txt">80%</span>
           </div>
           <div class="slider-row">
-            <span>SOUND EFFECTS (SFX)</span>
+            <label for="vol-sfx">SOUND EFFECTS (SFX)</label>
             <input type="range" id="vol-sfx" min="0" max="100" value="90" />
             <span id="vol-sfx-txt">90%</span>
           </div>
@@ -552,7 +552,7 @@
           <h3>GRAPHICS</h3>
           <div class="choice-row">
             <span>QUALITY PRESET</span>
-            <div class="btn-toggle-group" id="quality-selector">
+            <div class="btn-toggle-group" id="quality-selector" role="group" aria-label="Quality preset">
               <button class="toggle-btn" data-quality="low">LOW</button>
               <button class="toggle-btn" data-quality="med">MED</button>
               <button class="toggle-btn active" data-quality="high">HIGH</button>
@@ -560,11 +560,11 @@
             </div>
           </div>
           <div class="toggle-row">
-            <span>UNREAL BLOOM (NEON GLOW)</span>
+            <label for="toggle-bloom">UNREAL BLOOM (NEON GLOW)</label>
             <input type="checkbox" id="toggle-bloom" checked />
           </div>
           <div class="toggle-row">
-            <span>WARP SPEED LINES & DEBRIS</span>
+            <label for="toggle-particles">WARP SPEED LINES & DEBRIS</label>
             <input type="checkbox" id="toggle-particles" checked />
           </div>
         </div>
@@ -582,12 +582,12 @@
             <span id="slider-shake-txt">80%</span>
           </div>
           <div class="slider-row">
-            <span>BASE FIELD OF VIEW (FOV)</span>
+            <label for="slider-fov">BASE FIELD OF VIEW (FOV)</label>
             <input type="range" id="slider-fov" min="60" max="85" value="66" />
             <span id="slider-fov-txt">66°</span>
           </div>
           <div class="choice-row">
-            <span>COLORBLIND PALETTE FILTER</span>
+            <label for="select-colorblind">COLORBLIND PALETTE FILTER</label>
             <select id="select-colorblind" class="cyber-select">
               <option value="none">Standard Cyberpunk Neon</option>
               <option value="deuteranopia">Deuteranopia Safe</option>
@@ -647,25 +647,25 @@
   </div>
 
   <!-- Pilot Medals / Achievements Modal Screen (§6) -->
-  <div id="achievements-modal" class="screen-overlay hidden">
+  <div id="achievements-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="achievements-title">
     <div class="glass-card modal-card techlab-card">
       <div class="panel-header">
         <div>
-          <h2>PILOT MEDALS & HONORS</h2>
+          <h2 id="achievements-title">PILOT MEDALS & HONORS</h2>
           <div class="modal-sub">UNLOCK ACHIEVEMENTS TO EARN BONUS HANGAR CREDITS</div>
         </div>
-        <button id="btn-close-achievements" class="close-x-btn">✕</button>
+        <button id="btn-close-achievements" class="close-x-btn" aria-label="Close medals">✕</button>
       </div>
       <div id="achievements-grid" class="techlab-grid"></div>
     </div>
   </div>
 
   <!-- How to Play Modal Screen -->
-  <div id="howtoplay-modal" class="screen-overlay hidden">
+  <div id="howtoplay-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="howtoplay-title">
     <div class="glass-card modal-card help-card">
       <div class="panel-header">
-        <h2>DRIVING GUIDE</h2>
-        <button id="btn-close-howtoplay" class="close-x-btn">✕</button>
+        <h2 id="howtoplay-title">DRIVING GUIDE</h2>
+        <button id="btn-close-howtoplay" class="close-x-btn" aria-label="Close driving guide">✕</button>
       </div>
 
       <div class="help-grid">
@@ -717,11 +717,11 @@
   </div>
 
   <!-- Roguelike Augment Draft Modal (§4.3 & §6) -->
-  <div id="augment-draft-modal" class="screen-overlay hidden">
+  <div id="augment-draft-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="augment-title">
     <div class="glass-card modal-card augment-modal-card">
       <div class="panel-header">
         <div>
-          <h2>CYBER-AUGMENT PROTOCOL</h2>
+          <h2 id="augment-title">CYBER-AUGMENT PROTOCOL</h2>
           <div class="modal-sub">SELECT 1 COMBAT OVERCLOCK FOR NEXT SECTOR</div>
         </div>
       </div>
@@ -746,11 +746,11 @@
         </div>
       </div>
       <div class="photo-section">
-        <span class="photo-label">FIELD OF VIEW: <span id="photo-fov-val">58°</span></span>
+        <label class="photo-label" for="photo-fov-slider">FIELD OF VIEW: <span id="photo-fov-val">58°</span></label>
         <input type="range" id="photo-fov-slider" min="30" max="95" value="58" class="cyber-slider" />
       </div>
       <div class="photo-section">
-        <span class="photo-label">DISTANCE: <span id="photo-dist-val">7.2M</span></span>
+        <label class="photo-label" for="photo-dist-slider">DISTANCE: <span id="photo-dist-val">7.2M</span></label>
         <input type="range" id="photo-dist-slider" min="3" max="20" step="0.5" value="7.2" class="cyber-slider" />
       </div>
       <button id="btn-photo-capture" class="cyber-btn primary huge glow-pulse">CAPTURE HOLO-SNAPSHOT</button>
@@ -758,14 +758,14 @@
   </div>
 
   <!-- Garage Bay Customizer Modal (§3.2 & §6) -->
-  <div id="garage-modal" class="screen-overlay hidden">
+  <div id="garage-modal" class="screen-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="garage-title">
     <div class="glass-card modal-card garage-card">
       <div class="panel-header">
         <div>
-          <h2>GARAGE BAY // HYPERCAR CUSTOMIZER</h2>
+          <h2 id="garage-title">GARAGE BAY // HYPERCAR CUSTOMIZER</h2>
           <div class="modal-sub">AVAILABLE CREDITS: <span id="garage-credits" class="neon-accent">0</span> CR</div>
         </div>
-        <button id="btn-close-garage" class="close-x-btn">✕</button>
+        <button id="btn-close-garage" class="close-x-btn" aria-label="Close garage">✕</button>
       </div>
       <div class="garage-tabs">
         <button class="garage-tab-btn active" data-category="wings">AERO WINGS</button>
