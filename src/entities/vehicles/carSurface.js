@@ -24,6 +24,7 @@ export const SURF = {
   glass: [1, 0, 0, 0],
   carbon: [0.32, 0.15, 0, 0],
   metal: [0.25, 1, 0, 0],
+  armour: [0.8, 1, 0, 0],
   rubber: [0.05, 0, 0, 0],
   lamp: [0, 0, 0.9, 0],
   brake: [0, 0, -1, 0],
