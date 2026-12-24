@@ -59,7 +59,9 @@ export class RenderEngine {
     try {
       this.renderer = new THREE.WebGLRenderer({
         canvas: this.canvas,
-        antialias: true,
+        // Every edge is drawn into the post-processing buffers; the canvas only receives one
+        // full-screen picture, so a multisampled canvas costs time and memory for nothing.
+        antialias: false,
         powerPreference: 'high-performance',
         stencil: false,
         depth: true
