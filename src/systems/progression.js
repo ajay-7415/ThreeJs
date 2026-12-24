@@ -28,6 +28,8 @@ class ProgressionEngine {
     /** Rival modes: grandPrixGrid owns race position and overtakes. */
     this.gridAuthority = false;
     this.score = 0;
+    /** Part of a point earned by driving that is not in the score yet. */
+    this._scoreFraction = 0;
     this.distance = 0;
     this.elapsedFlightTime = 0;
     this.topSpeed = 0;
@@ -134,6 +136,7 @@ class ProgressionEngine {
   reset() {
     telemetryMonitor.reset();
     this.score = 0;
+    this._scoreFraction = 0;
     this.distance = 0;
     this.elapsedFlightTime = 0;
     this.topSpeed = 0;
@@ -197,8 +200,11 @@ class ProgressionEngine {
       }
     }
 
-    // Passive flight score based on speed
-    this.score += Math.floor(currentSpeed * dt * 2 * this.combo);
+    // Passive flight score based on speed. Rounding every frame down would pay less at high frame rates.
+    this._scoreFraction += currentSpeed * dt * 2 * this.combo;
+    const points = Math.floor(this._scoreFraction);
+    this._scoreFraction -= points;
+    this.score += points;
     eventBus.emit(Events.SCORE_UPDATE, this.score);
     eventBus.emit(Events.SPEED_UPDATE, speedKmh, this.distance);
 
