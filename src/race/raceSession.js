@@ -353,8 +353,9 @@ export class RaceSession {
   }
 
   /**
-   * End the session early (crash-out, quit to menu). Emits a DNF result for lap races. An endless
-   * run always ends this way, so with rivals its result is the place held at that moment.
+   * End the session early (crash-out, quit to menu). Emits a DNF result for lap races and for a
+   * gauntlet with bosses left. An endless run always ends this way, so with rivals its
+   * result is the place held at that moment.
    * @returns {ReturnType<RaceSession['snapshot']>|null}
    */
   abandon() {
@@ -365,7 +366,7 @@ export class RaceSession {
       // The grid sorts its cars only once they drive, so not yet during the start lights.
       this._setFinishOrder([...grid.competitors].sort((a, b) => b.s - a.s));
     }
-    return this._complete(this.isLapRace, false);
+    return this._complete(this.isLapRace || this.bossesToBeat > 0, false);
   }
 
   /** Forget the session without reporting anything (e.g. leaving to the editor). */
