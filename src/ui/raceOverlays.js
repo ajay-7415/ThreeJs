@@ -46,6 +46,8 @@ export class RaceOverlaysUI {
     this._deltaTimeout = null;
     this._standingRows = [];
     this._lastPositionsHash = '';
+    /** Number keys while the draft is open. @type {((e: KeyboardEvent) => void)|null} */
+    this._draftKeys = null;
   }
 
   init() {
@@ -234,7 +236,9 @@ export class RaceOverlaysUI {
   openAugmentDraft(augments, onSelectCallback) {
     if (!this.draftModal || !this.draftCardsContainer) return;
 
+    this.closeAugmentDraft();
     this.draftCardsContainer.innerHTML = '';
+    const selects = [];
     const wasPlaying = gameState.is(GameState.PLAYING);
     if (wasPlaying) {
       gameState.transitionTo(GameState.PAUSED);
@@ -263,14 +267,27 @@ export class RaceOverlaysUI {
       };
 
       card.addEventListener('click', select);
+      selects.push(select);
       this.draftCardsContainer.appendChild(card);
     });
+
+    // Capture phase: in a race the same keys pick a weapon.
+    this._draftKeys = (e) => {
+      const select = e.code.startsWith('Digit') ? selects[Number(e.code.slice(5)) - 1] : null;
+      if (!select || e.repeat) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      select();
+    };
+    window.addEventListener('keydown', this._draftKeys, { capture: true });
 
     this.draftModal.classList.remove('hidden');
     proceduralAudio.playUiConfirm();
   }
 
   closeAugmentDraft() {
+    if (this._draftKeys) window.removeEventListener('keydown', this._draftKeys, { capture: true });
+    this._draftKeys = null;
     if (this.draftModal) {
       this.draftModal.classList.add('hidden');
     }

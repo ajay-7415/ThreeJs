@@ -30,6 +30,10 @@ export const DEFAULT_KEYBINDS = {
   restart: 'Backspace'
 };
 
+/** Screens over the race that Escape closes, or that need an answer: it must not resume the race behind them. */
+const ESCAPE_BLOCKERS = ['settings-modal', 'howtoplay-modal', 'augment-draft-modal', 'runtime-error-overlay']
+  .map((id) => `#${id}:not(.hidden)`).join();
+
 /** Restarting throws the race away, so it takes a hold and not a press (seconds). */
 export const RESTART_HOLD_S = 0.7;
 
@@ -231,7 +235,7 @@ export class InputSystem {
       'keydown',
       (e) => {
         if (e.code !== 'Escape' || e.repeat || this._rebindCallback || this.listeningForAction) return;
-        if (e.defaultPrevented || document.querySelector('#settings-modal:not(.hidden), #runtime-error-overlay:not(.hidden)')) return;
+        if (e.defaultPrevented || document.querySelector(ESCAPE_BLOCKERS)) return;
         if (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED)) eventBus.emit(Events.TOGGLE_PAUSE);
       },
       { signal, capture: true }

@@ -110,6 +110,34 @@ describe('race screens', () => {
   });
 });
 
+describe('augment draft', () => {
+  it('is answered with the number on the card, and Escape does not skip it', async () => {
+    const { raceOverlaysUI } = await import('../src/ui/raceOverlays.js');
+    const { eventBus, Events } = await import('../src/core/eventBus.js');
+    raceOverlaysUI.init();
+    const other = [];
+    const offs = [
+      eventBus.on(Events.TOGGLE_PAUSE, () => other.push('pause')),
+      eventBus.on(Events.WEAPON_SELECT_REQUEST, () => other.push('weapon'))
+    ];
+    gameState.transitionTo(GameState.PLAYING);
+    menus.setScreen(GameState.PLAYING);
+    const picked = [];
+    raceOverlaysUI.openAugmentDraft(['A', 'B', 'C'].map((name) => ({ id: name, name, desc: '' })), (a) => picked.push(a.id));
+    await settle();
+    expect(gameState.current).toBe(GameState.PAUSED);
+    expect($('augment-draft-modal').contains(document.activeElement)).toBe(true);
+    key({ key: 'Escape', code: 'Escape' });
+    key({ key: '2', code: 'Digit2' });
+    expect(picked).toEqual(['B']);
+    expect(gameState.current).toBe(GameState.PLAYING);
+    expect(other).toEqual([]);
+    key({ key: '2', code: 'Digit2' }); // back in the race the key picks a weapon again
+    expect(other).toEqual(['weapon']);
+    for (const off of offs) off?.();
+  });
+});
+
 describe('names', () => {
   it('every control in the page has one, and every dialog a title', () => {
     const nameOf = (el) => el.getAttribute('aria-label') || el.labels?.[0]?.textContent.trim() || (el.tagName === 'BUTTON' ? el.textContent.trim() : '');
