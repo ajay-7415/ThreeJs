@@ -93,6 +93,8 @@ export class TrackLibrary {
     this._makeId = opts.makeId || (() => defaultMakeId(this._now()));
     /** @type {LibraryEntry[]} */
     this._entries = [];
+    /** The stored text `_entries` belongs to. @type {string | null} */
+    this._stored = null;
     /** @type {LibraryStatus} */
     this._status = { persistent: false, readOnly: false, loadError: null, dropped: 0 };
     this.reload();
@@ -125,6 +127,7 @@ export class TrackLibrary {
       this._status.loadError = 'READ_FAILED';
       return;
     }
+    this._stored = raw ?? null;
     if (raw === null || raw === undefined) return;
 
     let parsed;
@@ -161,6 +164,17 @@ export class TrackLibrary {
       this._status.dropped += this._entries.length - this.maxTracks;
       this._entries.length = this.maxTracks;
     }
+  }
+
+  /** Another tab may have saved since: change its list, not the one from before. */
+  _refresh() {
+    let raw;
+    try {
+      raw = this.storage?.getItem(this.key) ?? null;
+    } catch {
+      return;
+    }
+    if (raw !== null && raw !== this._stored) this.reload();
   }
 
   /**
@@ -205,7 +219,9 @@ export class TrackLibrary {
     }
     if (this.storage) {
       try {
-        this.storage.setItem(this.key, JSON.stringify({ version: LIBRARY_VERSION, tracks: next }));
+        const text = JSON.stringify({ version: LIBRARY_VERSION, tracks: next });
+        this.storage.setItem(this.key, text);
+        this._stored = text;
         this._status.persistent = true;
         this._status.loadError = null;
       } catch (e) {
@@ -255,6 +271,7 @@ export class TrackLibrary {
   save(track, opts = {}) {
     const clean = sanitizeTrackDef(track);
     if (!clean.ok) return fail(LIBRARY_ERRORS.INVALID_TRACK, clean.error.message, clean.error.path);
+    this._refresh();
     const now = this._now();
     const next = this._entries.slice();
     /** @type {LibraryEntry} */
@@ -286,6 +303,7 @@ export class TrackLibrary {
    * @returns {Result<TrackSummary>}
    */
   rename(id, name) {
+    this._refresh();
     const idx = this._entries.findIndex((x) => x.id === id);
     if (idx < 0) return fail(LIBRARY_ERRORS.NOT_FOUND, `no saved track with id "${id}"`);
     if (typeof name !== 'string' || name.trim().length === 0) {
@@ -309,6 +327,7 @@ export class TrackLibrary {
    * @returns {Result<true>}
    */
   delete(id) {
+    this._refresh();
     const next = this._entries.filter((x) => x.id !== id);
     if (next.length === this._entries.length) return fail(LIBRARY_ERRORS.NOT_FOUND, `no saved track with id "${id}"`);
     return this._commit(next);

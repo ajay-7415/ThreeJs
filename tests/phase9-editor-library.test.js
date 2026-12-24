@@ -183,3 +183,20 @@ describe('Phase 9 editor — track library with broken storage', () => {
     expect(storage.map.get(LIBRARY_KEY)).toBe(blob);
   });
 });
+
+describe('Phase 9 editor — track library in two tabs', () => {
+  it('tracks saved in both tabs are all kept', () => {
+    const data = new Map();
+    const libs = [0, 1].map(() => new TrackLibrary({ storage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) } }));
+    const names = () => libs[1].list().map((t) => t.name).sort();
+    const first = libs[0].save(named('FIRST')).value;
+    libs[1].save(named('SECOND'));
+    libs[0].rename(first.id, 'RENAMED');
+    libs[1].save(named('THIRD'));
+    expect(names()).toEqual(['RENAMED', 'SECOND', 'THIRD']);
+    libs[1].delete(first.id);
+    libs[0].save(named('FOURTH'));
+    libs[1].reload();
+    expect(names()).toEqual(['FOURTH', 'SECOND', 'THIRD']);
+  });
+});
