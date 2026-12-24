@@ -59,7 +59,7 @@
       <div class="progress-bar-container">
         <div id="loading-bar" class="progress-bar-fill"></div>
       </div>
-      <div id="loading-status" class="loading-label">INITIALIZING NEON GRAPHICS PIPELINE...</div>
+      <div id="loading-status" class="loading-label">LOADING...</div>
     </div>
   </div>
 
@@ -67,11 +67,7 @@
   <div id="menu-screen" class="screen-overlay hidden">
     <div class="menu-layout">
       <header class="menu-header">
-        <div class="cyber-logo small"><svg width="42" height="26" viewBox="0 0 42 26" aria-hidden="true"><path fill="currentColor" d="M0 24 13 2h7L7 24zm11 0L24 2h7L18 24z"/><path fill="#42f5db" d="M22 24 35 2h7L29 24z"/></svg>CYBERDRIVE<span>2099</span></div>
-        <nav class="menu-modes" aria-label="Game modes">
-          <button id="btn-career" class="cyber-btn">Career <kbd>C</kbd></button>
-          <button id="btn-editor" class="cyber-btn">Track editor <kbd>T</kbd></button>
-        </nav>
+        <h1 class="cyber-logo">CYBERDRIVE<span>2099</span></h1>
         <div class="header-right-group">
           <div class="credits-display"><span id="player-credits">0</span> CR</div>
           <button id="btn-fullscreen" class="cyber-btn icon-btn" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
@@ -82,7 +78,7 @@
         <section class="hangar-panel glass-card" aria-labelledby="ship-name">
           <div class="panel-header">
             <div class="panel-title">
-              <span class="sector-tag">Vehicle</span>
+              <span class="sector-tag">Your car</span>
               <div class="ship-nav-row">
                 <button id="btn-prev-ship" class="cyber-btn icon-btn" aria-label="Previous car">‹</button>
                 <button id="btn-next-ship" class="cyber-btn icon-btn" aria-label="Next car">›</button>
@@ -141,13 +137,10 @@
         </section>
 
         <section class="race-panel glass-card" aria-labelledby="race-title">
-          <div class="panel-title">
-            <h2 id="race-title" class="sector-tag">Quick race</h2>
-            <span class="finish-flag" aria-hidden="true"></span>
-          </div>
+          <h2 id="race-title">Quick race</h2>
           <div class="hangar-actions">
             <label class="seed-config-row">
-              <span class="custom-label">RACE SEED</span>
+              <span class="custom-label">SEED (OPTIONAL)</span>
               <input type="text" id="input-run-seed" class="cyber-seed-input" placeholder="Random" maxlength="14" title="Reuse a seed to replay the same traffic patterns" />
             </label>
             <button id="btn-launch" class="cyber-btn primary">
@@ -159,9 +152,11 @@
       </main>
 
       <footer class="menu-footer">
-        <nav class="secondary-btn-row" aria-label="Garage and game options">
+        <nav class="secondary-btn-row" aria-label="Career, garage and game options">
+          <button id="btn-career" class="cyber-btn secondary">Career <kbd>C</kbd></button>
           <button id="btn-open-garage" class="cyber-btn secondary">Garage</button>
           <button id="btn-tech-lab" class="cyber-btn secondary">Tech lab</button>
+          <button id="btn-editor" class="cyber-btn secondary">Track editor <kbd>T</kbd></button>
           <button id="btn-achievements" class="cyber-btn secondary">Medals</button>
           <button id="btn-how-to-play" class="cyber-btn secondary">How to play</button>
           <button id="btn-settings" class="cyber-btn secondary">Settings</button>
