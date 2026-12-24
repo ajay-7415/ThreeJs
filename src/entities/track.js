@@ -13,11 +13,12 @@ import { renderEngine } from '../graphics/renderer.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
 import { SplineRibbonBuilder } from '../track/splineRibbonBuilder.js';
 import { createStructureMaterial } from '../track/roadStructure.js';
+import { createRoadMaterial, roadLights } from '../track/roadSurface.js';
 import { TrackProps } from '../track/trackProps.js';
 import { MegacityInstancer } from '../track/megacityInstancer.js';
 import { getCircuitByIndex } from '../track/circuitRegistry.js';
 import { weatherSystem } from '../graphics/weatherSystem.js';
-import { atmosphere, setAtmosphereTarget, lerpAtmosphereTo } from '../track/atmosphere.js';
+import { atmosphere, useCityHaze, canvasTexture, setAtmosphereTarget, lerpAtmosphereTo } from '../track/atmosphere.js';
 import { createSkyBackdrop } from '../track/skyBackdrop.js';
 import { createLowerCity, ROAD_ABOVE_GROUND } from '../track/lowerCity.js';
 import { eventBus, Events } from '../core/eventBus.js';
@@ -65,32 +66,22 @@ function createGapSignTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-/** Markings of the skyway: a dark deck with edge lines and arrows, unlike the lanes of the road. */
-function createDeckTexture() {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = '#060a0c';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(3, 0, 4, 128);
-  ctx.fillRect(121, 0, 4, 128);
-  ctx.globalAlpha = 0.25;
-  ctx.fillRect(0, 0, 128, 2); // joint between deck plates
-  ctx.globalAlpha = 0.8;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(44, 48); // the top of the picture is the near end
-  ctx.lineTo(64, 84);
-  ctx.lineTo(84, 48);
-  ctx.stroke();
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1, 4);
+/** Repair strip: a bright border and plus signs on a tinted floor. */
+function createPitTexture() {
+  const texture = canvasTexture(64, 128, (ctx) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(0, 0, 64, 128);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 5, 128);
+    ctx.fillRect(59, 0, 5, 128);
+    ctx.fillRect(27, 44, 10, 40);
+    ctx.fillRect(16, 58, 32, 12);
+  });
+  if (texture) {
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 6);
+    texture.anisotropy = 4;
+  }
   return texture;
 }
 
@@ -121,7 +112,6 @@ export class TrackManager {
     // Shared Materials
     this.roadMaterial = null;
     this.structureMaterial = null;
-    this.archMaterial = null;
     this.splitMaterial = null;
     this.pitMaterial = null;
     this.rampMaterial = null;
@@ -190,94 +180,22 @@ export class TrackManager {
   }
 
   _initMaterials() {
-    const hasDom = typeof document !== 'undefined';
-    let roadTex = null;
-
-    if (hasDom) {
-      const roadCanvas = document.createElement('canvas');
-      roadCanvas.width = 256;
-      roadCanvas.height = 256;
-      const rCtx = roadCanvas.getContext('2d');
-      if (rCtx) {
-        rCtx.fillStyle = '#000000';
-        rCtx.fillRect(0, 0, 256, 256);
-
-        // Transverse cyber-grid lines
-        rCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-        rCtx.lineWidth = 2;
-        for (let y = 0; y < 256; y += 32) {
-          rCtx.beginPath();
-          rCtx.moveTo(0, y);
-          rCtx.lineTo(256, y);
-          rCtx.stroke();
-        }
-
-        // Glowing Outer Track Edge Strips
-        rCtx.fillStyle = '#ffffff';
-        rCtx.fillRect(6, 0, 5, 256);
-        rCtx.fillRect(245, 0, 5, 256);
-
-        // Dashed 3-Lane Dividers
-        rCtx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-        for (let y = 12; y < 256; y += 64) {
-          rCtx.fillRect(84, y, 3, 36);
-          rCtx.fillRect(169, y, 3, 36);
-        }
-
-        // Center Speed Chevrons
-        rCtx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-        rCtx.lineWidth = 3;
-        for (let y = 32; y < 256; y += 128) {
-          rCtx.beginPath();
-          rCtx.moveTo(112, y); // the top of the picture is the near end
-          rCtx.lineTo(128, y + 18);
-          rCtx.lineTo(144, y);
-          rCtx.stroke();
-        }
-
-        roadTex = new THREE.CanvasTexture(roadCanvas);
-        roadTex.wrapS = THREE.RepeatWrapping;
-        roadTex.wrapT = THREE.RepeatWrapping;
-        roadTex.repeat.set(1, 2);
-      }
-    }
-
-    this.roadMaterial = new THREE.MeshStandardMaterial({
-      color: 0x070b14,
-      roughness: 0.24,
-      metalness: 0.88,
-      emissiveMap: roadTex,
-      emissive: new THREE.Color(this.currentPalette.trackLine),
-      emissiveIntensity: 0.45
-    });
+    this.roadMaterial = createRoadMaterial(this.currentPalette.trackLine, this.trackWidth);
 
     /** Slab, guardrails and supports. Its colour is the circuit's neon. */
     this.structureMaterial = createStructureMaterial(this.currentPalette.trackLine);
 
-    this.archMaterial = new THREE.MeshBasicMaterial({
-      color: this.currentPalette.trackLine,
-      wireframe: true
-    });
+    this.splitMaterial = createRoadMaterial(0x00ff88, CONFIG.PHYSICS.SKYWAY_HALF_WIDTH * 2, { deck: true });
 
-    this.splitMaterial = new THREE.MeshStandardMaterial({
-      color: 0x091628,
-      roughness: 0.22,
-      metalness: 0.9,
-      emissive: new THREE.Color(0x00ff88),
-      emissiveMap: createDeckTexture(),
-      emissiveIntensity: 0.6
-    });
-
-    this.pitMaterial = new THREE.MeshBasicMaterial({
+    this.pitMaterial = useCityHaze(new THREE.MeshBasicMaterial({
       color: 0x00ff88,
+      map: createPitTexture(),
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.8,
       side: THREE.DoubleSide
-    });
+    }));
 
-    this.rampMaterial = new THREE.MeshBasicMaterial({
-      color: 0xff9900
-    });
+    this.rampMaterial = useCityHaze(new THREE.MeshBasicMaterial({ color: 0xff9900 }));
   }
 
   _buildContinuousChunks() {
@@ -288,9 +206,8 @@ export class TrackManager {
       pitMat: this.pitMaterial
     };
     this.props = new TrackProps(this.totalSegments, {
-      archMat: this.archMaterial,
       rampMat: this.rampMaterial,
-      signMat: new THREE.MeshBasicMaterial({ map: createGapSignTexture() }),
+      signMat: useCityHaze(new THREE.MeshBasicMaterial({ map: createGapSignTexture() })),
       structureMat: this.structureMaterial
     });
     this.root.add(this.props.root);
@@ -335,7 +252,7 @@ export class TrackManager {
     this.spline.configureCircuit(safeIdx, this.targetPalette, circuitDef.featureZones);
     weatherSystem.setWeather(this.targetPalette.weather);
 
-    this.roadMaterial.roughness = Math.max(0.10, 0.36 - (this.targetPalette.wetness ?? 0.5) * 0.22);
+    this.roadMaterial.uniforms.uWet.value = this.targetPalette.wetness ?? 0.5;
 
     if (rebuildImmediately) {
       this.resetChunksAt(0);
@@ -373,7 +290,7 @@ export class TrackManager {
     for (const p of this.spline.controlPoints) lowest = Math.min(lowest, p.y);
     atmosphere.uGroundY.value = lowest - ROAD_ABOVE_GROUND;
     weatherSystem.setWeather(def.weather || this.targetPalette.weather);
-    this.roadMaterial.roughness = Math.max(0.10, 0.36 - (this.targetPalette.wetness ?? 0.5) * 0.22);
+    this.roadMaterial.uniforms.uWet.value = this.targetPalette.wetness ?? 0.5;
     this.resetChunksAt(0);
     eventBus.emit(Events.CIRCUIT_CHANGED, idx, trackId);
   }
@@ -440,15 +357,19 @@ export class TrackManager {
     // 4. Clock and lightning of the scenery
     atmosphere.uTime.value = (atmosphere.uTime.value + dt) % 3600;
     atmosphere.uFlash.value = renderEngine.lightningIntensity;
+    const lamp = renderEngine.playerLight; // follows the car
+    if (lamp) {
+      roadLights.uCar.value.copy(lamp.position);
+      roadLights.uCarGlow.value.copy(lamp.color).multiplyScalar(lamp.intensity);
+    }
 
     // 5. Smooth Biome Palette & Atmosphere Transition over ~2.5s (§3.1) - Zero Allocation
     const lerpFactor = 1 - Math.exp(-0.9 * dt);
     if (this.structureMaterial) {
       this.structureMaterial.color.lerp(_colorTargetLine, lerpFactor);
-      this.archMaterial.color.lerp(_colorTargetLine, lerpFactor);
     }
     if (this.roadMaterial) {
-      this.roadMaterial.emissive.lerp(_colorTargetLine, lerpFactor);
+      this.roadMaterial.uniforms.uLine.value.lerp(_colorTargetLine, lerpFactor);
     }
     lerpAtmosphereTo(lerpFactor);
     renderEngine.lerpAtmosphere(

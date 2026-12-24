@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config/constants.js';
+import { atmosphere, useCityHaze } from './atmosphere.js';
 
 const { SKYWAY_THICKNESS } = CONFIG.PHYSICS;
 
@@ -19,11 +20,13 @@ export const ROAD_THICKNESS = 1.1;
 const RAIL_HEIGHT = 0.55;
 const RAIL_WIDTH = 0.32;
 
-/** @typedef {[number, number, number]} Paint  neon, accent, concrete */
+/** @typedef {[number, number, number]} Paint  neon (negative: the second neon colour), accent, concrete */
 /** @type {Record<string, Paint>} */
 export const PAINT = {
   neon: [1, 0, 0],
-  neonGlow: [0.3, 0, 0.6],
+  neonGlow: [0.12, 0, 0.7],
+  neon2: [-1, 0, 0],
+  neon2Glow: [-0.12, 0, 0.7],
   accent: [0, 1, 0],
   accentGlow: [0, 0.35, 0.6],
   concrete: [0, 0, 1],
@@ -41,11 +44,14 @@ export const PAINT = {
  */
 
 /** @param {number} side @returns {Ribbon[]} */
-const roadSide = (side) => [
-  { side, a: [0, 0], b: [0.05, RAIL_HEIGHT], paintA: PAINT.dark, paintB: PAINT.neonGlow },
-  { side, a: [0, RAIL_HEIGHT], b: [RAIL_WIDTH, RAIL_HEIGHT], paintA: PAINT.neon, paintB: PAINT.neon },
-  { side, a: [RAIL_WIDTH, RAIL_HEIGHT], b: [RAIL_WIDTH, -ROAD_THICKNESS], paintA: PAINT.neonGlow, paintB: PAINT.dark, toBase: true }
-];
+const roadSide = (side) => {
+  const [line, glow] = side < 0 ? [PAINT.neon, PAINT.neonGlow] : [PAINT.neon2, PAINT.neon2Glow];
+  return [
+    { side, a: [0, 0], b: [0.05, RAIL_HEIGHT], paintA: PAINT.dark, paintB: glow },
+    { side, a: [0, RAIL_HEIGHT], b: [RAIL_WIDTH, RAIL_HEIGHT], paintA: line, paintB: line },
+    { side, a: [RAIL_WIDTH, RAIL_HEIGHT], b: [RAIL_WIDTH, -ROAD_THICKNESS], paintA: glow, paintB: PAINT.dark, toBase: true }
+  ];
+};
 
 /** @type {Ribbon[]} */
 export const ROAD_RIBBONS = [
@@ -76,12 +82,13 @@ export function createStructureMaterial(neonHex) {
   const material = new THREE.MeshBasicMaterial({ color: neonHex, vertexColors: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = { value: new THREE.Color(0x00ff88) };
-    shader.uniforms.uConcrete = { value: new THREE.Color(0x24344f) };
+    shader.uniforms.uConcrete = { value: new THREE.Color(0x2a3358) };
+    shader.uniforms.uSecond = atmosphere.uNeonB;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent;\nuniform vec3 uConcrete;')
-      .replace('#include <color_fragment>', 'diffuseColor.rgb = vColor.r * diffuse + vColor.g * uAccent + vColor.b * uConcrete;');
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent;\nuniform vec3 uConcrete;\nuniform vec3 uSecond;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = max(vColor.r, 0.0) * diffuse * 1.15 + max(-vColor.r, 0.0) * uSecond * 1.15 + vColor.g * uAccent + vColor.b * uConcrete;');
   };
-  return material;
+  return useCityHaze(material, 'structure');
 }
 
 /**
