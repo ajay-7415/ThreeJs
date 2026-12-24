@@ -3,7 +3,7 @@
  * GEMINI.md §1.2 & §3.3 Standard
  * - Zero hot-path allocations (pre-allocated Float32Array point buffers)
  * - Plasma thruster exhaust sparks
- * - Supersonic warp velocity streaks
+ * - Speed streaks beside the road, moved by the vertex shader
  * - Coloured bursts: explosion debris, dodge trails, landing dust and scrape sparks
  * - Dynamic particle caps based on adaptive quality tier
  */
@@ -59,6 +59,60 @@ function createDotMaterial(parameters) {
   return material;
 }
 
+/** Road length covered by the streaks, and how much of it is behind the camera (m). */
+const STREAK_RANGE = 150;
+const STREAK_BEHIND = 12;
+/** Speed at which they start to show (m/s), a little under cruising speed. */
+const STREAK_FROM = 40;
+
+/** Lines rushing past beside and above the road, never over it. They live in the car's own space. */
+function createStreaks(count) {
+  const position = new Float32Array(count * 6);
+  const end = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.random() * 1.1 - 0.05) * Math.PI; // an arch around the road
+    const radius = 17 + Math.random() * 12;
+    const x = Math.cos(angle) * radius;
+    const y = Math.max(0.6, Math.sin(angle) * radius * 0.62);
+    const z = Math.random() * STREAK_RANGE;
+    position.set([x, y, z, x, y, z], i * 6);
+    end[i * 2 + 1] = 1;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('end', new THREE.BufferAttribute(end, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0x9fe8ff) }, uTravel: { value: 0 }, uLength: { value: 1 }, uOpacity: { value: 0 } },
+    vertexShader: `
+      attribute float end;
+      uniform float uTravel;
+      uniform float uLength;
+      varying float vAlpha;
+      void main() {
+        float z = mod(position.z + uTravel, ${STREAK_RANGE.toFixed(1)});
+        vAlpha = (1.0 - end) * smoothstep(0.0, 50.0, z) * smoothstep(${STREAK_RANGE.toFixed(1)}, ${(STREAK_RANGE - 10).toFixed(1)}, z);
+        z += ${(STREAK_BEHIND - STREAK_RANGE).toFixed(1)} - end * uLength;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, z, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying float vAlpha;
+      void main() {
+        gl_FragColor = vec4(uColor, vAlpha * uOpacity);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.frustumCulled = false; // always around the camera
+  lines.visible = false;
+  return lines;
+}
+
 /** Colours for `burst`. */
 export const BurstColor = Object.freeze({
   EXPLOSION: new THREE.Color(0xffaa00),
@@ -79,11 +133,8 @@ class ParticleSystem {
     this.thrustLife = new Float32Array(this.thrustCount);
     this.thrustColor = new Float32Array(this.thrustCount * 3);
 
-    // 2. Warp Speed Lines Particles
-    this.warpCount = CONFIG.POOLS.PARTICLES_WARP;
-    this.warpGeo = new THREE.BufferGeometry();
-    this.warpPos = new Float32Array(this.warpCount * 3);
-    this.warpVelZ = new Float32Array(this.warpCount);
+    // 2. Speed streaks beside and above the road
+    this.streaks = createStreaks(CONFIG.POOLS.PARTICLES_WARP >> 1);
 
     // 3. Explosion Debris System
     this.expCount = CONFIG.POOLS.PARTICLES_EXPLOSION;
@@ -97,7 +148,6 @@ class ParticleSystem {
     this.expColor = new Float32Array(this.expCount * 3); // colour now, fading to black
 
     this.thrustPoints = null;
-    this.warpPoints = null;
     this.expPoints = null;
 
     this.qualityScale = 1.0;
@@ -122,26 +172,7 @@ class ParticleSystem {
     this.thrustPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
     this.root.add(this.thrustPoints);
 
-    // 2. Warp Lines
-    for (let i = 0; i < this.warpCount; i++) {
-      const idx = i * 3;
-      this.warpPos[idx] = (Math.random() - 0.5) * 45;
-      this.warpPos[idx + 1] = Math.random() * 15;
-      this.warpPos[idx + 2] = -Math.random() * 200;
-      this.warpVelZ[i] = 120 + Math.random() * 80;
-    }
-    this.warpGeo.setAttribute('position', new THREE.BufferAttribute(this.warpPos, 3));
-    const warpMat = new THREE.PointsMaterial({
-      color: 0x00ffff,
-      map,
-      size: 0.8,
-      transparent: true,
-      opacity: 0.65,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.warpPoints = new THREE.Points(this.warpGeo, warpMat);
-    this.root.add(this.warpPoints);
+    this.root.add(this.streaks);
 
     // 3. Bursts
     for (let i = 0; i < this.expCount; i++) {
@@ -158,9 +189,26 @@ class ParticleSystem {
 
   setQuality(scale) {
     this.qualityScale = scale;
-    if (this.warpPoints) {
-      this.warpPoints.visible = scale > 0.4;
-    }
+  }
+
+  /**
+   * Speed streaks around the car; call once per frame.
+   * @param {number} dt
+   * @param {THREE.Vector3} position
+   * @param {THREE.Quaternion} heading
+   * @param {number} speed  m/s
+   * @param {boolean} steady  the player asked for calm motion
+   */
+  driveStreaks(dt, position, heading, speed, steady) {
+    const pace = Math.max(0, Math.min(1, (speed - STREAK_FROM) / (CONFIG.PHYSICS.BOOST_SPEED - STREAK_FROM)));
+    this.streaks.visible = this.qualityScale > 0 && pace > 0;
+    if (!this.streaks.visible) return;
+    this.streaks.position.copy(position);
+    this.streaks.quaternion.copy(heading);
+    const { uTravel, uLength, uOpacity } = this.streaks.material.uniforms;
+    uTravel.value = (uTravel.value + speed * dt) % STREAK_RANGE;
+    uLength.value = (steady ? 3 : 4) + pace * (steady ? 2 : 9);
+    uOpacity.value = pace * (steady ? 0.3 : 0.6);
   }
 
   emitThruster(playerX, playerY, playerZ, engineColor, isBoosting) {
@@ -267,21 +315,7 @@ class ParticleSystem {
       this.thrustGeo.attributes.color.needsUpdate = true;
     }
 
-    // 2. Update Warp Lines
-    if (this.warpPoints.visible) {
-      const warpSpeedMult = isBoosting ? 2.5 : 1.0;
-      for (let i = 0; i < this.warpCount; i++) {
-        const idx = i * 3;
-        this.warpPos[idx + 2] += this.warpVelZ[i] * dt * warpSpeedMult;
-        // Wrap around relative to player
-        if (this.warpPos[idx + 2] > playerZ + 10) {
-          this.warpPos[idx + 2] = playerZ - 220 - Math.random() * 40;
-        }
-      }
-      this.warpGeo.attributes.position.needsUpdate = true;
-    }
-
-    // 3. Update Bursts
+    // 2. Update Bursts
     let hasActiveExp = false;
     for (let i = 0; i < this.expCount; i++) {
       if (this.expLife[i] > 0) {

@@ -25,6 +25,9 @@ const RING_FULL_HEIGHT = 2;
 
 const _right = new THREE.Vector3();
 const _back = new THREE.Vector3();
+const _heading = new THREE.Quaternion();
+const _forward = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
 const _basis = new THREE.Matrix4();
 const _frame = createTrackFrame();
 
@@ -70,6 +73,10 @@ export class MotionFx {
     const pos = vessel.renderPosition;
     const p = vessel.physics;
     vessel.setCockpitVisible?.(cameraSystem.mode === CameraModeId.COCKPIT_3D && !cameraSystem.isRearView);
+    // Streaks follow the car's direction, but not its rolls and somersaults
+    _forward.set(0, 0, -1).applyQuaternion(vessel.meshGroup.quaternion);
+    _heading.setFromAxisAngle(UP, Math.atan2(-_forward.x, -_forward.z));
+    this.particles.driveStreaks(dt, pos, _heading, vessel.forwardVelocity || 0, cameraSystem.reducedMotion);
     _right.set(1, 0, 0).applyQuaternion(vessel.meshGroup.quaternion);
     if (p.isDodging) this._emitTrail(dt, pos, p.dodgeDir, vessel.engineColor);
     else this._trailDebt = 0;
