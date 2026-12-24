@@ -202,51 +202,59 @@
       </div>
     </div>
 
-    <!-- Sector Delta Split Time Overlay (§6) -->
-    <div id="sector-delta-overlay" class="sector-delta-overlay hidden"></div>
-
-    <!-- Track Split Route Indicator (§6) -->
-    <div id="hud-route-banner" class="hud-route-banner hidden"></div>
-    <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD // GET READY</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
-    <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
-
-    <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
-    <div id="boss-hud" class="boss-hud-container hidden">
-      <div class="boss-title-row">
-        <span class="boss-badge">FLAGSHIP TARGET</span>
-        <span class="boss-name" id="boss-name-text">OMEGA-7 CYBER DREADNOUGHT</span>
-        <span class="boss-phase-tag" id="boss-phase-text">PHASE 1 // DUAL SHIELDS</span>
-      </div>
-      <div class="boss-bars-container">
-        <div class="boss-sub-bars">
-          <div class="boss-gen-bar">
-            <span class="gen-label">LEFT GENERATOR</span>
-            <div class="boss-bar-track"><div id="boss-left-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+    <!-- Everything shown in the middle of the screen, one below the other: the race clock (raceHud.js)
+         comes first, then the messages in order of urgency. At most three show at a time, two on small screens. -->
+    <div id="hud-column" class="hud-column">
+      <!-- Mega Dreadnought Boss HUD Overlay (§6) -->
+      <div id="boss-hud" class="boss-hud-container hidden">
+        <div class="boss-title-row">
+          <span class="boss-badge">FLAGSHIP TARGET</span>
+          <span class="boss-name" id="boss-name-text">OMEGA-7 CYBER DREADNOUGHT</span>
+          <span class="boss-phase-tag" id="boss-phase-text">PHASE 1 // DUAL SHIELDS</span>
+        </div>
+        <div class="boss-bars-container">
+          <div class="boss-sub-bars">
+            <div class="boss-gen-bar">
+              <span class="gen-label">LEFT GENERATOR</span>
+              <div class="boss-bar-track"><div id="boss-left-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+            </div>
+            <div class="boss-gen-bar">
+              <span class="gen-label">RIGHT GENERATOR</span>
+              <div class="boss-bar-track"><div id="boss-right-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+            </div>
           </div>
-          <div class="boss-gen-bar">
-            <span class="gen-label">RIGHT GENERATOR</span>
-            <div class="boss-bar-track"><div id="boss-right-gen-fill" class="boss-bar-fill gen-fill" style="width: 100%;"></div></div>
+          <div class="boss-main-bar">
+            <div class="core-header">
+              <span class="core-label">REACTOR CORE INTEGRITY</span>
+              <span id="boss-core-val" class="core-val">100%</span>
+            </div>
+            <div class="boss-bar-track core-track"><div id="boss-core-fill" class="boss-bar-fill core-fill" style="width: 100%;"></div></div>
           </div>
         </div>
-        <div class="boss-main-bar">
-          <div class="core-header">
-            <span class="core-label">REACTOR CORE INTEGRITY</span>
-            <span id="boss-core-val" class="core-val">100%</span>
+      </div>
+      <div id="hud-messages" class="hud-messages">
+        <div id="hud-gap-warning" class="hud-route-banner hud-gap-warning hidden" role="status"><span id="hud-gap-soon">GAP AHEAD // GET READY</span><span id="hud-gap-now" class="hidden">JUMP NOW<span class="key-hint" data-key="jump"></span></span></div>
+        <div id="hud-dodge-hint" class="hud-route-banner hud-gap-warning hidden">TRAFFIC // STEER + DODGE<span class="key-hint" data-key="dodge"></span></div>
+        <!-- Red Alert Warning Banner (§6) -->
+        <div id="boss-warning-banner" class="boss-warning-banner hidden">
+          <div class="warning-stripe top"></div>
+          <div class="warning-text-box">
+            <div class="warning-icon">⚠</div>
+            <div class="warning-main">RED ALERT // CAPITAL CLASS THREAT</div>
+            <div id="boss-warning-subtitle" class="warning-sub">CYBER DREADNOUGHT WARPING INTO SECTOR VECTOR</div>
           </div>
-          <div class="boss-bar-track core-track"><div id="boss-core-fill" class="boss-bar-fill core-fill" style="width: 100%;"></div></div>
+          <div class="warning-stripe bottom"></div>
+        </div>
+        <!-- Sector Delta Split Time Overlay (§6) -->
+        <div id="sector-delta-overlay" class="sector-delta-overlay hidden"></div>
+        <!-- Track Split Route Indicator (§6) -->
+        <div id="hud-route-banner" class="hud-route-banner hidden"></div>
+        <!-- Notification Toast Message -->
+        <div id="hud-toast" class="hud-toast hidden">
+          <span id="hud-toast-title">WARNING</span>
+          <span id="hud-toast-body">DENSE HAZARD FIELD DETECTED</span>
         </div>
       </div>
-    </div>
-
-    <!-- Red Alert Warning Banner (§6) -->
-    <div id="boss-warning-banner" class="boss-warning-banner hidden">
-      <div class="warning-stripe top"></div>
-      <div class="warning-text-box">
-        <div class="warning-icon">⚠</div>
-        <div class="warning-main">RED ALERT // CAPITAL CLASS THREAT</div>
-        <div id="boss-warning-subtitle" class="warning-sub">CYBER DREADNOUGHT WARPING INTO SECTOR VECTOR</div>
-      </div>
-      <div class="warning-stripe bottom"></div>
     </div>
 
     <!-- Center Crosshair, Hit Marker & Graze Indicator -->
@@ -355,11 +363,6 @@
       </div>
     </div>
 
-    <!-- Notification Toast Message -->
-    <div id="hud-toast" class="hud-toast hidden">
-      <span id="hud-toast-title">WARNING</span>
-      <span id="hud-toast-body">DENSE HAZARD FIELD DETECTED</span>
-    </div>
   </div>
 
   <!-- Pause Menu Screen -->

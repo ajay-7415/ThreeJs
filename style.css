@@ -932,10 +932,6 @@ html, body {
 
 /* Toast Messages */
 .hud-toast {
-  position: absolute;
-  top: 7.25rem;
-  left: 50%;
-  transform: translateX(-50%);
   background: linear-gradient(145deg, rgba(35, 6, 24, 0.9), rgba(15, 4, 18, 0.94));
   border: 1px solid var(--neon-magenta);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6), 0 0 22px rgba(255, 0, 127, 0.45);
@@ -968,8 +964,8 @@ html, body {
 }
 
 @keyframes pulseToast {
-  0% { transform: translateX(-50%) scale(1); }
-  100% { transform: translateX(-50%) scale(1.04); }
+  0% { transform: scale(1); }
+  100% { transform: scale(1.04); }
 }
 
 /* Mobile Virtual Controls */
@@ -1354,10 +1350,6 @@ input[type="checkbox"] {
    ========================================================================== */
 
 .boss-hud-container {
-  position: absolute;
-  top: 7.2rem;
-  left: 50%;
-  transform: translateX(-50%);
   width: 90%;
   max-width: 580px;
   background: rgba(8, 12, 24, 0.9);
@@ -1482,10 +1474,6 @@ input[type="checkbox"] {
 
 /* Red Alert Flashing Warning Banner (Non-blocking upper-center HUD card) */
 .boss-warning-banner {
-  position: absolute;
-  top: 13.8rem;
-  left: 50%;
-  transform: translateX(-50%);
   width: min(540px, 88vw);
   background: rgba(24, 4, 12, 0.92);
   border: 1px solid #ff0044;
@@ -1958,10 +1946,6 @@ body[data-colorblind="tritanopia"] {
 
 /* 3. Sector Delta Split Time Overlay */
 .sector-delta-overlay {
-  position: absolute;
-  top: 8rem;
-  left: 50%;
-  transform: translateX(-50%);
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 900;
@@ -1982,10 +1966,6 @@ body[data-colorblind="tritanopia"] {
 
 /* 4. Track Split Route Banner */
 .hud-route-banner {
-  position: absolute;
-  top: 11rem;
-  left: 50%;
-  transform: translateX(-50%);
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 800;
@@ -2001,7 +1981,6 @@ body[data-colorblind="tritanopia"] {
 }
 
 .hud-gap-warning {
-  top: 14rem;
   border-width: 2px;
 }
 
@@ -2487,10 +2466,6 @@ body[data-colorblind="tritanopia"] {
 }
 
 .race-hud {
-  position: absolute;
-  top: 5.6rem;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   gap: 1.4rem;
   padding: 0.45rem 1.1rem;
@@ -2560,10 +2535,6 @@ body[data-colorblind="tritanopia"] {
 }
 
 .race-banner {
-  position: absolute;
-  top: 24%;
-  left: 50%;
-  transform: translateX(-50%);
   font-family: var(--font-display);
   font-size: clamp(1rem, 2.6vw, 1.7rem);
   font-weight: 800;
@@ -2706,14 +2677,27 @@ body[data-colorblind="tritanopia"] {
   cursor: pointer;
 }
 #btn-race-pause:hover { border-color: var(--neon-cyan); }
-.standings-ticker, .race-hud, .hud-radar-container { top: var(--hud-row); }
+.standings-ticker, .hud-column, .hud-radar-container { top: var(--hud-row); }
 .standings-ticker { left: var(--edge); }
 .hud-radar-container { right: var(--edge); }
 .radio-banner { top: calc(var(--hud-row) + 160px); right: var(--edge); }
-.hud-toast { top: calc(var(--hud-row) + 65px); }
-.hud-bottom-bar { gap: 12px; align-items: end; }
-.hud-gauge-group { width: auto; min-width: 0; flex: 1; padding: 12px 16px; }
-.hud-center-speed { min-width: 170px; padding: 10px 18px; }
+.hud-column {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(620px, 94vw);
+  pointer-events: none;
+  z-index: 18;
+}
+/* Only the most urgent messages at a time. */
+.hud-messages > :not(.hidden) ~ :not(.hidden) ~ :not(.hidden) ~ :not(.hidden) { display: none; }
+.hud-column, .hud-messages { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* The gauges stand left and right of the car, whose back stays in view between them. */
+.hud-bottom-bar { gap: 10px; align-items: end; }
+.hud-container .hud-bottom-bar .glass-hud { background: #060f1fb3; }
+.hud-gauge-group { width: auto; min-width: 0; flex: 0 1 190px; padding: 8px 12px; }
+.hud-center-speed { min-width: 0; padding: 8px 14px; margin-right: auto; }
 .speed-number { font-size: 2rem; white-space: nowrap; }
 .hud-gauge-bar { height: 7px; }
 
@@ -2727,7 +2711,7 @@ body[data-colorblind="tritanopia"] {
   .hud-meta, .gauge-header { font-size: .7rem; letter-spacing: .04em; }
   .hud-bottom-bar { gap: 6px; }
   .hud-gauge-group { padding: 8px; }
-  .hud-center-speed { padding: 6px 12px; min-width: 120px; }
+  .hud-center-speed { padding: 6px 10px; }
   .speed-number { font-size: 1.4rem; }
   .race-hud { padding: 5px 10px; gap: 10px; }
   .race-hud-cell { min-width: 0; }
@@ -2775,16 +2759,19 @@ body[data-colorblind="tritanopia"] {
   .hud-card { padding: 4px 6px; }
   .hud-val, .hud-val.big, #hud-sector { font-size: clamp(.68rem, 2.8vw, .88rem); }
   .hud-meta { font-size: .63rem; }
-  .hud-center-speed { min-width: 80px; padding: 6px; }
+  .hud-center-speed { padding: 4px 8px; }
+  .hud-gauge-group { flex-basis: 130px; }
   .speed-number { font-size: 1.18rem; }
   .speed-unit { display: block; font-size: .65rem; margin: 2px 0 0; }
   .gauge-header { margin-bottom: 3px; gap: 4px; letter-spacing: 0; }
   .emp-header { margin-top: 5px; }
   .hud-gauge-bar { height: 5px; }
-  .hud-toast { max-width: 90vw; }
-  /* In the sky: the road and the car stay in view, and both messages fit. */
-  .hud-route-banner { top: calc(var(--hud-row) + 34px); padding: 2px 10px; font-size: .74rem; letter-spacing: .08em; white-space: nowrap; }
-  .hud-gap-warning { top: calc(var(--hud-row) + 60px); }
+  .hud-toast { padding: 4px 12px; }
+  #hud-toast-title { font-size: .74rem; letter-spacing: .08em; }
+  .race-banner { padding: 2px 10px; }
+  .hud-column, .hud-messages { gap: 4px; }
+  .hud-messages > :not(.hidden) ~ :not(.hidden) ~ :not(.hidden) { display: none; }
+  .hud-route-banner { padding: 2px 10px; font-size: .74rem; letter-spacing: .08em; white-space: nowrap; }
 }
 @media (max-height: 500px) {
   .hud-container { --hud-row: 58px; padding-block: 6px; }
@@ -2795,4 +2782,7 @@ body[data-colorblind="tritanopia"] {
   .hud-reticle { transform: translate(-50%, -50%) scale(.72); }
   .touch-zone { height: 44px; }
   .hud-bottom-bar { margin-bottom: calc(52px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 480px) {
+  .touch-zone { font-size: .7rem; }
 }

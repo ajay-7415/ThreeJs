@@ -15,6 +15,38 @@ const BUFFERS = `(async () => {
   return { frame: pp.composer.renderTarget1.width, bloom: pp.bloomPass.renderTargetBright.width, filter: pp.warpPass.material.uniforms.uFilterMode.value };
 })()`;
 
+/** Runs in the page: every message at once, then what covers what. The car's back is projected to the screen. */
+const HUD_LAYOUT = `(async () => {
+  const { playerVessel, cameraSystem } = window.__cyberdrive;
+  const messages = [...document.querySelectorAll('#hud-messages > *')];
+  for (const el of messages) {
+    el.classList.remove('hidden');
+    if (!el.textContent.trim()) el.textContent = 'SECTOR 1  +0.123';
+  }
+  await ${TWO_FRAMES};
+  const shown = (el) => el.getClientRects().length > 0;
+  const boxes = ['.hud-top-bar > *', '#race-hud', '#btn-race-pause', '.hud-bottom-bar > *', '#hud-messages > *', '.touch-zone']
+    .flatMap((q) => [...document.querySelectorAll(q)]).filter(shown)
+    .map((el) => ({ name: el.id || el.className, r: el.getBoundingClientRect() }));
+  const car = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  const at = cameraSystem.camera.position.clone();
+  for (const x of [-1.1, 1.1]) for (const y of [0.2, 1.3]) {
+    at.set(x, y, 2.2).applyQuaternion(playerVessel.root.quaternion).add(playerVessel.root.position).project(cameraSystem.camera);
+    const px = (at.x + 1) / 2 * innerWidth;
+    const py = (1 - at.y) / 2 * innerHeight;
+    car.left = Math.min(car.left, px); car.right = Math.max(car.right, px);
+    car.top = Math.min(car.top, py); car.bottom = Math.max(car.bottom, py);
+  }
+  boxes.push({ name: 'the back of the car', r: car });
+  const clashes = [];
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+    const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+    const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    if (w > 1 && h > 1) clashes.push(a.name + ' / ' + b.name);
+  }));
+  return { clashes, messages: messages.filter(shown).length, car };
+})()`;
+
 /** @type {Array<{ name: string, run: (ctx: import('./flows.mjs').FlowContext) => Promise<void> }>} */
 export const GRAPHICS_FLOWS = [
   {
@@ -30,6 +62,23 @@ export const GRAPHICS_FLOWS = [
         log(`buffer widths ${JSON.stringify(sizes)}`);
         check(sizes.ultra.bloom === 640, `ULTRA bloom should start at half of 1280, is ${sizes.ultra.bloom}`);
         check(sizes.high.bloom === 480 && sizes.med.bloom === 320, 'HIGH and MED do not shrink the bloom buffers');
+      });
+    }
+  },
+  {
+    name: 'hud-layout',
+    async run({ browser, appUrl, log }) {
+      await withGame(browser, appUrl, async ({ page }) => {
+        await page.selectOption('#qr-mode', 'TIME_TRIAL');
+        await click(page, '#btn-launch');
+        await page.waitForFunction(() => /** @type {any} */ (window).__cyberdrive.raceSession.phase === 'RACING', null, { timeout: 15000 });
+        for (const [width, height] of [[1920, 1080], [1280, 720], [844, 390], [667, 375]]) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(400); // the camera eases to the new shape
+          const { clashes, messages } = await page.evaluate(HUD_LAYOUT);
+          log(`${width}x${height}: ${messages} messages`);
+          check(clashes.length === 0, `${width}x${height}: ${clashes.join(', ')}`);
+        }
       });
     }
   },

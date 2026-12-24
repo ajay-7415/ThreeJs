@@ -95,7 +95,9 @@ export class RaceHud {
     banner.className = 'race-banner hidden';
     banner.setAttribute('aria-live', 'polite');
 
-    parent.append(panel, countdown, banner);
+    (doc.getElementById('hud-column') || parent).prepend(panel);
+    (doc.getElementById('hud-messages') || parent).append(banner);
+    parent.append(countdown);
     this.panel = panel;
     this.countdown = countdown;
     this.banner = banner;
