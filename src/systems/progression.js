@@ -292,7 +292,8 @@ class ProgressionEngine {
       orbs: this.orbsCollected,
       drones: this.dronesDestroyed,
       overtakes: this.gridAuthority ? this.gridOvertakes : this.carsOvertaken,
-      racePosition: this.racePosition,
+      // Rivals can still pass while the car rolls out behind the finish line.
+      racePosition: race?.finished && race.finishOrder ? race.position : this.racePosition,
       maxCombo: `x${this.maxComboReached.toFixed(1)}`,
       creditsEarned,
       rank,
