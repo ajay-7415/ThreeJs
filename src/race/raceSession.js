@@ -185,6 +185,15 @@ export class RaceSession {
     return this.config.laps > 0;
   }
 
+  /** Bosses that end the run when all are beaten; 0 in modes without a fixed list. */
+  get bossesToBeat() {
+    return this.spec.bossOrder?.length ?? 0;
+  }
+
+  get allBossesBeaten() {
+    return this.bossesToBeat > 0 && this.stats.bossesDefeated >= this.bossesToBeat;
+  }
+
   /** True while the start lights are counting down: the caller must not step physics. */
   get holdsPhysics() {
     return this.phase === RacePhase.COUNTDOWN;
@@ -431,6 +440,13 @@ export class RaceSession {
     if (best > 0) this.collab.save?.recordCircuitLapTime(this.circuitId, best / 1000);
   }
 
+  /** The last gauntlet boss is beaten. The laps on the way are no lap records. */
+  _onBossesBeaten() {
+    this.phase = RacePhase.FINISHING;
+    this.finishHold = FINISH_HOLD_SECONDS;
+    this._finish.position = 1;
+  }
+
   /**
    * @param {boolean} dnf
    * @param {boolean} notify  call onComplete (the natural finish), not on abandon
@@ -455,7 +471,7 @@ export class RaceSession {
     const cfg = this.config;
     const shipIndex = this.setup ? this.setup.shipIndex : 0;
     const ship = CONFIG.SHIPS[shipIndex];
-    const finished = t.finished && !dnf;
+    const finished = (t.finished || this.allBossesBeaten) && !dnf;
     return {
       eventId: cfg.eventId,
       modeId: cfg.modeId,
@@ -471,7 +487,7 @@ export class RaceSession {
       ...(this._finish.finishOrder ? { finishOrder: this._finish.finishOrder.slice() } : {}),
       fastestLapId: this._finish.fastestLapId,
       classification: this._finish.classification,
-      finishMs: finished ? t.finishMs : 0,
+      finishMs: finished ? this.elapsedMs : 0,
       elapsedMs: this.elapsedMs,
       lapTimesMs: t.lapTimesMs.slice(),
       sectorTimesMs: t.sectorTimesMs.slice(),
@@ -570,6 +586,7 @@ export class RaceSession {
       }),
       bus.on(Events.BOSS_DEFEATED, () => {
         if (this.isActive) st().bossesDefeated++;
+        if (this.phase === RacePhase.RACING && this.allBossesBeaten) this._onBossesBeaten();
       }),
       bus.on(Events.GRAND_PRIX_STANDINGS, (competitors) => this._onStandings(competitors))
     );

@@ -164,6 +164,7 @@ export class BossManager {
     this.state = BossState.WARPING_IN;
     this.position.set(0, 22, startZ - 90);
     this.root.position.copy(this.position);
+    this.root.rotation.set(0, 0, 0); // the last boss tumbled when it was destroyed
     this.root.visible = true;
 
     this.leftGenHealth = this.maxGenHealth;

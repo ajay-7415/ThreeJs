@@ -14,16 +14,19 @@ import { telemetryMonitor } from '../core/telemetryMonitor.js';
 import { trackManager } from '../entities/track.js';
 import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager, BossState } from '../entities/boss.js';
+import { gameModeDirector } from '../modes/gameModes.js';
 import { isLapRace, runCredits, runRating } from './runRewards.js';
 
 /** A new race starts with a row of traffic every 60 m or so; 1 means every 22 m. */
 const OPENING_DIFFICULTY = 0.36;
+/** Boss Gauntlet: seconds on the open road before each boss. */
+const GAUNTLET_BREAK_SECONDS = 4;
 
 class ProgressionEngine {
   constructor() {
     /** Lap races stay on their circuit; endless runs rotate through sectors. */
     this.rotateCircuits = true;
-    /** Distance-triggered sector bosses (endless / gauntlet only). */
+    /** Bosses on the way: by distance in endless runs, one after another in the gauntlet. */
     this.spawnBosses = true;
     /** Rival modes: grandPrixGrid owns race position and overtakes. */
     this.gridAuthority = false;
@@ -51,6 +54,8 @@ class ProgressionEngine {
     // Sector Boss Encounter Flags
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
+    /** Seconds without a boss in the gauntlet. */
+    this._gauntletBreak = 0;
 
     this._bindEvents();
   }
@@ -153,6 +158,7 @@ class ProgressionEngine {
     this.maxComboReached = 1.0;
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
+    this._gauntletBreak = 0;
     if (!this.gridAuthority) {
       eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
     }
@@ -256,6 +262,10 @@ class ProgressionEngine {
 
     // 3. Sector Climax Dreadnought Boss Triggers (§4.3)
     if (!this.spawnBosses) return;
+    if (gameModeDirector.spec.bossOrder) {
+      this._updateGauntlet(dt, travelled);
+      return;
+    }
     if (this.distance >= 3.2 && !this.bossFoughtSector1 && bossManager.state === BossState.INACTIVE) {
       this.bossFoughtSector1 = true;
       bossManager.spawn(-Math.abs(travelled)); // bosses run on shipped circuits, where z = -s
@@ -263,6 +273,18 @@ class ProgressionEngine {
       this.bossFoughtSector3 = true;
       bossManager.spawn(-Math.abs(travelled)); // bosses run on shipped circuits, where z = -s
     }
+  }
+
+  /** Send the next gauntlet boss a moment after the last one is gone. raceSession ends the run. */
+  _updateGauntlet(dt, travelled) {
+    if (bossManager.state !== BossState.INACTIVE) {
+      this._gauntletBreak = 0;
+      return;
+    }
+    this._gauntletBreak += dt;
+    if (this._gauntletBreak < GAUNTLET_BREAK_SECONDS) return;
+    const bossId = gameModeDirector.getNextGauntletBoss();
+    if (bossId) bossManager.spawn(-Math.abs(travelled), bossId);
   }
 
   /**
