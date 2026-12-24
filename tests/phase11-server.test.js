@@ -24,7 +24,7 @@ const DEV_B = 'device_BBBBBBBBBBBBBBBB';
 const DEV_C = 'device_CCCCCCCCCCCCCCCC';
 
 /** Record a finishing Time Trial exactly as the live game does (quantised tape). */
-function recordRun(setup = SETUP, useBoost = true) {
+function recordRun(setup = SETUP, useBoost = true, weave = 0.013) {
   const sim = new TimeTrialSim(setup);
   const tape = new InputTape();
   const intent = createStepInput();
@@ -32,7 +32,7 @@ function recordRun(setup = SETUP, useBoost = true) {
   withMutedEvents(() => {
     for (let i = 0; i < 60 * 120; i++) {
       const p = sim.physics;
-      intent.steer = Math.max(-1, Math.min(1, -p.d * 0.15 - p.lateralVelocity * 0.05 + Math.sin(i * 0.013) * 0.3));
+      intent.steer = Math.max(-1, Math.min(1, -p.d * 0.15 - p.lateralVelocity * 0.05 + Math.sin(i * weave) * 0.3));
       intent.boost = useBoost && sim.car.boostEnergy > 30 && (i % 600) < 400;
       intent.brake = (i % 900) > 860;
       intent.pitchUp = p.isAirborne && i % 2 === 0;
@@ -52,6 +52,22 @@ function recordRun(setup = SETUP, useBoost = true) {
 
 const RUN = recordRun();
 const SLOWER = recordRun(SETUP, false);
+/** The same times by other drivers: braking and boosting decide the time, the line does not. */
+const TIED = recordRun(SETUP, true, 0.021);
+const SLOWER_TOO = recordRun(SETUP, false, 0.021);
+
+/** What a claim really drives. */
+const simulate = (setup, tape) => withMutedEvents(() => new TimeTrialSim(setup).run(InputTape.fromBase64Url(tape)));
+
+/** A copy of a tape, with `edit` deciding how often each step is written. */
+function editedTape(tape, edit) {
+  const from = InputTape.fromBase64Url(tape);
+  const to = new InputTape();
+  for (let i = 0; i < from.length; i++) {
+    for (let n = edit(i); n > 0; n--) to.push(from.steer[i] / 127, from.flags[i]);
+  }
+  return to.toBase64Url();
+}
 
 const body = (over = {}) => ({ v: PROTOCOL_VERSION, type: MessageType.SUBMIT_RUN, deviceId: DEV_A, name: 'Neon Rider', run: RUN, ...over });
 
@@ -72,6 +88,7 @@ const board = (q = '') => get(`/api/v1/leaderboard?circuitId=${CIRCUIT_ID}&laps=
 describe('leaderboard server', () => {
   beforeAll(() => {
     expect(SLOWER.finishMs).toBeGreaterThan(RUN.finishMs);
+    expect(TIED.finishMs).toBe(RUN.finishMs);
   });
   beforeEach(() => boot());
   afterEach(async () => {
@@ -136,7 +153,7 @@ describe('leaderboard server', () => {
     const b = await (await post('/api/v1/runs', body({ deviceId: DEV_B, name: 'Bolt', run: RUN }))).json();
     expect(b.rank).toEqual({ all: 1, week: 1 });
     // A improves: ties B's time, B was first so B keeps P1
-    const a2 = await (await post('/api/v1/runs', body({ run: RUN }))).json();
+    const a2 = await (await post('/api/v1/runs', body({ run: TIED }))).json();
     expect(a2).toMatchObject({ personalBest: true, rank: { all: 2, week: 2 } });
     // A's slower run no longer counts
     const lb = await board(`&deviceId=${DEV_A}&limit=1`);
@@ -146,11 +163,45 @@ describe('leaderboard server', () => {
 
     // next week: weekly board is empty, all-time keeps both
     clock += 7 * 86400000;
-    const c = await (await post('/api/v1/runs', body({ deviceId: DEV_C, name: 'Cobalt', run: SLOWER }))).json();
+    const c = await (await post('/api/v1/runs', body({ deviceId: DEV_C, name: 'Cobalt', run: SLOWER_TOO }))).json();
     expect(c.rank).toEqual({ all: 3, week: 1 });
     expect((await board('&period=week')).entries.map((e) => e.name)).toEqual(['COBALT']);
     expect((await board('&period=week&week=2026-W50')).entries.map((e) => e.name)).toEqual(['BOLT', 'NEON RIDER']);
     expect((await board()).total).toBe(3);
+  });
+
+  it('refuses a downloaded ghost sent back by another device, also after small edits', async () => {
+    const { entryId } = await (await post('/api/v1/runs', body())).json();
+    const { run } = (await (await get(`/api/v1/ghosts/${entryId}`)).json()).ghost;
+    const claims = {
+      exact: run,
+      padded: { ...run, tape: editedTape(run.tape, (i) => (i === 0 ? 30 : 1)) },
+      retimed: { ...run, tape: editedTape(run.tape, (i) => (i % 61 === 5 ? 2 : 1)) }
+    };
+    for (const [how, claim] of Object.entries(claims)) {
+      const sim = simulate(claim.setup, claim.tape);
+      expect(sim.finished, how).toBe(true); // a real run: only the comparison can refuse it
+      const res = await post('/api/v1/runs', body({ deviceId: DEV_B, name: 'Thief', run: { ...claim, finishMs: sim.finishMs } }));
+      expect(res.status, how).toBe(422);
+      expect((await res.json()).error.reasons[0], how).toMatch(/copy of another driver/);
+    }
+    expect((await board()).total).toBe(1);
+  });
+
+  it('refuses a copied tape claimed for another car setup, and accepts the owner sending it again', async () => {
+    await post('/api/v1/runs', body());
+    const setup = { ...SETUP, overdriveLevel: 5 };
+    const { finishMs, finished } = simulate(setup, RUN.tape);
+    expect(finished).toBe(true);
+    const stolen = await post('/api/v1/runs', body({ deviceId: DEV_B, run: { setup, tape: RUN.tape, finishMs } }));
+    expect(stolen.status).toBe(422);
+    expect((await post('/api/v1/runs', body())).status).toBe(201);
+  });
+
+  it('refuses parts that do not exist', async () => {
+    const res = await post('/api/v1/runs', body({ run: { ...RUN, setup: { ...SETUP, wingId: 'no_such_wing' } } }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.reasons).toEqual(['unknown wing']);
   });
 
   it('keeps only useful runs per device', async () => {
@@ -249,7 +300,7 @@ describe('rate limiting', () => {
     expect((await limited.json()).error.code).toBe('RATE_LIMITED');
     expect(verify).toHaveBeenCalledTimes(5); // refused before the expensive re-simulation
     // another device from the same IP still gets through
-    expect((await post('/api/v1/runs', body({ deviceId: DEV_B }))).status).toBe(201);
+    expect((await post('/api/v1/runs', body({ deviceId: DEV_B, run: TIED }))).status).toBe(201);
     // refills over time
     clock += 12_000;
     expect((await post('/api/v1/runs', body())).status).toBe(201);

@@ -10,9 +10,14 @@
 
 import { boardKey, isoWeekKey, Period } from '../shared/protocol.js';
 import { SIM_VERSION } from '../shared/simCore.js';
+import { InputTape } from '../shared/inputTape.js';
+import { isCopy, tapeHolds } from './tapeCopy.js';
 
 /** @param {{ circuitId: string, modeId: string, laps: number }} b */
 const currentBoard = (b) => `${boardKey(b.circuitId, b.modeId, b.laps)}|sim${SIM_VERSION}`;
+
+/** Stored runs a submission is compared with, newest first (bounds the work per submission). */
+const COPY_SEARCH_RUNS = 1000;
 
 /**
  * @typedef {Object} RecordInput
@@ -36,6 +41,36 @@ export class Leaderboards {
   constructor(db, opts = {}) {
     this.db = db;
     this.now = opts.now || (() => Date.now());
+    /** Decoded holds of stored runs by run id: decoding costs more than comparing. @type {Map<number, import('./tapeCopy.js').Holds>} */
+    this._holds = new Map();
+  }
+
+  /**
+   * Whether another device already stored this driving. Every board of this physics is searched,
+   * because a copied tape can be sent with a faster car or for another circuit.
+   * @param {string} deviceId
+   * @param {string} tape  verified tape, base64url
+   */
+  isCopied(deviceId, tape) {
+    const holds = tapeHolds(InputTape.fromBase64Url(tape));
+    const others = this.db.prepare(`
+      SELECT id, tape FROM runs WHERE device_id <> ? AND board LIKE ? ORDER BY id DESC LIMIT ?
+    `).iterate(deviceId, `%|sim${SIM_VERSION}`, COPY_SEARCH_RUNS);
+    for (const other of others) {
+      if (isCopy(holds, this._holdsOf(Number(other.id), String(other.tape)))) return true;
+    }
+    return false;
+  }
+
+  /** @param {number} id @param {string} tape */
+  _holdsOf(id, tape) {
+    let holds = this._holds.get(id);
+    if (!holds) {
+      holds = tapeHolds(InputTape.fromBase64Url(tape));
+      if (this._holds.size >= COPY_SEARCH_RUNS * 2) this._holds.clear(); // pruned runs leave entries behind
+      this._holds.set(id, holds);
+    }
+    return holds;
   }
 
   /**

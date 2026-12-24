@@ -11,6 +11,7 @@
 import { sanitizeRunSetup, verifyRun, SIM_STEP } from '../shared/simCore.js';
 import { InputTape } from '../shared/inputTape.js';
 import { CIRCUIT_REGISTRY } from '../src/track/circuitRegistry.js';
+import { CONFIG } from '../src/config/constants.js';
 
 /**
  * @typedef {Object} Verification
@@ -37,6 +38,8 @@ export function verifySubmission(run, checkpoints) {
   if (!setup.ok) return reject([`invalid setup: ${setup.error}`]);
   const circuit = CIRCUIT_REGISTRY[setup.value.circuitIndex];
   if (!circuit) return reject(['unknown circuit']);
+  // The physics falls back to the stock wing, so an unknown id would be ranked as a real part.
+  if (!CONFIG.GARAGE_PARTS.AERO_WINGS.some((w) => w.id === setup.value.wingId)) return reject(['unknown wing']);
 
   let tape;
   try {

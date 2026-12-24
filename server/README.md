@@ -28,13 +28,22 @@ SQLite, which is expected). There are no dependencies to install.
    drives the player car) and calls `verifyRun()`. The **simulated** time is stored; a
    claim that does not match, a tape that does not finish, or a corrupt tape is rejected
    with reasons.
-4. `leaderboards.js` ranks each device's best time per circuit + mode + laps, all-time and
+4. `tapeCopy.js` compares the inputs with the runs other devices stored (the newest 1000), since
+   ghosts are public. A tape that shares 90 % of its key holds with one of them is rejected,
+   also when it was shifted, padded or lightly edited.
+5. `leaderboards.js` ranks each device's best time per circuit + mode + laps, all-time and
    per ISO week. Ties go to the earlier run. Runs that are neither a device's all-time best
    nor its best of their week are pruned. Each `SIM_VERSION` has its own boards: after a
    physics change the older runs stay in the database, but are no longer ranked or served.
 
 A ghost is the stored setup + tape (`shared/ghost.js`); the game re-simulates it to draw
 the car, so there is no trajectory format to trust.
+
+### What is not proven
+
+There are no accounts, so the server cannot know which upgrades a player owns (any existing
+car, wing and upgrade level is accepted), nor whether a person or a program pressed the keys.
+A copy that is rewritten more heavily, or taken from a run no longer stored, also gets through.
 
 ## API (`shared/protocol.js` has the shapes and validators)
 
@@ -65,5 +74,5 @@ Errors are `{ ok: false, error: { code, message, reasons } }`. Codes: `BAD_REQUE
 
 `index.js` (start/stop), `app.js` (routes), `http.js` (router, JSON, CORS), `db.js`
 (schema + migrations via `PRAGMA user_version`), `identity.js`, `rateLimit.js`,
-`leaderboards.js`, `ghostStore.js`, `replayVerifier.js`. Tests: `tests/phase11-server.test.js`,
+`leaderboards.js`, `ghostStore.js`, `replayVerifier.js`, `tapeCopy.js`. Tests: `tests/phase11-server.test.js`,
 `tests/server-hardening.test.js`.

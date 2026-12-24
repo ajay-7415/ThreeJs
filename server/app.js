@@ -64,6 +64,10 @@ export function createApp(deps) {
     const v = verify(msg.run, msg.checkpoints);
     if (!v.ok || !v.setup || !v.circuitId) throw new HttpError(422, 'RUN_REJECTED', 'run could not be verified', { reasons: v.reasons });
 
+    if (boards.isCopied(msg.deviceId, msg.run.tape)) {
+      throw new HttpError(422, 'RUN_REJECTED', 'run could not be verified', { reasons: ["the input tape is a copy of another driver's run"] });
+    }
+
     upsertDevice(deps.db, msg.deviceId, name.value, now());
     const rec = boards.record({
       deviceId: msg.deviceId,
