@@ -2644,7 +2644,7 @@ body[data-colorblind="tritanopia"] {
 .race-lap-table th,
 .race-class-table th {
   text-align: left;
-  color: #64748b;
+  color: #94a3b8;
   font-weight: 700;
   letter-spacing: 0.1em;
   padding: 0.2rem 0.4rem;
@@ -2842,6 +2842,12 @@ body[data-colorblind="tritanopia"] {
   .garage-tabs, .slider-row, .choice-row, .chart-header, .chart-legend { flex-wrap: wrap; }
   .slider-row, .toggle-row, .choice-row { gap: 6px 12px; }
   .cyber-select { max-width: 100%; }
+}
+
+/* Alerts still appear, without pulsing or sliding. Text that floats up is removed by hud.js. */
+@media (prefers-reduced-motion: reduce) {
+  .hud-container *, .glow-pulse { animation: none !important; }
+  .cyber-btn, .stat-box, .augment-card, .neon-color-swatch { transition: none; }
 }
 
 /* Fingers need bigger targets than a mouse. */
