@@ -8,8 +8,10 @@
  */
 
 import { clearance } from './hitShapes.js';
-import { CONFIG } from '../config/constants.js';
+import * as THREE from 'three';
+import { CONFIG, WeaponId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
+import { trackSpline } from '../math/spline3d.js';
 import { playerVessel } from '../entities/player.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { particleSystem } from '../entities/particles.js';
@@ -35,6 +37,18 @@ export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE:
 const HITBOX_SCALE = 0.85;
 const DODGE_HITBOX_SCALE = 0.6;
 
+/** Arc lightning: further targets that one discharge jumps to. */
+const MAX_CHAIN_JUMPS = 3;
+/** What the current discharge has struck; at most MAX_CHAIN_JUMPS + 1 entries. */
+const _struck = [];
+
+/** Half the width of the phase lance's beam that counts for a hit (m). */
+const LANCE_RADIUS = 0.6;
+const _beamPoint = new THREE.Vector3();
+
+/** Share of a grid rival's shield (of 100) that one point of weapon damage takes: a mine (4) breaks a full one. */
+const RIVAL_SHIELD_PER_DAMAGE = 25;
+
 /**
  * @param {{ isBoosting: boolean, rechargeBoost: (n: number) => void }} vessel
  * @param {number} amount
@@ -42,6 +56,9 @@ const DODGE_HITBOX_SCALE = 0.6;
 export function pickupBoost(vessel, amount) {
   vessel.rechargeBoost(vessel.isBoosting ? amount * PICKUP_BOOST.WHILE_BOOSTING : amount);
 }
+
+/** Traffic cars and drones, as opposed to what stands on the road. */
+const isVehicle = (obs) => obs.type === EntityType.RIVAL_CAR || obs.type === EntityType.CYBER_DRONE;
 
 class PhysicsSystem {
   constructor() {
@@ -310,6 +327,8 @@ class PhysicsSystem {
     // --- C. Player Projectiles vs Obstacles & Boss ---
     this._checkProjectileHits(weaponSystem.primaryPool);
     this._checkProjectileHits(weaponSystem.missilePool);
+    this._checkMines();
+    if (weaponSystem.lanceActiveTimer > 0) this._checkLance();
 
     // --- D. Boss Attacks vs Player Vessel ---
     if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
@@ -384,45 +403,160 @@ class PhysicsSystem {
       const reach = b.radius + col.radius;
       if (bdx * bdx + bdz * bdz >= reach * reach) continue;
 
-      bossManager.takeDamage(col.part, b.damage);
-      playerVessel.rechargeEmp(6);
-      this.triggerHitStop(0.025);
-      eventBus.emit(Events.HIT_MARKER);
+      this._damageBoss(col.part, b.damage);
       return true;
     }
     return false;
   }
 
+  _damageBoss(part, damage) {
+    bossManager.takeDamage(part, damage);
+    playerVessel.rechargeEmp(6);
+    this.triggerHitStop(0.025);
+    eventBus.emit(Events.HIT_MARKER);
+  }
+
   /** @returns {boolean} whether the shot is used up; a piercing one flies on */
   _hitsObstacle(b) {
     const { x, y, z } = b.mesh.position;
+    let nearest = null;
     for (let j = 0; j < obstacleManager.obstacles.length; j++) {
       const obs = obstacleManager.obstacles[j];
-      if (!obs.active) continue;
+      if (!obs.active || obs.z > playerVessel.position.z) continue; // gone, or behind the car
 
       const dz = obs.z - Math.max(z, Math.min(obs.z, b.prevZ));
-      if (Math.abs(dz) > 5) continue;
       const dx = obs.x - x;
       const dy = obs.y - y;
       const reach = b.radius + obs.radius;
       if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
 
-      obs.health -= b.damage;
-      eventBus.emit(Events.HIT_MARKER);
-      if (obs.health <= 0) {
-        obs.active = false;
-        obs.mesh.visible = false;
-        particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
-        this.triggerHitStop(0.035);
-        playerVessel.rechargeEmp(16);
-        eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
-        eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
-      } else {
-        particleSystem.spawnExplosion(x, y, z, 8);
+      if (b.piercing) this._damageObstacle(obs, b.damage, x, y, z);
+      else if (!nearest || obs.z > nearest.z) nearest = obs;
+    }
+    if (!nearest) return false;
+    this._damageObstacle(nearest, b.damage, x, y, z);
+    if (b.chainRadius > 0) this._chainFrom(nearest, b.damage, b.chainRadius);
+    return true;
+  }
+
+  /** The discharge jumps from car to drone, each time to the nearest one that it has not struck yet. */
+  _chainFrom(first, damage, chainRadius) {
+    _struck.length = 0;
+    _struck.push(first);
+    while (_struck.length <= MAX_CHAIN_JUMPS) {
+      const from = _struck[_struck.length - 1];
+      let next = null;
+      let nextDistance = chainRadius;
+      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+        const obs = obstacleManager.obstacles[j];
+        if (!obs.active || !isVehicle(obs) || obs.z > playerVessel.position.z || _struck.includes(obs)) continue;
+        const distance = Math.hypot(obs.x - from.x, obs.y - from.y, obs.z - from.z);
+        if (distance < nextDistance) {
+          next = obs;
+          nextDistance = distance;
+        }
       }
-      if (!b.piercing) return true;
+      if (!next) return;
+      this._damageObstacle(next, damage, next.x, next.y, next.z);
+      _struck.push(next);
+    }
+  }
+
+  /** The phase lance follows the road in the car's lane, at the height the car has over it, like the bolts do. */
+  _checkLance() {
+    const { damage, range } = CONFIG.WEAPONS[WeaponId.PHASE_LANCE];
+    const { s, d, h } = playerVessel.physics;
+    for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+      const obs = obstacleManager.obstacles[j];
+      const ahead = playerVessel.position.z - obs.z;
+      if (!obs.active || ahead < 0 || ahead > range) continue;
+      trackSpline.trackToWorldSpace(s + ahead, d, h + 0.35, _beamPoint);
+      if (Math.hypot(obs.x - _beamPoint.x, obs.y - _beamPoint.y) >= LANCE_RADIUS + obs.radius) continue;
+      this._damageObstacle(obs, damage, obs.x, obs.y, obs.z);
+    }
+
+    // A boss survives the beam, so it is hurt once per shot instead of on every step.
+    if (weaponSystem.lanceHitBoss) return;
+    if (bossManager.state !== BossState.PHASE_1 && bossManager.state !== BossState.PHASE_2) return;
+    const colliders = bossManager.getColliders();
+    for (let k = 0; k < colliders.length; k++) {
+      const col = colliders[k];
+      if (col.part === 'core' && bossManager.state === BossState.PHASE_1) continue; // shielded: the beam waits for a generator
+      const ahead = playerVessel.position.z - col.z;
+      if (ahead < 0 || ahead > range) continue;
+      trackSpline.trackToWorldSpace(s + ahead, d, h, _beamPoint);
+      if (Math.abs(col.x - _beamPoint.x) >= LANCE_RADIUS + col.radius) continue; // height does not count, as for bolts
+      weaponSystem.lanceHitBoss = true;
+      this._damageBoss(col.part, damage);
+      return;
+    }
+  }
+
+  /** An armed mine goes off when a car or drone comes into its blast radius, and hits everything in it. */
+  _checkMines() {
+    for (let i = 0; i < weaponSystem.minePool.length; i++) {
+      const mine = weaponSystem.minePool[i];
+      if (!mine.active || mine.armTimer > 0 || !this._somethingNearMine(mine)) continue;
+      const { x, y, z } = mine.mesh.position;
+      mine.active = false;
+      mine.mesh.visible = false;
+      particleSystem.spawnExplosion(x, y, z, 40);
+      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+        const obs = obstacleManager.obstacles[j];
+        if (this._inBlast(mine, obs)) this._damageObstacle(obs, mine.damage, obs.x, obs.y, obs.z);
+      }
+      if (!gameModeDirector.spec?.hasRivals) continue;
+      for (let j = 0; j < grandPrixGrid.rivals.length; j++) {
+        const rival = grandPrixGrid.rivals[j];
+        if (this._rivalInBlast(mine, rival)) this._damageRival(rival, mine.damage);
+      }
+    }
+  }
+
+  _somethingNearMine(mine) {
+    for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+      const obs = obstacleManager.obstacles[j];
+      if (isVehicle(obs) && this._inBlast(mine, obs)) return true;
+    }
+    if (!gameModeDirector.spec?.hasRivals) return false;
+    for (let j = 0; j < grandPrixGrid.rivals.length; j++) {
+      if (this._rivalInBlast(mine, grandPrixGrid.rivals[j])) return true;
     }
     return false;
+  }
+
+  _inBlast(mine, obs) {
+    if (!obs.active) return false;
+    const { x, y, z } = mine.mesh.position;
+    return Math.hypot(obs.x - x, obs.y - y, obs.z - z) < mine.blastRadius;
+  }
+
+  _rivalInBlast(mine, rival) {
+    return !rival.isFinished && Math.hypot(rival.s - mine.s, rival.d - mine.d, rival.h - mine.h) < mine.blastRadius;
+  }
+
+  /** Weapon damage to a racer of the grid, who spins out when the shield breaks. */
+  _damageRival(rival, damage) {
+    rival.takeDamage(damage * RIVAL_SHIELD_PER_DAMAGE);
+    particleSystem.spawnExplosion(rival.root.position.x, rival.root.position.y, rival.root.position.z, 20);
+    eventBus.emit(Events.HIT_MARKER);
+  }
+
+  /** Weapon damage to traffic or a hazard; sparks fly at x, y, z when it holds. */
+  _damageObstacle(obs, damage, x, y, z) {
+    obs.health -= damage;
+    eventBus.emit(Events.HIT_MARKER);
+    if (obs.health > 0) {
+      particleSystem.spawnExplosion(x, y, z, 8);
+      return;
+    }
+    obs.active = false;
+    obs.mesh.visible = false;
+    particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
+    this.triggerHitStop(0.035);
+    playerVessel.rechargeEmp(16);
+    eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
+    eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
   }
 }
 

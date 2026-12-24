@@ -28,6 +28,9 @@ const MAX_PRIMARY_BOLTS = 48;
 const MAX_SWARM_MISSILES = 16;
 const MAX_PULSE_MINES = 8;
 
+/** Metres from the middle of the road: `d` of a rival, `laneOffset` of traffic (its `x` is a world position). */
+const laneOf = (target) => target.d ?? target.laneOffset ?? target.x;
+
 export class WeaponSystem {
   constructor() {
     this.root = new THREE.Group();
@@ -69,6 +72,7 @@ export class WeaponSystem {
     this.lanceMesh.visible = false;
     this.root.add(this.lanceMesh);
     this.lanceActiveTimer = 0;
+    this.lanceHitBoss = false; // this shot has already hurt the boss
 
     // Projectile Pools
     this.primaryPool = [];
@@ -179,6 +183,20 @@ export class WeaponSystem {
     }
   }
 
+  /**
+   * The driver asks for a weapon: equips it if it is owned, and says so if it is not.
+   * @returns {boolean} whether it was equipped
+   */
+  requestWeapon(slot, weaponId, isOwned) {
+    if (!isOwned) {
+      eventBus.emit(Events.FLOATING_TEXT, `${CONFIG.WEAPONS[weaponId]?.name ?? 'WEAPON'} LOCKED`, '#ff9900');
+      return false;
+    }
+    if (slot === 'primary') this.setPrimaryWeapon(weaponId);
+    else this.setSecondaryWeapon(weaponId);
+    return true;
+  }
+
   reset() {
     this.heat = 0;
     this.isOverheated = false;
@@ -267,7 +285,7 @@ export class WeaponSystem {
         b.piercing = !!spec.piercing;
         b.chainRadius = spec.chainRadius || 0;
         b.latVel = latVel || 0;
-        b.life = 1.8;
+        b.life = spec.range ? spec.range / b.speed : 1.8;
         trackSpline.trackToWorldSpace(s, d, h, b.mesh.position); // the hit-test sweeps from here
 
         if (type === WeaponId.HYPER_RAILGUN) {
@@ -308,18 +326,20 @@ export class WeaponSystem {
 
     if (this.secondaryWeaponId === WeaponId.SWARM_MISSILES) {
       // Launch 2 Salvo Homing Micro-Missiles
-      const targetD = this.lockedTarget ? (this.lockedTarget.d || this.lockedTarget.x || 0) : d;
+      const targetD = this.lockedTarget ? laneOf(this.lockedTarget) : d;
       this._spawnMissile(s + 2.0, d - 0.8, h + 0.6, targetD, spec);
       this._spawnMissile(s + 2.0, d + 0.8, h + 0.6, targetD, spec);
       eventBus.emit(Events.FLOATING_TEXT, 'SWARM MISSILES AWAY!', '#ffaa00');
     } else if (this.secondaryWeaponId === WeaponId.PULSE_MINES) {
       // Deploy Kinetic Pulse Mine directly behind vehicle
-      this._spawnMine(s - 3.2, d, 0.15, spec);
+      const deck = playerVessel.physics.onSkyway ? trackSpline.evaluateFrame(s - 3.2, _trackFrame).splitUpperY : 0;
+      this._spawnMine(s - 3.2, d, deck + 0.15, spec);
       eventBus.emit(Events.MINE_DROPPED, s - 3.2, d);
       eventBus.emit(Events.FLOATING_TEXT, 'PULSE MINE ARMED!', '#ff0044');
     } else if (this.secondaryWeaponId === WeaponId.PHASE_LANCE) {
       // Fire Continuous Antimatter Lane Beam
       this.lanceActiveTimer = 0.55;
+      this.lanceHitBoss = false;
       this.lanceMesh.position.set(playerVessel.position.x, playerVessel.position.y + 0.35, playerVessel.position.z);
       this.lanceMesh.quaternion.copy(playerVessel.meshGroup.quaternion);
       this.lanceMesh.visible = true;
@@ -440,7 +460,7 @@ export class WeaponSystem {
 
       const ds = (t.s !== undefined ? t.s : -t.z) - playerS;
       if (ds > 5.0 && ds < this.lockRange) {
-        const dd = Math.abs((t.d !== undefined ? t.d : t.x) - playerD);
+        const dd = Math.abs(laneOf(t) - playerD);
         if (dd < 5.5 && ds < closestDist) {
           closestDist = ds;
           closestTarget = t;
