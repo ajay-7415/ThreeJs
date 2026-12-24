@@ -51,6 +51,10 @@ export class PhotoModeUI {
         this.toggle();
       }
     });
+    // The race can end while the studio is open: it must not cover the debrief or the menus.
+    gameState.onTransition((next) => {
+      if (next !== GameState.PLAYING && next !== GameState.PAUSED) this.close();
+    });
   }
 
   _bindControls() {
