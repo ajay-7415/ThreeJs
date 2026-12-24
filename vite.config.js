@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // Relative asset paths, so the build also works under a sub-path such as /ThreeJs/.
+  base: './',
   test: {
     // Cold jsdom/three imports can take several seconds on synced (OneDrive) folders
     // and slow CI runners; generous limits stop the first test of a file timing out.
