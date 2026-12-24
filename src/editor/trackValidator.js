@@ -19,7 +19,7 @@
  */
 
 import { CONFIG } from '../config/constants.js';
-import { sanitizeTrackDef, FEATURE_LENGTH_RULES } from './trackSchema.js';
+import { sanitizeTrackDef, FEATURE_LENGTH_RULES, LIMITS } from './trackSchema.js';
 import { TrackSampler } from './trackGeometry.js';
 
 /** @typedef {import('./trackSchema.js').TrackDef} TrackDef */
@@ -122,6 +122,9 @@ export function rampLandingLength(z) {
   const vy = z.mega ? P.MEGA_RAMP_VELOCITY_Y : P.RAMP_LAUNCH_VELOCITY_Y;
   return VALIDATION_RULES.LANDING_SPEED * ((2 * vy) / P.GRAVITY);
 }
+
+/** Crossings listed per severity. A tangled track has thousands, and each new one is compared with all listed ones. */
+const MAX_CROSSINGS = 40;
 
 /** @param {number} v */
 const fmt = (v) => (Number.isFinite(v) ? (Math.round(v * 10) / 10).toString() : '∞');
@@ -396,7 +399,8 @@ function checkSelfIntersection(sampler, issues) {
   const skip = reach * 2.5;
   /** @type {{si: number, sj: number, severity: Severity}[]} */
   const reported = [];
-  for (let i = 0; i < n; i++) {
+  const count = { error: 0, warning: 0, info: 0 };
+  for (let i = 0; i < n && count.error < MAX_CROSSINGS; i++) {
     const cx = Math.floor(xs[i] / cell);
     const cz = Math.floor(zs[i] / cell);
     for (let dx = -1; dx <= 1; dx++) {
@@ -414,10 +418,12 @@ function checkSelfIntersection(sampler, issues) {
           const clearance = Math.abs(ys[j] - ys[i]);
           /** @type {Severity} */
           const severity = clearance < R.OVERPASS_CLEARANCE ? 'error' : 'info';
+          if (count[severity] >= MAX_CROSSINGS) continue;
           const dup = reported.some((r) => r.severity === severity &&
             Math.abs(r.si - ss[i]) < skip && Math.abs(r.sj - ss[j]) < skip);
           if (dup) continue;
           reported.push({ si: ss[i], sj: ss[j], severity });
+          count[severity]++;
           if (severity === 'error') {
             push(issues, 'error', 'SELF_INTERSECTION',
               `track at ${fmt(ss[i])} m crosses itself at ${fmt(ss[j])} m with ${fmt(clearance)} m vertical clearance (needs ${R.OVERPASS_CLEARANCE} m)`,
@@ -504,7 +510,10 @@ export function validateTrack(track, opts = {}) {
   let maxGrade = 0;
   let maxBank = 0;
   const edge = def.closed ? 0 : 4; // open ends have no curvature information
-  for (let s = edge; s <= L - edge; s += R.SAMPLE_STEP / 2) {
+  // A short share code can describe a road of thousands of kilometres. It is refused for its length
+  // already, and walking along it would freeze the page.
+  const walkable = L <= LIMITS.MAX_S;
+  for (let s = edge; walkable && s <= L - edge; s += R.SAMPLE_STEP / 2) {
     const radius = sampler.radiusAt(s);
     const grade = Math.abs(sampler.gradeAt(s));
     const bank = Math.abs(sampler.bankAt(s));
@@ -521,7 +530,7 @@ export function validateTrack(track, opts = {}) {
   for (const c of [radErr, radWarn, gradeErr, gradeWarn, bankErr, bankWarn]) c.flush(def.closed);
 
   // --- Self-intersection -------------------------------------------------------------
-  checkSelfIntersection(sampler, issues);
+  if (walkable) checkSelfIntersection(sampler, issues);
 
   // --- Spawn grid --------------------------------------------------------------------
   let spawnRadius = Infinity;

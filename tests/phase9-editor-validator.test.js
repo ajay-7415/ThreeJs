@@ -264,3 +264,20 @@ describe('Phase 9 editor — feature zone rules', () => {
     expect(zoneCodes([{ type: 'ramp', startS: 2300, endS: 2360, height: 5 }], 2400, false)).toContain('RAMP_LANDING_BLOCKED');
   });
 });
+
+describe('Phase 9 editor — absurd tracks', () => {
+  it('refuses endless ones without walking along the whole road', () => {
+    const controlPoints = Array.from({ length: 256 }, (_, i) => ({ x: i % 2 ? 8000 : -8000, y: 0, z: ((i * 7) % 256) * 62.5 - 8000 }));
+    const report = validateTrack({ controlPoints });
+    expect(report.valid).toBe(false);
+    expect(report.stats.length).toBeGreaterThan(1e6);
+    // one issue per crossing would be thousands
+    expect(report.issues.filter((i) => i.severity === 'error').map((i) => i.code)).toEqual(['TRACK_TOO_LONG']);
+  });
+
+  it('lists a limited number of crossings of a tangled track', () => {
+    const controlPoints = Array.from({ length: 64 }, (_, i) => ({ x: i % 2 ? 30 : -30, y: 0, z: ((i * 7) % 64) - 30 }));
+    const crossings = validateTrack({ controlPoints }).issues.filter((i) => i.code === 'SELF_INTERSECTION');
+    expect(crossings).toHaveLength(40);
+  });
+});
