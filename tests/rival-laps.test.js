@@ -38,6 +38,24 @@ describe('laps of the rivals', () => {
     expect(rival.speed).toBeLessThan(1);
   });
 
+  it('they keep their finishing order while they roll out', () => {
+    const grid = new GrandPrixGrid();
+    grid.reset(11, LAP, 2);
+    const [first, second] = grid.rivals;
+    Object.assign(first, { s: 2 * LAP - 5, currentLap: 2, speed: 50 });
+    Object.assign(second, { s: 2 * LAP - 30, currentLap: 2, speed: 95 });
+    const player = { physics: { s: 0, d: 0, h: 0 }, forwardVelocity: 60, lateralVelocity: 0 };
+    const finished = [];
+    for (let i = 0; i < 5 / STEP; i++) {
+      grid.update(STEP, player, []);
+      for (const rival of [first, second]) if (rival.isFinished && !finished.includes(rival)) finished.push(rival);
+    }
+    expect(finished.map((r) => r.id)).toEqual([first.id, second.id]);
+    expect([first.rank, second.rank]).toEqual([1, 2]);
+    expect(second.gapSeconds).toBeGreaterThan(0.05);
+    expect(second.gapSeconds).toBeLessThan(1);
+  });
+
   it('main.js passes the laps of the race to the grid', () => {
     const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
     expect(main).toContain('grandPrixGrid.reset(11, lapLength, race.laps);');

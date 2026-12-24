@@ -20,6 +20,8 @@ import { careerGridTuning } from './careerGridTuning.js';
 
 /** Metres a rival must be clearly ahead/behind before a pass is counted. */
 const OVERTAKE_HYSTERESIS_M = 3;
+/** A rival behind the finish line is placed as if it drove on at this speed (m/s), however far it rolls. */
+const FINISHED_PACE = CONFIG.PHYSICS.BASE_SPEED;
 
 export class GrandPrixGrid {
   constructor() {
@@ -179,7 +181,7 @@ export class GrandPrixGrid {
     for (let i = 0; i < this.rivals.length; i++) {
       const rival = this.rivals[i];
       rival.update(dt, this.playerSlot.s, obstacles, this.lapLength, this.playerSlot.d);
-      rival.totalProgress = rival.s;
+      rival.totalProgress = rival.isFinished ? this.totalLaps * this.lapLength + FINISHED_PACE * rival.sinceFinish : rival.s;
     }
 
     // 3. Resolve Car-to-Car Bumper & Side-Check Collisions
@@ -260,7 +262,7 @@ export class GrandPrixGrid {
     const leaderProgress = this.competitors[0].totalProgress;
     // One reference speed for the whole field: dividing by each car's own speed let a
     // faster car further back show a smaller gap than the car ahead of it.
-    const refSpeed = Math.max(35, this.competitors[0].speed || 60);
+    const refSpeed = this.competitors[0].isFinished ? FINISHED_PACE : Math.max(35, this.competitors[0].speed || 60);
     for (let i = 0; i < this.competitors.length; i++) {
       const comp = this.competitors[i];
       comp.rank = i + 1;

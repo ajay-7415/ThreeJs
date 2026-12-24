@@ -93,7 +93,7 @@ export class RivalDriver {
     this.raceLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS;
     this.currentLap = 1;
     this.isFinished = false;
-    this.finishTime = 0;
+    this.sinceFinish = 0;
 
     // Combat & Health
     this.maxShield = 100;
@@ -177,7 +177,7 @@ export class RivalDriver {
     this.raceLaps = raceLaps;
     this.currentLap = 1;
     this.isFinished = false;
-    this.finishTime = 0;
+    this.sinceFinish = 0;
 
     this.shield = this.maxShield;
     // Staggered tanks (by grid slot) so the field does not boost in lockstep.
@@ -263,6 +263,7 @@ export class RivalDriver {
     trackSpline.evaluateFrame(this.s, _trackFrame);
     if (this.isFinished) {
       // Coasting to stop after finish line
+      this.sinceFinish += dt;
       this.speed *= Math.exp(-2.0 * dt);
       this._advance(dt);
       return;
@@ -303,6 +304,7 @@ export class RivalDriver {
       this.currentLap++;
       if (this.raceLaps > 0 && this.currentLap > this.raceLaps) {
         this.isFinished = true;
+        this.sinceFinish = (this.s - this.raceLaps * lapLength) / Math.max(1, this.speed);
       }
     }
   }
