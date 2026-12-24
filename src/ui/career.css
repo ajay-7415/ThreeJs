@@ -42,9 +42,10 @@
 }
 
 .career-title {
-  font-family: var(--font-display);
+  font-weight: 700;
+  font-family: var(--font-tech);
   font-size: clamp(1.1rem, 2.4vw, 1.7rem);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.03em;
   color: var(--neon-cyan);
 }
 
@@ -58,8 +59,8 @@
   display: grid;
   grid-template-columns: auto auto;
   gap: 0.2rem 0.75rem;
-  font-family: var(--font-display);
-  font-size: 0.85rem;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
 }
 
 .career-header-stats dt {
@@ -89,17 +90,17 @@
 }
 
 .career-panel-title {
-  font-family: var(--font-display);
+  font-family: var(--font-tech);
   font-size: 0.95rem;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.03em;
   color: var(--neon-cyan);
   margin-bottom: 0.6rem;
 }
 
 .career-panel h3 {
-  font-family: var(--font-display);
-  font-size: 0.85rem;
-  letter-spacing: 0.1em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   margin: 0.6rem 0 0.3rem;
 }
 
@@ -121,9 +122,9 @@
 }
 
 .career-tag {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  letter-spacing: 0.12em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   color: var(--neon-amber);
 }
 
@@ -131,7 +132,7 @@
 .career-btn {
   margin-top: 0.4rem;
   padding: 0.55rem 1rem;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
 }
 
 .career-btn.huge {
@@ -151,9 +152,8 @@
 
 .career-btn:focus-visible,
 .career-hub [data-nav]:focus-visible {
-  outline: 3px solid var(--neon-amber);
+  outline: 2px solid #fff;
   outline-offset: 3px;
-  box-shadow: 0 0 22px rgba(255, 153, 0, 0.55);
 }
 
 /* Event card ------------------------------------------------------------------- */
@@ -199,7 +199,7 @@
 
 .career-standings caption {
   text-align: left;
-  font-size: 0.8rem;
+  font-size: 0.95rem;
   opacity: 0.7;
   padding-bottom: 0.4rem;
 }
@@ -211,9 +211,9 @@
 }
 
 .career-standings thead th {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   opacity: 0.7;
 }
 
@@ -222,8 +222,8 @@
 }
 
 .career-standings .callsign {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
   color: var(--neon-cyan);
 }
 
@@ -255,9 +255,9 @@
 }
 
 .career-medal {
-  font-family: var(--font-display);
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   padding: 0.1rem 0.4rem;
   border: 1px solid currentColor;
   border-radius: 3px;
@@ -273,7 +273,7 @@
 }
 
 .career-why {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   color: var(--neon-magenta);
 }
 
@@ -286,8 +286,8 @@
 }
 
 .career-comm .callsign {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
   color: var(--neon-magenta);
 }
 
@@ -303,16 +303,16 @@
 .career-grudges {
   list-style: none;
   margin-top: 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   opacity: 0.85;
 }
 
 /* Status line and summary dialog ------------------------------------------------------- */
 .career-status {
   min-height: 1.4em;
-  font-family: var(--font-display);
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
+  font-family: var(--font-tech);
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
   color: var(--neon-amber);
 }
 
@@ -336,7 +336,7 @@
 }
 
 .career-summary-points {
-  font-family: var(--font-display);
+  font-family: var(--font-tech);
   color: var(--neon-emerald);
 }
 
@@ -363,44 +363,10 @@
 }
 
 /* Hangar car ownership (src/ui/shipLockPanel.js) ---------------------------------------- */
-.ship-lock {
-  margin: 0.6rem 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px dashed var(--neon-magenta);
-  border-radius: 6px;
-  background: rgba(255, 0, 85, 0.06);
-  font-family: var(--font-tech);
-}
-
-.ship-lock.hidden {
-  display: none;
-}
-
-.ship-lock-title {
-  font-family: var(--font-display);
-  font-size: 0.8rem;
-  letter-spacing: 0.12em;
-  color: var(--neon-magenta);
-}
-
-.ship-lock-reasons {
-  margin: 0.35rem 0 0.5rem 1.1rem;
-  font-size: 0.9rem;
-}
-
-.ship-lock-buy[aria-disabled='true'] {
-  opacity: 0.45;
-  border-style: dashed;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.ship-lock-status {
-  min-height: 1.2em;
-  margin-top: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--neon-amber);
-}
+.ship-lock { margin-top: 0.6rem; font: 600 1rem var(--font-tech); color: #fff; }
+.ship-lock-title { color: var(--warn); font-weight: 700; }
+.ship-lock-reasons { margin: 0.2rem 0 0.5rem 1.1rem; }
+.ship-lock-status { color: var(--warn); }
 
 .ship-pill.locked::after {
   content: ' 🔒';
@@ -418,3 +384,9 @@
 .licence-hud-bar { height: .45em; background: #ffffff33; overflow: hidden; }
 .licence-hud-fill { height: 100%; width: 0; background: var(--accent); }
 .licence-hud-announce { min-height: 1.2em; font-weight: 700; color: var(--accent); }
+
+/* Phones: the series first, then the numbers and the way back below it. */
+@media (max-width: 720px) {
+  .career-header { flex-wrap: wrap; justify-content: space-between; gap: 0.8rem 1.5rem; }
+  .career-header-main { flex-basis: 100%; }
+}
