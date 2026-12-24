@@ -149,6 +149,9 @@ describe('Phase 3: Graphics, Shaders, Post-Processing & 5-Mode Camera', () => {
 
     engine.updateLights(0.25, new THREE.Vector3(0, 0, -50), 0x00ffff, 0.6, null);
     expect(engine.lightningIntensity).toBeLessThan(0.3);
+    expect(engine.bossLight.visible).toBe(false); // costs nothing without a boss
+    engine.updateLights(0.25, new THREE.Vector3(0, 0, -50), 0x00ffff, 0.6, new THREE.Vector3(0, 5, -90));
+    expect(engine.bossLight.visible).toBe(true);
 
     engine.setExposure(9.9);
     expect(engine.baseExposure).toBeLessThanOrEqual(2.4);
