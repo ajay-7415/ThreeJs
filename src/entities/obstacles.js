@@ -12,6 +12,8 @@ import { CONFIG } from '../config/constants.js';
 import { seededRng } from '../core/rng.js';
 import { trackManager } from './track.js';
 import { trackSpline } from '../math/spline3d.js';
+import { createCarSurfaceMaterial } from './vehicles/carSurface.js';
+import { createTrafficGeometry } from './vehicles/trafficCar.js';
 import { EntityBatch, mergeParts, createPartsMaterial } from './entityBatch.js';
 
 // Pre-allocated scratch structures (§1.2 Zero Hot-Path Allocation)
@@ -89,40 +91,11 @@ export const EntityType = {
 /** Body colours of the traffic cars. */
 const CAR_PAINTS = [0xff007f, 0xff9900, 0x00ff66, 0x9933ff];
 
-/** Side view of a traffic car's body. */
-function createCarBodyGeometry() {
-  const shape = new THREE.Shape();
-  shape.moveTo(-1.95, -0.10);
-  shape.lineTo(-1.85, 0.08);
-  shape.lineTo(-0.95, 0.16);
-  shape.lineTo(-0.25, 0.48);
-  shape.lineTo(0.65, 0.46);
-  shape.lineTo(1.80, 0.22);
-  shape.lineTo(1.95, -0.08);
-  shape.closePath();
-  return new THREE.ExtrudeGeometry(shape, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2 })
-    .rotateY(Math.PI / 2).translate(-0.86, 0, 0);
-}
-
 function createEntityGeometries() {
-  const body = createCarBodyGeometry();
-  const wheel = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 12).rotateZ(Math.PI / 2);
-  const lamps = new THREE.BoxGeometry(1.75, 0.14, 0.08);
   const pylon = new THREE.CylinderGeometry(0.4, 0.5, 3.2, 8);
   const siren = new THREE.BoxGeometry(0.9, 0.2, 0.35);
-  const dark = 0x0b101d;
   return {
-    car: CAR_PAINTS.map((paint) => mergeParts([
-      { geometry: body, color: paint, glow: 0.25, at: [0, 0.08, 0] },
-      { geometry: new THREE.BoxGeometry(1.38, 0.28, 1.65), color: 0x050811, at: [0, 0.38, -0.05] },
-      { geometry: new THREE.BoxGeometry(1.95, 0.08, 0.38), color: dark, at: [0, 0.56, 1.75] },
-      { geometry: lamps, color: 0xff0055, glow: 1, at: [0, 0.16, 2.02] }, // tail lights, towards the player
-      { geometry: lamps, color: 0xe0f8ff, glow: 1, at: [0, 0.12, -2.02] },
-      { geometry: wheel, color: dark, at: [-0.98, -0.08, -1.25] },
-      { geometry: wheel, color: dark, at: [0.98, -0.08, -1.25] },
-      { geometry: wheel, color: dark, at: [-0.98, -0.08, 1.25] },
-      { geometry: wheel, color: dark, at: [0.98, -0.08, 1.25] }
-    ])),
+    car: CAR_PAINTS.map((paint) => createTrafficGeometry(paint)),
     pylons: mergeParts([-4, 4].map((x) => ({ geometry: pylon, color: 0x1f2937, at: [x, 0, 0] }))),
     beam: new THREE.CylinderGeometry(0.12, 0.12, 8, 8).rotateZ(Math.PI / 2),
     drone: mergeParts([
@@ -255,10 +228,11 @@ class ObstacleManager {
   _addModels() {
     const placesOf = (type) => [...this.obstacles, ...this.collectibles].filter((o) => o.type === type).map((o) => o.mesh);
     const parts = createPartsMaterial();
+    const carSurface = createCarSurfaceMaterial();
     const cars = placesOf(EntityType.RIVAL_CAR);
     const { car, pylons, beam, drone, barricade, orb, boostPad, bullet } = createEntityGeometries();
     car.forEach((geometry, paint) => {
-      this.batch.addModel(geometry, parts, cars.filter((_, i) => i % car.length === paint));
+      this.batch.addModel(geometry, carSurface, cars.filter((_, i) => i % car.length === paint));
     });
     this.batch.addModel(pylons, parts, placesOf(EntityType.LASER_BARRIER));
     this.batch.addModel(beam, new THREE.MeshBasicMaterial({ color: 0xff0055 }), this.obstacles.filter((o) => o.beam).map((o) => o.beam));

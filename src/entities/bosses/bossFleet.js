@@ -13,6 +13,18 @@
 import * as THREE from 'three';
 import { BossId } from '../../config/constants.js';
 import { createSingularityMaterial, shaderRegistry } from '../../graphics/shaders/shaderLibrary.js';
+import { SURF, createCarSurfaceMaterial, finishSurfaces, surfaceLabel } from '../vehicles/carSurface.js';
+
+/** Armour mirrors the neon city like the cars do, so the hull stands out against the night sky. */
+const armour = (color) => surfaceLabel(color, SURF.armour);
+
+/** Strips of light on the side the player sees. @param {THREE.Object3D} root @param {number} color @param {number[][]} bars  [width, height, x, y, z, roll] */
+function addRunningLights(root, color, bars) {
+  const label = surfaceLabel(color, SURF.lamp);
+  for (const [w, h, x, y, z, roll = 0] of bars) {
+    root.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12).rotateZ(roll).translate(x, y, z), label));
+  }
+}
 
 // Pre-allocated scratch matrices & vectors (§1.2)
 const _vPos = new THREE.Vector3();
@@ -20,6 +32,12 @@ const _mRot = new THREE.Matrix4();
 
 export class BossFleetFactory {
   static createBossModel(bossId) {
+    const model = this._buildBossModel(bossId);
+    finishSurfaces(model.root, createCarSurfaceMaterial());
+    return model;
+  }
+
+  static _buildBossModel(bossId) {
     switch (bossId) {
       case BossId.VALKYRIE_MECH:
         return this._buildValkyrieMech();
@@ -39,8 +57,8 @@ export class BossFleetFactory {
   static _buildOmegaDreadnought() {
     const root = new THREE.Group();
 
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0x09101d, metalness: 0.88, roughness: 0.25 });
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x162238, metalness: 0.92, roughness: 0.2 });
+    const hullMat = armour(0x09101d);
+    const armorMat = armour(0x162238);
     const cyanMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
     const redMat = new THREE.MeshBasicMaterial({ color: 0xff0044 });
 
@@ -64,6 +82,10 @@ export class BossFleetFactory {
     rightWing.rotation.z = 0.08;
 
     root.add(hull, nose, visor, leftWing, rightWing);
+    addRunningLights(root, 0xff1438, [
+      [10.6, 0.12, -8.5, 0.2, 6.05, -0.08], [10.6, 0.12, 8.5, 0.2, 6.05, 0.08],
+      [2.2, 0.7, -2.2, -0.4, 9.3], [2.2, 0.7, 2.2, -0.4, 9.3], [6.6, 0.1, 0, 1.0, 9.3]
+    ]);
 
     // Shield Generators
     const leftGenGroup = new THREE.Group();
@@ -115,8 +137,8 @@ export class BossFleetFactory {
   static _buildValkyrieMech() {
     const root = new THREE.Group();
 
-    const mechMat = new THREE.MeshStandardMaterial({ color: 0x111c2e, metalness: 0.85, roughness: 0.28 });
-    const whiteArmorMat = new THREE.MeshStandardMaterial({ color: 0xdde7ee, metalness: 0.90, roughness: 0.16 });
+    const mechMat = armour(0x111c2e);
+    const whiteArmorMat = armour(0xdde7ee);
     const bladeMat = new THREE.MeshBasicMaterial({ color: 0x00ffcc });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
 
@@ -151,6 +173,7 @@ export class BossFleetFactory {
     const coreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 1), eyeMat);
     coreMesh.position.set(0, -0.4, 2.1);
 
+    addRunningLights(root, 0x00ffcc, [[4.8, 0.1, 0, 2.05, 2.3], [0.12, 2.6, -2.5, 0, 2.3], [0.12, 2.6, 2.5, 0, 2.3]]);
     root.add(torso, chestPlate, eyeVisor, leftPodGroup, rightPodGroup, leftBlade, rightBlade, coreMesh);
 
     return {
@@ -174,9 +197,9 @@ export class BossFleetFactory {
   static _buildCerberusTrain() {
     const root = new THREE.Group();
 
-    const trainMat = new THREE.MeshStandardMaterial({ color: 0x240d0d, metalness: 0.82, roughness: 0.35 });
+    const trainMat = armour(0x240d0d);
     const magmaGlowMat = new THREE.MeshBasicMaterial({ color: 0xff3b00 });
-    const plowMat = new THREE.MeshStandardMaterial({ color: 0x1f1f1f, metalness: 0.94, roughness: 0.2 });
+    const plowMat = armour(0x1f1f1f);
 
     // Locomotive Dread-Head
     const head = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.8, 9.2), trainMat);
@@ -212,6 +235,7 @@ export class BossFleetFactory {
     const coreMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8, 0), magmaGlowMat);
     coreMesh.position.set(0, 2.5, 1.8);
 
+    addRunningLights(root, 0xff5a00, [[6.0, 0.14, 0, 2.95, 4.65], [6.0, 0.14, 0, -0.45, 4.65], [0.14, 3.2, -3.05, 1.25, 4.65], [0.14, 3.2, 3.05, 1.25, 4.65]]);
     root.add(head, plow, ventL, ventR, leftTurretGroup, rightTurretGroup, coreMesh);
 
     return {
@@ -233,7 +257,7 @@ export class BossFleetFactory {
   static _buildChronosCore() {
     const root = new THREE.Group();
 
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0x050011, metalness: 0.98, roughness: 0.08 });
+    const chromeMat = armour(0x050011);
     const singularityMat = createSingularityMaterial(0xff0055, 0x00ffff);
     shaderRegistry.register(singularityMat);
 

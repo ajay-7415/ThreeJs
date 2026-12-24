@@ -110,9 +110,10 @@ describe('rivals far away', () => {
       lod.traverseVisible((o) => { if (o.isMesh) n++; });
       return n;
     };
-    expect(meshesAt(10)).toBeGreaterThan(10);
+    expect(meshesAt(10)).toBeGreaterThan(rival.hypercarAssembly.wheels.length + 1); // body, wing, each wheel by itself
     expect(meshesAt(60)).toBe(1);
 
+    rival.hypercarAssembly.underglowMesh.removeFromParent(); // light on the road, not part of the car
     const [near, far] = lod.levels.map(({ object }) => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()));
     expect(far.x).toBeCloseTo(near.x, 0);
     expect(Math.abs(far.z - near.z)).toBeLessThan(1.6); // without the flames
