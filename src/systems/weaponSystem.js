@@ -183,6 +183,20 @@ export class WeaponSystem {
     }
   }
 
+  /**
+   * The driver asks for a weapon: equips it if it is owned, and says so if it is not.
+   * @returns {boolean} whether it was equipped
+   */
+  requestWeapon(slot, weaponId, isOwned) {
+    if (!isOwned) {
+      eventBus.emit(Events.FLOATING_TEXT, `${CONFIG.WEAPONS[weaponId]?.name ?? 'WEAPON'} LOCKED`, '#ff9900');
+      return false;
+    }
+    if (slot === 'primary') this.setPrimaryWeapon(weaponId);
+    else this.setSecondaryWeapon(weaponId);
+    return true;
+  }
+
   reset() {
     this.heat = 0;
     this.isOverheated = false;

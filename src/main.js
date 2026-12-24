@@ -544,12 +544,7 @@ class GameEngine {
 
     // Weapon selection (request -> weapon system; it then announces WEAPON_SWITCH)
     eventBus.on(Events.WEAPON_SELECT_REQUEST, (slot, weaponId) => {
-      if (slot === 'primary') {
-        weaponSystem.setPrimaryWeapon(weaponId);
-      } else {
-        weaponSystem.setSecondaryWeapon(weaponId);
-      }
-      proceduralAudio.playUiClick();
+      if (weaponSystem.requestWeapon(slot, weaponId, saveSystem.isWeaponUnlocked(weaponId))) proceduralAudio.playUiClick();
     });
 
     // Player EMP Nova Shockwave Event (§4.3)

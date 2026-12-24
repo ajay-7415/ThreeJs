@@ -1,5 +1,8 @@
 /** Shots of the equipped weapon hit traffic, drones and bosses. */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { LICENCE_TESTS } from '../src/career/licenceTests.js';
+import { SaveSystem } from '../src/core/save.js';
 import { physicsSystem } from '../src/systems/physics.js';
 import { weaponSystem } from '../src/systems/weaponSystem.js';
 import { playerVessel } from '../src/entities/player.js';
@@ -313,5 +316,23 @@ describe('arc lightning', () => {
     const block = place(EntityType.BARRICADE, 44, 6);
     zap();
     expect(block.health).toBe(2);
+  });
+});
+
+describe('choosing a weapon', () => {
+  it('equips only what the driver owns', () => {
+    expect(weaponSystem.requestWeapon('primary', WeaponId.HYPER_RAILGUN, false)).toBe(false);
+    expect(weaponSystem.primaryWeaponId).toBe(WeaponId.PLASMA_CANNONS);
+    expect(weaponSystem.requestWeapon('primary', WeaponId.HYPER_RAILGUN, true)).toBe(true);
+    expect(weaponSystem.primaryWeaponId).toBe(WeaponId.HYPER_RAILGUN);
+    // main.js cannot be loaded without a GPU, so its one line is checked as text
+    expect(readFileSync('src/main.js', 'utf8')).toMatch(/requestWeapon\(slot, weaponId, saveSystem\.isWeaponUnlocked\(weaponId\)\)/);
+  });
+
+  it('a new driver owns the starting weapons and the one of the live-fire drill, and no other', () => {
+    const owned = Object.values(WeaponId).filter((id) => new SaveSystem().isWeaponUnlocked(id));
+    expect(owned.sort()).toEqual([WeaponId.PLASMA_CANNONS, WeaponId.SWARM_MISSILES]);
+    const drill = LICENCE_TESTS.find((t) => t.objective.type === 'targets');
+    expect(owned).toContain(drill.objective.weaponId);
   });
 });
