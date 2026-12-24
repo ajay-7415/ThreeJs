@@ -37,6 +37,8 @@ const DECK_MARGIN = 1.15;
 /** Rivals hop over gaps: at least at this speed (m/s), landing this far behind them (m). */
 const HOP_MIN_SPEED = 30;
 const HOP_MARGIN = 6;
+/** Metres from the middle of the road; the `x` of traffic is a world position. */
+const laneOf = (obs) => obs.d ?? obs.laneOffset ?? obs.x ?? 0;
 /** Speed (m/s) at which a car is moved to its side of the deck. */
 const DECK_SHIFT_SPEED = 24;
 
@@ -341,7 +343,7 @@ export class RivalDriver {
 
           const ds = obs.z !== undefined ? -obs.z - this.s : obs.s - this.s;
           if (ds > 12 && ds < 70) {
-            const laneDiff = Math.abs(laneX - (obs.x || obs.d || 0));
+            const laneDiff = Math.abs(laneX - laneOf(obs));
             if (laneDiff < 2.8) {
               // Approaching hazard
               const hazardWeight = obs.type === 'BOOST_PAD' ? 25.0 : -35.0 * this.hazardAvoidance;

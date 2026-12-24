@@ -118,3 +118,23 @@ describe('rivals far away', () => {
     expect(Math.abs(far.z - near.z)).toBeLessThan(1.6); // without the flames
   });
 });
+
+describe('rivals behind traffic', () => {
+  it('leave its lane, and only its lane, where the road is off the world axis', () => {
+    trackSpline.clearCustomTrack();
+    trackSpline.configureCircuit(0, null, []);
+    let s = 200;
+    while (Math.abs(trackSpline.evaluateFrame(s + 40).position.x) < 12) s += 5;
+    const rival = new RivalDriver(CONFIG.AI_RIVALS[0], 0);
+    const laneBehind = (lane) => {
+      rival.resetToGrid(0);
+      Object.assign(rival, { s, d: 0 });
+      const car = { active: true, type: 'TRAFFIC', laneOffset: lane, x: trackSpline.evaluateFrame(s + 40).position.x + lane, z: -(s + 40) };
+      rival.update(P.STEP, s - 500, [car], 2400);
+      return rival.targetD;
+    };
+    expect(laneBehind(0)).not.toBe(0);
+    expect(laneBehind(5)).toBe(0);
+    expect(laneBehind(-5)).toBe(0);
+  });
+});
