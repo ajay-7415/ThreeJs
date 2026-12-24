@@ -62,29 +62,6 @@ html, body {
   outline: none;
 }
 
-/* Fullscreen VFX Overlays */
-.vfx-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 5;
-  transition: opacity 0.15s ease-out;
-}
-
-#flash-overlay {
-  background: radial-gradient(circle, rgba(255, 0, 127, 0.45) 0%, rgba(0, 0, 0, 0) 70%);
-  opacity: 0;
-}
-
-#speed-warp-overlay {
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 255, 255, 0.15) 100%);
-  opacity: 0;
-  mix-blend-mode: screen;
-}
-
 /* One visible focus ring for every menu. */
 .screen-overlay :is(button, input, select):focus-visible,
 .gamepad-nav .screen-overlay :is(button, input, select):focus {
