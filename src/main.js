@@ -731,7 +731,8 @@ class GameEngine {
     }
 
     // 1. High-Resolution Delta Calculation (§4.1)
-    const rawDt = Math.min((currentTime - this.lastFrameTime) / 1000, 0.1);
+    // A frame's timestamp can be earlier than a lastFrameTime taken from performance.now().
+    const rawDt = Math.max(0, Math.min((currentTime - this.lastFrameTime) / 1000, 0.1));
     this.lastFrameTime = currentTime;
 
     // 2. Adaptive Performance Monitoring (§1.4)
