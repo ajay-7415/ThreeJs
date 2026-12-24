@@ -43,8 +43,8 @@ afterEach(() => {
   reset();
 });
 
-function step(count) {
-  for (let i = 0; i < count; i++) physicsSystem.step(STEP + 1e-9, drive, 0);
+function step(count, difficulty = 0) {
+  for (let i = 0; i < count; i++) physicsSystem.step(STEP + 1e-9, drive, difficulty);
 }
 
 /** Something on the road that does not move, `lane` metres to the right of the car's lane. */
@@ -147,5 +147,77 @@ describe('homing missiles', () => {
     expect(weaponSystem.lockedTarget).toBe(target);
     weaponSystem.fireSecondary(car);
     expect(weaponSystem.missilePool[0].targetD).toBe(3);
+  });
+});
+
+describe('pulse mines', () => {
+  /** Drops a mine with a grid rival `behind` metres back in the given lane, everyone else out of the way. */
+  function mineAndRival(behind, lane = 0) {
+    gameModeDirector.setMode(GameModeId.GRAND_PRIX);
+    grandPrixGrid.setupRace();
+    grandPrixGrid.rivals.forEach((r, i) => { r.s = playerVessel.physics.s + 400 + i * 30; });
+    const rival = grandPrixGrid.rivals[0];
+    Object.assign(rival, { s: playerVessel.physics.s - behind, d: lane, targetD: lane, h: 0, speed: 60 });
+    weaponSystem.setSecondaryWeapon(WeaponId.PULSE_MINES);
+    expect(weaponSystem.fireSecondary(playerVessel)).toBe(true);
+    return rival;
+  }
+  const armed = () => weaponSystem.minePool.filter((m) => m.active).length;
+
+  it('wreck a rival that drives over them, once', () => {
+    const rival = mineAndRival(45);
+    step(90);
+    expect(rival.hitStunTimer).toBeGreaterThan(0);
+    expect(rival.shield).toBe(40); // knocked out once and rebooted
+    expect(armed()).toBe(0);
+  });
+
+  it('lie still until something comes near', () => {
+    mineAndRival(400);
+    step(90);
+    expect(armed()).toBe(1);
+  });
+
+  it('do not go off before they are armed', () => {
+    const rival = mineAndRival(5);
+    step(20);
+    expect(rival.hitStunTimer).toBe(0);
+    expect(armed()).toBe(1);
+  });
+
+  it('destroy traffic that the car has passed', () => {
+    const car = place(EntityType.RIVAL_CAR, -8, 3);
+    car.forwardSpeed = 28;
+    weaponSystem.setSecondaryWeapon(WeaponId.PULSE_MINES);
+    weaponSystem.fireSecondary(playerVessel);
+    step(26, 1);
+    expect(car.active).toBe(false);
+    expect(destroyed).toBe(1);
+    expect(armed()).toBe(0);
+  });
+
+  it('are not set off by road blocks', () => {
+    place(EntityType.BARRICADE, -4, 3);
+    weaponSystem.setSecondaryWeapon(WeaponId.PULSE_MINES);
+    weaponSystem.fireSecondary(playerVessel);
+    weaponSystem.minePool[0].armTimer = 0;
+    step(2);
+    expect(armed()).toBe(1);
+  });
+
+  it('are gone after a restart', () => {
+    mineAndRival(400);
+    weaponSystem.reset();
+    expect(armed()).toBe(0);
+  });
+
+  it('lie on the skyway when dropped from it', () => {
+    const zone = trackSpline.featureZones.find((f) => f.type === 'split');
+    const s = (zone.startS + zone.endS) / 2;
+    const deck = trackSpline.evaluateFrame(s - 3.2).splitUpperY;
+    weaponSystem.setSecondaryWeapon(WeaponId.PULSE_MINES);
+    weaponSystem.fireSecondary({ physics: { s, d: 0, h: deck, onSkyway: true } });
+    expect(deck).toBeGreaterThan(3);
+    expect(weaponSystem.minePool[0].h).toBeCloseTo(deck + 0.15);
   });
 });

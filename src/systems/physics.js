@@ -35,6 +35,9 @@ export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE:
 const HITBOX_SCALE = 0.85;
 const DODGE_HITBOX_SCALE = 0.6;
 
+/** Share of a grid rival's shield (of 100) that one point of weapon damage takes: a mine (4) breaks a full one. */
+const RIVAL_SHIELD_PER_DAMAGE = 25;
+
 /**
  * @param {{ isBoosting: boolean, rechargeBoost: (n: number) => void }} vessel
  * @param {number} amount
@@ -42,6 +45,9 @@ const DODGE_HITBOX_SCALE = 0.6;
 export function pickupBoost(vessel, amount) {
   vessel.rechargeBoost(vessel.isBoosting ? amount * PICKUP_BOOST.WHILE_BOOSTING : amount);
 }
+
+/** Traffic cars and drones, as opposed to what stands on the road. */
+const isVehicle = (obs) => obs.type === EntityType.RIVAL_CAR || obs.type === EntityType.CYBER_DRONE;
 
 class PhysicsSystem {
   constructor() {
@@ -310,6 +316,7 @@ class PhysicsSystem {
     // --- C. Player Projectiles vs Obstacles & Boss ---
     this._checkProjectileHits(weaponSystem.primaryPool);
     this._checkProjectileHits(weaponSystem.missilePool);
+    this._checkMines();
 
     // --- D. Boss Attacks vs Player Vessel ---
     if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
@@ -413,6 +420,56 @@ class PhysicsSystem {
     if (!nearest) return false;
     this._damageObstacle(nearest, b.damage, x, y, z);
     return true;
+  }
+
+  /** An armed mine goes off when a car or drone comes into its blast radius, and hits everything in it. */
+  _checkMines() {
+    for (let i = 0; i < weaponSystem.minePool.length; i++) {
+      const mine = weaponSystem.minePool[i];
+      if (!mine.active || mine.armTimer > 0 || !this._somethingNearMine(mine)) continue;
+      const { x, y, z } = mine.mesh.position;
+      mine.active = false;
+      mine.mesh.visible = false;
+      particleSystem.spawnExplosion(x, y, z, 40);
+      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+        const obs = obstacleManager.obstacles[j];
+        if (this._inBlast(mine, obs)) this._damageObstacle(obs, mine.damage, obs.x, obs.y, obs.z);
+      }
+      if (!gameModeDirector.spec?.hasRivals) continue;
+      for (let j = 0; j < grandPrixGrid.rivals.length; j++) {
+        const rival = grandPrixGrid.rivals[j];
+        if (this._rivalInBlast(mine, rival)) this._damageRival(rival, mine.damage);
+      }
+    }
+  }
+
+  _somethingNearMine(mine) {
+    for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+      const obs = obstacleManager.obstacles[j];
+      if (isVehicle(obs) && this._inBlast(mine, obs)) return true;
+    }
+    if (!gameModeDirector.spec?.hasRivals) return false;
+    for (let j = 0; j < grandPrixGrid.rivals.length; j++) {
+      if (this._rivalInBlast(mine, grandPrixGrid.rivals[j])) return true;
+    }
+    return false;
+  }
+
+  _inBlast(mine, obs) {
+    if (!obs.active) return false;
+    const { x, y, z } = mine.mesh.position;
+    return Math.hypot(obs.x - x, obs.y - y, obs.z - z) < mine.blastRadius;
+  }
+
+  _rivalInBlast(mine, rival) {
+    return !rival.isFinished && Math.hypot(rival.s - mine.s, rival.d - mine.d, rival.h - mine.h) < mine.blastRadius;
+  }
+
+  /** Weapon damage to a racer of the grid, who spins out when the shield breaks. */
+  _damageRival(rival, damage) {
+    rival.takeDamage(damage * RIVAL_SHIELD_PER_DAMAGE);
+    particleSystem.spawnExplosion(rival.root.position.x, rival.root.position.y, rival.root.position.z, 20);
+    eventBus.emit(Events.HIT_MARKER);
   }
 
   /** Weapon damage to traffic or a hazard; sparks fly at x, y, z when it holds. */

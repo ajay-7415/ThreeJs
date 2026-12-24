@@ -317,7 +317,8 @@ export class WeaponSystem {
       eventBus.emit(Events.FLOATING_TEXT, 'SWARM MISSILES AWAY!', '#ffaa00');
     } else if (this.secondaryWeaponId === WeaponId.PULSE_MINES) {
       // Deploy Kinetic Pulse Mine directly behind vehicle
-      this._spawnMine(s - 3.2, d, 0.15, spec);
+      const deck = playerVessel.physics.onSkyway ? trackSpline.evaluateFrame(s - 3.2, _trackFrame).splitUpperY : 0;
+      this._spawnMine(s - 3.2, d, deck + 0.15, spec);
       eventBus.emit(Events.MINE_DROPPED, s - 3.2, d);
       eventBus.emit(Events.FLOATING_TEXT, 'PULSE MINE ARMED!', '#ff0044');
     } else if (this.secondaryWeaponId === WeaponId.PHASE_LANCE) {
