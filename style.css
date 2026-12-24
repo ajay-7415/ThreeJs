@@ -370,6 +370,7 @@ html, body {
   mask-composite: intersect;
 }
 .hud-container :is(.run-card, .is-right) { --to-x: left; }
+.hud-container .run-card::before { right: calc(var(--edge-x) * -1 - 48px); }
 .hud-container .hud-corner { --to-y: top; }
 
 /* Top corners */
@@ -390,8 +391,8 @@ html, body {
 .standing-row.is-after-gap { padding-top: .3em; border-top: 1px solid #ffffff40; }
 
 .run-card {
-  right: 0;
-  padding: var(--edge-top) calc(var(--edge-x) + 48px) 2.5em 5em;
+  right: calc(var(--edge-x) + 48px); /* beside the pause button */
+  padding: var(--edge-top) 0 2.5em 5em;
   display: grid;
   justify-items: end;
   gap: .6em;
@@ -549,7 +550,7 @@ html, body {
 .is-solo .hud-emp { display: none; }
 .hud-dodge .hud-gauge-bar { height: .25em; margin-top: .2em; }
 .hud-dodge.is-ready { opacity: 0; }
-.key-hint { color: inherit; }
+.hud-message > .key-hint { margin-left: -.6em; }
 
 /* Readouts of other modules that stand where a solo run has no race position */
 .hud-container :is(.ghost-delta, .licence-hud) {
@@ -616,10 +617,11 @@ html, body {
 @media (max-width: 560px) and (orientation: portrait) {
   .hud-container .hud-corner { --to-y: bottom; top: 3.4em; bottom: auto; padding-block: .9em 1em; }
   .hud-corner.is-left { padding-right: 2em; }
+  .race-countdown { top: 40%; font-size: 15vh; }
   .hud-corner.is-right { padding-left: 2em; }
   .hud-container .race-hud { padding-inline: 1em; margin-bottom: 6em; }
-  .run-card { top: 18em; padding: 0 var(--edge-x) 0 2em; }
-  .run-card::before { display: none; }
+  .run-card { top: 18em; right: 0; padding: 0 var(--edge-x) 0 2em; }
+  .hud-container .run-card::before { display: none; }
   .hud-container:has(#boss-hud:not(.hidden)) .run-card { display: none; }
 }
 /* Phones: no list of drivers. */
@@ -919,7 +921,7 @@ body[data-colorblind="tritanopia"] {
 :is(.race-lap-table, .race-class-table) :is(th, td) { padding: .16rem .5rem; text-align: left; color: #e3ebf4; }
 :is(.race-lap-table, .race-class-table) th { color: #c3d2e2; border-bottom: 1px solid #ffffff26; }
 .race-class-table :is(th, td):nth-child(n+3) { text-align: right; }
-td.driver { border-left: 4px solid #fff; }
+.race-class-table td.driver { border-left: 4px solid #fff; }
 .race-lap-table tr.is-best td { color: var(--accent); }
 .race-class-table tr.is-player td { color: #04211d; background: var(--accent); font-weight: 700; }
 .chart-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; font-size: 1rem; font-weight: 600; color: #c3d2e2; }
