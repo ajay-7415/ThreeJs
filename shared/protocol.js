@@ -58,6 +58,14 @@ const WEEK_RE = /^(\d{4})-W(\d{2})$/;
 /** @param {string} error @returns {{ ok: false, error: string }} */
 const fail = (error) => ({ ok: false, error });
 
+/**
+ * A received version for an error message. Not every JSON value can be turned into text: String({ toString: 1 }) throws.
+ * @param {unknown} v
+ */
+export function describeVersion(v) {
+  return typeof v === 'number' || typeof v === 'string' ? String(v).slice(0, 8) : typeof v;
+}
+
 /** @param {unknown} v @returns {v is Record<string, any>} */
 function isObject(v) {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -148,7 +156,7 @@ export function checkRunPackage(v) {
  */
 export function validateSubmitRun(raw) {
   if (!isObject(raw)) return fail('body must be a JSON object');
-  if (raw.v !== PROTOCOL_VERSION) return fail(`unsupported protocol version ${String(raw.v).slice(0, 8)}`);
+  if (raw.v !== PROTOCOL_VERSION) return fail(`unsupported protocol version ${describeVersion(raw.v)}`);
   if (raw.type !== MessageType.SUBMIT_RUN) return fail('type must be submit-run');
   const device = checkDeviceId(raw.deviceId);
   if (!device.ok) return device;

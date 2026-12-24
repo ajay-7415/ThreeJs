@@ -9,7 +9,7 @@
  * and validates it, so ghosts from storage or the network are safe to load.
  */
 
-import { checkRunPackage, LIMITS } from './protocol.js';
+import { checkRunPackage, describeVersion, LIMITS } from './protocol.js';
 
 export const GHOST_FORMAT = 'cyberdrive-ghost';
 export const GHOST_VERSION = 1;
@@ -53,7 +53,7 @@ export function validateGhost(raw) {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return { ok: false, error: 'ghost must be an object' };
   const g = /** @type {Record<string, any>} */ (raw);
   if (g.format !== GHOST_FORMAT) return { ok: false, error: 'not a ghost package' };
-  if (g.v !== GHOST_VERSION) return { ok: false, error: `unsupported ghost version ${String(g.v).slice(0, 8)}` };
+  if (g.v !== GHOST_VERSION) return { ok: false, error: `unsupported ghost version ${describeVersion(g.v)}` };
   const run = checkRunPackage(g.run);
   if (!run.ok) return run;
   if (typeof g.name !== 'string' || g.name.length > LIMITS.NAME_MAX) return { ok: false, error: 'bad ghost name' };

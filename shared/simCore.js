@@ -30,6 +30,7 @@ import { stepBoost, addBoost } from '../src/systems/boostModel.js';
 import { eventBus } from '../src/core/eventBus.js';
 import { RaceProgressTracker, RaceEvent } from './raceRules.js';
 import { createStepInput, MAX_TAPE_STEPS } from './inputTape.js';
+import { describeVersion } from './protocol.js';
 
 export const SIM_STEP = CONFIG.PHYSICS.STEP;
 export const SIM_VERSION = 4; // 4: jump, dodge and road gaps
@@ -55,7 +56,7 @@ export function sanitizeRunSetup(raw) {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'setup must be an object' };
   /** @param {unknown} v @param {number} lo @param {number} hi */
   const int = (v, lo, hi) => (Number.isInteger(v) && /** @type {number} */ (v) >= lo && /** @type {number} */ (v) <= hi);
-  if (raw.simVersion !== SIM_VERSION) return { ok: false, error: `unsupported simVersion ${raw.simVersion}` };
+  if (raw.simVersion !== SIM_VERSION) return { ok: false, error: `unsupported simVersion ${describeVersion(raw.simVersion)}` };
   if (!int(raw.circuitIndex, 0, CIRCUIT_REGISTRY.length - 1)) return { ok: false, error: 'bad circuitIndex' };
   if (!int(raw.laps, 1, 10)) return { ok: false, error: 'bad laps' };
   if (!int(raw.shipIndex, 0, CONFIG.SHIPS.length - 1)) return { ok: false, error: 'bad shipIndex' };
