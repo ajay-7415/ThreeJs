@@ -30,6 +30,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Scripts show and hide things with this class alone. */
+.hidden { display: none !important; }
+
 html, body {
   width: 100%;
   height: 100%;
