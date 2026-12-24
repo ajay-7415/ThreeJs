@@ -4,7 +4,7 @@
  * - ACESFilmic Tone Mapping & sRGB Color Space
  * - DPR Clamping (Math.min(devicePixelRatio, 2))
  * - WebGL context lost & restored event defense
- * - Lighting budget capped: Ambient + Hemisphere + Directional Key + 2 Dynamic Point Lights
+ * - Lighting budget capped: Ambient + Hemisphere + Directional Key
  * - Photosensitivity-safe lightning atmospheric pulse clamping (< 0.12 Hz, smooth decay)
  * - Shaders, models and pictures prepared behind the loading screen (shaderPrewarm.js)
  */
@@ -18,9 +18,6 @@ import { prewarmScene } from './shaderPrewarm.js';
 /** Brightest allowed RoomEnvironment light panel (linear) for the PMREM reflections. */
 const ENV_PANEL_MAX = 2;
 
-const _cFlash = new THREE.Color(0x88ccff);
-const _cSavedFog = new THREE.Color();
-
 export class RenderEngine {
   constructor() {
     this.canvas = null;
@@ -31,7 +28,6 @@ export class RenderEngine {
     this.keyLight = null;
     this.hemiLight = null;
     this.playerLight = null;
-    this.bossLight = null;
 
     this.width = typeof window !== 'undefined' ? window.innerWidth : 1280;
     this.height = typeof window !== 'undefined' ? window.innerHeight : 720;
@@ -97,12 +93,7 @@ export class RenderEngine {
     this.keyLight = new THREE.DirectionalLight(initPalette.sun, this.baseKeyIntensity);
     this.keyLight.position.set(14, 32, 22);
 
-    // 1 pooled dynamic point light for nearby boss / portal / EMP energy pulses
-    this.bossLight = new THREE.PointLight(0xff0055, 0.0, 55, 1.4);
-    this.bossLight.position.set(0, 8, -40);
-    this.bossLight.visible = false; // even at intensity 0 a visible light is computed for every pixel
-
-    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.bossLight);
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight);
 
     this._bindEvents();
     this._setupContextRecovery();
@@ -147,7 +138,7 @@ export class RenderEngine {
   }
 
   /**
-   * @param {{ id: string, maxDpr: number, playerLight: number }} tier  see quality.js
+   * @param {{ id: string, maxDpr: number }} tier  see quality.js
    */
   applyQuality(tier) {
     this.qualityTier = tier.id;
@@ -166,44 +157,13 @@ export class RenderEngine {
     }
   }
 
-  updateLights(dt, playerPos, playerNeonHex = 0x00ffff, boostEnergyFactor = 0.2, bossPos = null, bossColorHex = 0xff0055) {
-    // 1. Decay atmospheric lightning flash smoothly
-    if (this.lightningIntensity > 0.005) {
-      this.lightningIntensity *= Math.exp(-5.5 * dt);
-      if (this.ambientLight) {
-        this.ambientLight.intensity = this.baseAmbientIntensity + this.lightningIntensity * 1.4;
-      }
-      if (this.keyLight) {
-        this.keyLight.intensity = this.baseKeyIntensity + this.lightningIntensity * 2.2;
-      }
-      if (this.scene && this.scene.background && this.lightningIntensity > 0.1) {
-        _cSavedFog.copy(this.scene.fog.color);
-        this.scene.background.lerp(_cFlash, this.lightningIntensity * 0.22);
-      }
-    } else {
-      this.lightningIntensity = 0;
-      if (this.ambientLight) this.ambientLight.intensity = this.baseAmbientIntensity;
-      if (this.keyLight) this.keyLight.intensity = this.baseKeyIntensity;
-    }
-
-    // 2. Track Player PointLight for subtle cockpit/asphalt underglow
-    if (this.playerLight && playerPos && this.qualityTier !== 'low') {
-      this.playerLight.position.set(playerPos.x, playerPos.y + 1.1, playerPos.z - 0.5);
-      this.playerLight.color.setHex(playerNeonHex);
-      this.playerLight.intensity = 1.6 + boostEnergyFactor * 2.4;
-    }
-
-    // 3. Track Boss PointLight when Boss Encounter active
-    if (this.bossLight) {
-      this.bossLight.visible = !!bossPos;
-      if (bossPos) {
-        this.bossLight.position.copy(bossPos);
-        this.bossLight.color.setHex(bossColorHex);
-        this.bossLight.intensity = 4.5;
-      } else {
-        this.bossLight.intensity = 0;
-      }
-    }
+  /** Let a lightning flash fade, on the sky and on the cars. @param {number} dt */
+  updateLightning(dt) {
+    if (this.lightningIntensity === 0) return;
+    const next = this.lightningIntensity * Math.exp(-5.5 * dt);
+    this.lightningIntensity = next > 0.005 ? next : 0;
+    this.ambientLight.intensity = this.baseAmbientIntensity + this.lightningIntensity * 1.4;
+    this.keyLight.intensity = this.baseKeyIntensity + this.lightningIntensity * 2.2;
   }
 
   _buildEnvironmentMap() {

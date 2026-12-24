@@ -815,6 +815,8 @@ class GameEngine {
     // Expansion scenes (career hub, editor, lobby, online race) tick here.
     sceneRouter.update(rawDt);
 
+    renderEngine.updateLightning(rawDt);
+
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
     // The track editor and the loading screen cover the picture: skip the 3D frame behind them.
     // While loading it would also stop to compile shaders one by one that are being prepared.

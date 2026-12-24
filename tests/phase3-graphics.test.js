@@ -140,18 +140,17 @@ describe('Phase 3: Graphics, Shaders, Post-Processing & 5-Mode Camera', () => {
     engine.scene.background = new THREE.Color(0x020510);
     engine.ambientLight = new THREE.AmbientLight(0x111c38, 1.35);
     engine.keyLight = new THREE.DirectionalLight(0x00ffff, 2.5);
-    engine.playerLight = new THREE.PointLight(0x00ffff, 2.0, 25);
-    engine.bossLight = new THREE.PointLight(0xff0055, 0.0, 50);
 
     engine._bindEvents();
     eventBus.emit(Events.LIGHTNING_FLASH, 0.9);
     expect(engine.lightningIntensity).toBeCloseTo(0.85, 3);
 
-    engine.updateLights(0.25, new THREE.Vector3(0, 0, -50), 0x00ffff, 0.6, null);
+    engine.updateLightning(0.25);
     expect(engine.lightningIntensity).toBeLessThan(0.3);
-    expect(engine.bossLight.visible).toBe(false); // costs nothing without a boss
-    engine.updateLights(0.25, new THREE.Vector3(0, 0, -50), 0x00ffff, 0.6, new THREE.Vector3(0, 5, -90));
-    expect(engine.bossLight.visible).toBe(true);
+    expect(engine.ambientLight.intensity).toBeGreaterThan(engine.baseAmbientIntensity);
+    engine.updateLightning(2);
+    expect(engine.lightningIntensity).toBe(0); // nothing of the flash stays on the sky
+    expect(engine.ambientLight.intensity).toBe(engine.baseAmbientIntensity);
 
     engine.setExposure(9.9);
     expect(engine.baseExposure).toBeLessThanOrEqual(2.4);
