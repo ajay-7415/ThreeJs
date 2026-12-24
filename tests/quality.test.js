@@ -127,6 +127,12 @@ describe('post-processing resolution', () => {
     expect(pp.bloomPass.renderTargetBright.width).toBe(313); // the pass halves its input: 625 / 2
   });
 
+  it('puts the picture on the screen with one full-screen draw, tone mapping included', () => {
+    const { pp } = build();
+    expect(pp.composer.passes).toEqual([pp.renderPass, pp.bloomPass, pp.warpPass]);
+    expect(pp.warpPass.material.fragmentShader).toMatch(/#include <tonemapping_fragment>\s+#include <colorspace_fragment>/);
+  });
+
   it('keeps the bloom scale when the window is resized', () => {
     const { pp } = build();
     pp.setResolution(1, 0.5);

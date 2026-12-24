@@ -4,8 +4,8 @@
  * - UnrealBloomPass calibrated for cyberpunk neon glow with dynamic resolution scaling
  * - Enhanced CyberWarpShader with Mach speed radial distortion, EMP refraction shockwave,
  *   shield impact glitch scanlines, and Photo Mode visor filters (Noir, Thermal, CRT)
- * - OutputPass for ACESFilmic tone mapping and sRGB color space
- * - Strictly <= 4 fullscreen passes
+ * - The same shader ends with the ACESFilmic tone mapping and sRGB conversion, so the picture
+ *   goes to the screen in one full-screen draw instead of two
  */
 
 import * as THREE from 'three';
@@ -13,7 +13,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const _vSize = new THREE.Vector2();
 
@@ -99,6 +98,10 @@ export const CyberWarpShader = {
       // 5. Dynamic High-Speed Edge Vignette
       float vignette = smoothstep(1.22, 0.44, dist * (1.0 + uSpeedRatio * 0.22));
       gl_FragColor = vec4(col * vignette, 1.0);
+
+      // 6. Tone mapping and sRGB, which three.js fills in for whatever is drawn to the screen
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }
   `
 };
@@ -109,7 +112,6 @@ export class PostProcessingEngine {
     this.renderPass = null;
     this.bloomPass = null;
     this.warpPass = null;
-    this.outputPass = null;
     this.isEnabled = true;
     this.bloomResolutionScale = 1.0;
     this.filterMode = 0;
@@ -133,13 +135,10 @@ export class PostProcessingEngine {
       this.bloomPass = new UnrealBloomPass(bloomRes, 1.15, 0.45, 0.78);
       this.composer.addPass(this.bloomPass);
 
-      // Pass 3: CyberWarpShader (Mach Warp + EMP Wave + Visor Filters)
+      // Pass 3: CyberWarpShader (Mach Warp + EMP Wave + Visor Filters + tone mapping). It is the
+      // last pass and has to stay enabled: it is what reaches the screen.
       this.warpPass = new ShaderPass(CyberWarpShader);
       this.composer.addPass(this.warpPass);
-
-      // Pass 4: Final ACES Tone Mapping & sRGB OutputPass
-      this.outputPass = new OutputPass();
-      this.composer.addPass(this.outputPass);
 
       this.setFilterMode(this.filterMode);
       this._resizeBloom(width, height);
@@ -185,12 +184,6 @@ export class PostProcessingEngine {
   setBloomEnabled(enabled) {
     if (this.bloomPass) {
       this.bloomPass.enabled = enabled;
-    }
-  }
-
-  setWarpEnabled(enabled) {
-    if (this.warpPass) {
-      this.warpPass.enabled = enabled;
     }
   }
 
