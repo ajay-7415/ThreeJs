@@ -677,7 +677,7 @@ export class CareerState {
     const seed = cleanSeed(raw.seed);
     const s = new CareerState(seed || undefined);
     const fix = (/** @type {string} */ msg) => s.repairs.push(msg);
-    if (raw.version !== CAREER_SAVE_VERSION) fix(`version ${String(raw.version)} read as ${CAREER_SAVE_VERSION}`);
+    if (raw.version !== CAREER_SAVE_VERSION) fix(`version ${['number', 'string'].includes(typeof raw.version) ? raw.version : typeof raw.version} read as ${CAREER_SAVE_VERSION}`);
     if (!seed) fix('invalid seed replaced');
 
     s.season = toInt(raw.season, 1, CAREER_TUNING.MAX_SEASON, 1);

@@ -228,6 +228,7 @@ describe('Serialisation', () => {
       expect(() => s.applyRaceResult(resultFor(s, 1), NOW)).not.toThrow();
     }
     expect(CareerState.fromJSON(null).repairs).toHaveLength(1);
+    expect(CareerState.fromJSON({ version: { toString: 1 } }).repairs[0]).toContain('version object');
   });
 
   it('repairs tampered progress', () => {
