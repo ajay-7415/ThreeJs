@@ -344,12 +344,18 @@ export class RaceSession {
   }
 
   /**
-   * End the session early (crash-out, quit to menu). Emits a DNF result for lap races.
+   * End the session early (crash-out, quit to menu). Emits a DNF result for lap races. An endless
+   * run always ends this way, so with rivals its result is the place held at that moment.
    * @returns {ReturnType<RaceSession['snapshot']>|null}
    */
   abandon() {
     if (!this.isActive) return null;
     if (this.phase === RacePhase.FINISHING) return this._complete(false, false);
+    const grid = this.collab.grid;
+    if (!this.isLapRace && this.spec.hasRivals && grid && grid.competitors.length > 0) {
+      // The grid sorts its cars only once they drive, so not yet during the start lights.
+      this._setFinishOrder([...grid.competitors].sort((a, b) => b.s - a.s));
+    }
     return this._complete(this.isLapRace, false);
   }
 
@@ -398,15 +404,20 @@ export class RaceSession {
     }
   }
 
+  /** @param {Array<any>} competitors  first place first */
+  _setFinishOrder(competitors) {
+    const order = competitors.map((c) => (c.isPlayer ? PLAYER_ID : String(c.id)));
+    this._finish.finishOrder = order;
+    this._finish.position = order.indexOf(PLAYER_ID) + 1;
+  }
+
   _onFinish() {
     this.phase = RacePhase.FINISHING;
     this.finishHold = FINISH_HOLD_SECONDS;
 
     const grid = this.collab.grid;
     if (grid && this.spec.hasRivals && Array.isArray(grid.competitors) && grid.competitors.length > 0) {
-      const order = grid.competitors.map((c) => (c.isPlayer ? PLAYER_ID : String(c.id)));
-      this._finish.finishOrder = order;
-      this._finish.position = order.indexOf(PLAYER_ID) + 1;
+      this._setFinishOrder(grid.competitors);
       this._finish.classification = grid.finishRace();
       const playerBestSec = this.bestLapMs > 0 ? this.bestLapMs / 1000 : Infinity;
       if (playerBestSec <= this._rivalFastestSec && Number.isFinite(playerBestSec)) this._finish.fastestLapId = PLAYER_ID;
