@@ -197,6 +197,17 @@ export class WeaponSystem {
     return true;
   }
 
+  /**
+   * Equips the next second weapon the driver owns and names it.
+   * @param {(weaponId: string) => boolean} isOwned
+   */
+  cycleSecondary(isOwned) {
+    const owned = Object.values(WeaponId).filter((id) => CONFIG.WEAPONS[id].slot === 'secondary' && isOwned(id));
+    if (owned.length === 0) return;
+    this.setSecondaryWeapon(owned[(owned.indexOf(this.secondaryWeaponId) + 1) % owned.length]);
+    eventBus.emit(Events.FLOATING_TEXT, CONFIG.WEAPONS[this.secondaryWeaponId].name, '#00ffff');
+  }
+
   reset() {
     this.heat = 0;
     this.isOverheated = false;

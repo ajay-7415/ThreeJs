@@ -60,6 +60,7 @@ Keys can be changed in the settings.
 | Jump | `V` | Left bumper | `JUMP` |
 | Fire | `X` or left click | Right bumper / `X` | `FIRE` |
 | Second weapon / parry | `Q` / `F` | | |
+| Choose main weapon / next second weapon | `1` `2` `3` / `4` | | |
 | EMP | `E` or right click | `Y` | `EMP` |
 | Restart | Hold `Backspace` | Hold `Back` | Pause menu |
 | Pause | `Esc` | `Start` | Pause icon |

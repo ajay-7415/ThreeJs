@@ -547,6 +547,10 @@ class GameEngine {
       if (weaponSystem.requestWeapon(slot, weaponId, saveSystem.isWeaponUnlocked(weaponId))) proceduralAudio.playUiClick();
     });
 
+    eventBus.on(Events.SECONDARY_WEAPON_CYCLE, () => {
+      if (gameState.is(GameState.PLAYING)) weaponSystem.cycleSecondary((id) => saveSystem.isWeaponUnlocked(id));
+    });
+
     // Player EMP Nova Shockwave Event (§4.3)
     eventBus.on(Events.PLAYER_EMP, () => {
       if (gameState.is(GameState.PLAYING)) {

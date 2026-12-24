@@ -329,6 +329,15 @@ describe('choosing a weapon', () => {
     expect(readFileSync('src/main.js', 'utf8')).toMatch(/requestWeapon\(slot, weaponId, saveSystem\.isWeaponUnlocked\(weaponId\)\)/);
   });
 
+  it('steps through the second weapons the driver owns', () => {
+    const owned = [WeaponId.SWARM_MISSILES, WeaponId.PHASE_LANCE];
+    weaponSystem.setSecondaryWeapon(WeaponId.SWARM_MISSILES);
+    weaponSystem.cycleSecondary((id) => owned.includes(id));
+    expect(weaponSystem.secondaryWeaponId).toBe(WeaponId.PHASE_LANCE);
+    weaponSystem.cycleSecondary((id) => owned.includes(id));
+    expect(weaponSystem.secondaryWeaponId).toBe(WeaponId.SWARM_MISSILES);
+  });
+
   it('a new driver owns the starting weapons and the one of the live-fire drill, and no other', () => {
     const owned = Object.values(WeaponId).filter((id) => new SaveSystem().isWeaponUnlocked(id));
     expect(owned.sort()).toEqual([WeaponId.PLASMA_CANNONS, WeaponId.SWARM_MISSILES]);

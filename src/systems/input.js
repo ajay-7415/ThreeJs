@@ -274,6 +274,8 @@ export class InputSystem {
           eventBus.emit(Events.WEAPON_SELECT_REQUEST, 'primary', 'HYPER_RAILGUN');
         } else if (e.code === 'Digit3') {
           eventBus.emit(Events.WEAPON_SELECT_REQUEST, 'primary', 'ARC_LIGHTNING');
+        } else if (e.code === 'Digit4') {
+          eventBus.emit(Events.SECONDARY_WEAPON_CYCLE);
         }
       },
       { signal }
