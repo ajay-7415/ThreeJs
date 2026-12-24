@@ -35,6 +35,18 @@ npm run dev        # http://localhost:5173
 The leaderboard is optional and runs on your own machine: `npm run server`
 ([how it works](server/README.md)).
 
+## Put it online
+
+`npm run build` writes a static website to `dist/`. It works on any web host, also in a sub-folder.
+Without a leaderboard server the game sends no times anywhere and keeps them in the player's browser.
+
+For GitHub Pages, choose **GitHub Actions** as the source under Settings > Pages. Then start the
+workflow **Deploy to GitHub Pages** by hand on the Actions page.
+
+The server in this repository only answers pages on your own machine, so it cannot serve a public
+site as it is. For another server, set `VITE_LEADERBOARD_URL` to its full `https://` address when
+building; the page's security policy then allows that address too.
+
 ## Controls
 
 Keys can be changed in the settings.
@@ -50,7 +62,10 @@ Keys can be changed in the settings.
 | Second weapon / parry | `Q` / `F` | | |
 | EMP | `E` or right click | `Y` | `EMP` |
 | Restart | Hold `Backspace` | Hold `Back` | Pause menu |
-| Pause | `Esc` or `P` | `Start` | Pause icon |
+| Pause | `Esc` | `Start` | Pause icon |
+| Photo mode | `P` | | |
+
+The menus also work with a gamepad: the D-pad or left stick moves, `A` selects and `B` goes back.
 
 ## How it works
 
