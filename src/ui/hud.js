@@ -226,7 +226,7 @@ class CockpitHUD {
         this.elBossPhase.textContent = 'PHASE 1 // DUAL SHIELDS';
         this.elBossPhase.style.color = '#00ffff';
       }
-      this.showBossWarning('RED ALERT // DREADNOUGHT WARPING IN');
+      this.showBossWarning(`RED ALERT // ${data.name || 'BOSS'} WARPING IN`);
     });
 
     eventBus.on(Events.BOSS_UPDATE, (data) => {
