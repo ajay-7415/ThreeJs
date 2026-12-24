@@ -14,15 +14,15 @@ export const ordinal = (n) => {
  * @returns {{ title: string, subtitle: string, alert: boolean }}
  */
 export function debriefHeading(race) {
-  if (race?.totalLaps === 0 && race.finished) return { title: 'VICTORY', subtitle: 'RUN TELEMETRY // ALL BOSSES DEFEATED', alert: false };
-  if (race?.totalLaps === 0 && race.dnf) return { title: 'DID NOT FINISH', subtitle: 'RUN TELEMETRY // RUN ENDED EARLY', alert: true };
-  if (!race || race.totalLaps === 0) return { title: 'HYPERCAR WRECKED', subtitle: 'RUN TELEMETRY // SECTOR RUN TERMINATED', alert: true };
+  if (race?.totalLaps === 0 && race.finished) return { title: 'VICTORY', subtitle: 'ALL BOSSES DEFEATED', alert: false };
+  if (race?.totalLaps === 0 && race.dnf) return { title: 'DID NOT FINISH', subtitle: 'RUN ENDED EARLY', alert: true };
+  if (!race || race.totalLaps === 0) return { title: 'HYPERCAR WRECKED', subtitle: 'YOUR SHIELD RAN OUT', alert: true };
   const where = race.circuitName ? String(race.circuitName).toUpperCase() : 'CIRCUIT';
-  if (race.dnf || !race.finished) return { title: 'DID NOT FINISH', subtitle: `RACE TELEMETRY // ${where}`, alert: true };
-  if (!Array.isArray(race.finishOrder)) return { title: 'RACE COMPLETE', subtitle: `RACE TELEMETRY // ${where}`, alert: false };
+  if (race.dnf || !race.finished) return { title: 'DID NOT FINISH', subtitle: where, alert: true };
+  if (!Array.isArray(race.finishOrder)) return { title: 'RACE COMPLETE', subtitle: where, alert: false };
   const pos = race.position || 1;
-  const title = pos === 1 ? 'VICTORY' : pos <= 3 ? `PODIUM // ${ordinal(pos)}` : `FINISHED ${ordinal(pos)}`;
-  return { title, subtitle: `RACE TELEMETRY // ${where}`, alert: false };
+  const title = pos === 1 ? 'VICTORY' : pos <= 3 ? `PODIUM · ${ordinal(pos)}` : `FINISHED ${ordinal(pos)}`;
+  return { title, subtitle: where, alert: false };
 }
 
 /**
@@ -31,6 +31,6 @@ export function debriefHeading(race) {
  * @param {{ totalLaps?: number, finished?: boolean, newPersonalBest?: boolean }|null} race
  */
 export function recordBadge(run, race) {
-  if (isLapRace(race)) return race.finished && race.newPersonalBest ? '★ NEW TRACK RECORD ★' : '';
-  return run.isNewHighScore ? '★ NEW HIGH SCORE ★' : '';
+  if (isLapRace(race)) return race.finished && race.newPersonalBest ? 'NEW TRACK RECORD' : '';
+  return run.isNewHighScore ? 'NEW HIGH SCORE' : '';
 }

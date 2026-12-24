@@ -90,8 +90,8 @@ describe('debrief heading', () => {
     const order = ['a', 'player'];
     expect(debriefHeading(null).title).toBe('HYPERCAR WRECKED');
     expect(debriefHeading({ finished: true, position: 1, finishOrder: order, circuitName: 'Neon Bay' }))
-      .toEqual({ title: 'VICTORY', subtitle: 'RACE TELEMETRY // NEON BAY', alert: false });
-    expect(debriefHeading({ finished: true, position: 2, finishOrder: order }).title).toBe('PODIUM // 2nd');
+      .toEqual({ title: 'VICTORY', subtitle: 'NEON BAY', alert: false });
+    expect(debriefHeading({ finished: true, position: 2, finishOrder: order }).title).toBe('PODIUM · 2nd');
     expect(debriefHeading({ finished: true, position: 11, finishOrder: order }).title).toBe('FINISHED 11th');
     expect(debriefHeading({ finished: true, position: 1 }).title).toBe('RACE COMPLETE');
     expect(debriefHeading({ dnf: true, finished: false }).alert).toBe(true);

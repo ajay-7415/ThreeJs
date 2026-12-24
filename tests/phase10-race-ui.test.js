@@ -94,7 +94,7 @@ describe('RaceResultsPanel', () => {
       ]
     });
     expect(root.classList.contains('hidden')).toBe(false);
-    expect(root.querySelector('.race-result-title').textContent).toBe('2nd PLACE // 2:05.000');
+    expect(root.querySelector('.race-result-title').textContent).toBe('2nd PLACE · 2:05.000');
     expect(root.querySelector('.race-result-pb')).not.toBeNull();
     const lapRows = root.querySelectorAll('.race-lap-table tbody tr');
     expect(lapRows[0].textContent).toContain('+1.000');
@@ -102,7 +102,7 @@ describe('RaceResultsPanel', () => {
     const cls = root.querySelectorAll('.race-class-table tbody tr');
     expect(cls).toHaveLength(2);
     expect(root.querySelector('img')).toBeNull();
-    expect(cls[0].querySelector('.driver').style.color).toBe('rgb(255, 0, 0)');
+    expect(cls[0].querySelector('.driver').style.borderLeftColor).toBe('rgb(255, 0, 0)');
     expect(cls[1].classList.contains('is-player')).toBe(true);
     expect(cls[1].textContent).toContain('+1.23s');
   });
@@ -110,7 +110,7 @@ describe('RaceResultsPanel', () => {
   it('describes DNF and endless runs', () => {
     expect(describeResult({ modeId: GameModeId.GRAND_PRIX, circuitId: 'neo_tokyo', dnf: true }).title).toBe('DID NOT FINISH');
     expect(describeResult({ modeId: GameModeId.OVERDRIVE_ENDLESS, circuitId: 'neo_tokyo', totalLaps: 0, elapsedMs: 90500 }).title).toBe('RUN TIME 1:30.500');
-    expect(describeResult({ modeId: GameModeId.TIME_TRIAL, circuitId: 'neo_tokyo', totalLaps: 1, finishMs: 61000 }).title).toBe('FINISHED // 1:01.000');
+    expect(describeResult({ modeId: GameModeId.TIME_TRIAL, circuitId: 'neo_tokyo', totalLaps: 1, finishMs: 61000 }).title).toBe('FINISHED · 1:01.000');
   });
 });
 
