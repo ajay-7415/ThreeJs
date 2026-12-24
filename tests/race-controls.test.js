@@ -65,4 +65,13 @@ describe('race controls', () => {
     expect(document.getElementById('settings-modal').classList.contains('hidden')).toBe(true);
     off();
   });
+
+  it('keeps the results on screen while boost is still held from the race', () => {
+    const space = (repeat) => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', repeat }));
+    gameState.transitionTo(GameState.GAMEOVER);
+    space(true);
+    expect(gameState.current).toBe(GameState.GAMEOVER);
+    space(false);
+    expect(gameState.current).toBe(GameState.PLAYING);
+  });
 });

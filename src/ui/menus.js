@@ -340,6 +340,7 @@ class MenuManager {
         return;
       }
 
+      if (e.repeat) return; // boost is still held from the race: that is not a choice made here
       if (e.target?.closest?.('button, select, input, textarea')) return;
       if (gameState.is(GameState.MENU) && (e.code === 'Space' || e.code === 'Enter')) {
         this.tryLaunch();
