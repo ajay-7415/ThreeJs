@@ -114,7 +114,6 @@ The frame rate depends on your graphics hardware. I have no measurements from ph
 - The leaderboard server is meant for local use. It has no accounts, so it cannot tell whether a
   person or a program pressed the keys, or which upgrades a player really owns.
 - A copied run that was rewritten heavily can still get through.
-- The result screen can show a higher top speed than the graph below it.
 
 ## License
 

@@ -2,11 +2,11 @@
  * CYBERDRIVE 2099: APEX OVERDRIVE — Real-Time Race Telemetry & Diagnostics Monitor
  * GEMINI.md §1.2 & §9 Standard:
  * - Pre-allocated fixed-capacity Float32Array time-series channels (Speed, Shield, Boost, Combo, FrameMs)
- * - Captures 1 Hz run telemetry for post-race Canvas2D telemetry graphing
+ * - Captures 1 Hz run telemetry (the highest speed of each second) for post-race Canvas2D telemetry graphing
  * - Tracks 30-minute soak stability metrics (peak frame time, average FPS, GC/memory guard)
  */
 
-const MAX_TELEMETRY_SAMPLES = 1800; // 30 minutes at 1 Hz
+const MAX_TELEMETRY_SAMPLES = 1800; // 30 minutes at 1 Hz, longer runs at a lower rate
 
 export class TelemetryMonitor {
   constructor() {
@@ -19,6 +19,11 @@ export class TelemetryMonitor {
     this.sampleCount = 0;
     this.sampleAccumulator = 0;
     this.sampleInterval = 1.0;
+    /** Highest speed since the last sample: a graph of single moments would miss short peaks. */
+    this._intervalPeakKmh = 0;
+    this._lastShieldPct = 0;
+    this._lastBoostPct = 0;
+    this._lastCombo = 0;
 
     // Run aggregates
     this.peakSpeedKmh = 0;
@@ -40,6 +45,8 @@ export class TelemetryMonitor {
   reset() {
     this.sampleCount = 0;
     this.sampleAccumulator = 0;
+    this.sampleInterval = 1.0;
+    this._intervalPeakKmh = 0;
     this.peakSpeedKmh = 0;
     this.totalAirtimeSeconds = 0;
     this.totalDriftSeconds = 0;
@@ -68,6 +75,7 @@ export class TelemetryMonitor {
     if (speedKmh > this.peakSpeedKmh) {
       this.peakSpeedKmh = speedKmh;
     }
+    if (speedKmh > this._intervalPeakKmh) this._intervalPeakKmh = speedKmh;
 
     const safeMs = Math.max(1, frameMs || 16.6);
     this.avgFrameMs = this.avgFrameMs * 0.96 + safeMs * 0.04;
@@ -75,19 +83,45 @@ export class TelemetryMonitor {
     if (fps > 0 && fps < this.minFps) this.minFps = fps;
     if (fps > this.maxFps) this.maxFps = fps;
 
+    this._lastShieldPct = shieldPct;
+    this._lastBoostPct = boostPct;
+    this._lastCombo = combo;
     this.sampleAccumulator += dt;
     if (this.sampleAccumulator >= this.sampleInterval) {
       this.sampleAccumulator -= this.sampleInterval;
-      if (this.sampleCount < MAX_TELEMETRY_SAMPLES) {
-        const idx = this.sampleCount;
-        this.speedSeries[idx] = speedKmh;
-        this.shieldSeries[idx] = shieldPct;
-        this.boostSeries[idx] = boostPct;
-        this.comboSeries[idx] = combo;
-        this.frameTimeSeries[idx] = this.avgFrameMs;
-        this.sampleCount++;
-      }
+      this._storeSample();
     }
+  }
+
+  /** The run is over: also keep what happened since the last sample. */
+  finish() {
+    if (this._intervalPeakKmh > 0) this._storeSample();
+    this.sampleAccumulator = 0;
+  }
+
+  _storeSample() {
+    if (this.sampleCount === MAX_TELEMETRY_SAMPLES) this._halveSamples();
+    const idx = this.sampleCount++;
+    this.speedSeries[idx] = this._intervalPeakKmh;
+    this.shieldSeries[idx] = this._lastShieldPct;
+    this.boostSeries[idx] = this._lastBoostPct;
+    this.comboSeries[idx] = this._lastCombo;
+    this.frameTimeSeries[idx] = this.avgFrameMs;
+    this._intervalPeakKmh = 0;
+  }
+
+  /** A run longer than the series: go on at half the sample rate instead of cutting its end off. */
+  _halveSamples() {
+    const half = MAX_TELEMETRY_SAMPLES / 2;
+    for (let i = 0; i < half; i++) {
+      this.speedSeries[i] = Math.max(this.speedSeries[2 * i], this.speedSeries[2 * i + 1]);
+      this.shieldSeries[i] = this.shieldSeries[2 * i + 1];
+      this.boostSeries[i] = this.boostSeries[2 * i + 1];
+      this.comboSeries[i] = this.comboSeries[2 * i + 1];
+      this.frameTimeSeries[i] = this.frameTimeSeries[2 * i + 1];
+    }
+    this.sampleCount = half;
+    this.sampleInterval *= 2;
   }
 
   getAccuracyPercent() {

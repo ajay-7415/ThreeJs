@@ -10,6 +10,7 @@
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { saveSystem } from '../core/save.js';
+import { telemetryMonitor } from '../core/telemetryMonitor.js';
 import { trackManager } from '../entities/track.js';
 import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager, BossState } from '../entities/boss.js';
@@ -131,6 +132,7 @@ class ProgressionEngine {
   }
 
   reset() {
+    telemetryMonitor.reset();
     this.score = 0;
     this.distance = 0;
     this.elapsedFlightTime = 0;
@@ -183,10 +185,13 @@ class ProgressionEngine {
     // Track distance in Kilometers
     this.distance = Math.abs(travelled) / 1000;
 
-    // Record peak velocity in km/h
     const speedKmh = Math.floor(currentSpeed * 3.6);
-    if (speedKmh > this.topSpeed) {
-      this.topSpeed = speedKmh;
+
+    // The peak of the speed graph, so both show the same. currentSpeed is not used: a pickup pad
+    // or a bump changes it for one step, without the car ever driving that fast.
+    const topKmh = Math.round(telemetryMonitor.peakSpeedKmh);
+    if (topKmh > this.topSpeed) {
+      this.topSpeed = topKmh;
       if (this.topSpeed >= 380) {
         this._checkAchievement('mach_demon');
       }
@@ -258,6 +263,7 @@ class ProgressionEngine {
    * @param {import('./runRewards.js').RaceOutcome|null} [race] raceSession result for lap races
    */
   finalizeRun(race = null) {
+    telemetryMonitor.finish();
     const creditsEarned = runCredits(this.score, race);
     // Record into persistent save storage (§2)
     const isNewHighScore = saveSystem.recordRunResult(
@@ -276,7 +282,7 @@ class ProgressionEngine {
     return {
       score: this.score,
       distance: this.distance.toFixed(2),
-      topSpeed: this.topSpeed,
+      topSpeed: Math.round(telemetryMonitor.peakSpeedKmh),
       orbs: this.orbsCollected,
       drones: this.dronesDestroyed,
       overtakes: this.gridAuthority ? this.gridOvertakes : this.carsOvertaken,
