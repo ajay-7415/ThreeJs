@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CYBERDRIVE 2099 - ULTRA VELOCITY
+   CYBERDRIVE 2099
    ========================================================================== */
 
 :root {
@@ -1019,6 +1019,14 @@ html, body {
 }
 
 /* Above the loading screen (100): without WebGL the game never gets past it. */
+/* Above the loading screen, which never goes away without JavaScript. */
+.noscript-screen {
+  z-index: 200;
+  padding: 1.5rem;
+  background: #020617;
+  text-align: center;
+}
+
 #error-screen {
   z-index: 150;
   background: rgba(2, 4, 12, 0.85);
