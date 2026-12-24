@@ -45,7 +45,8 @@ export const GAME_MODE_SPECS = {
     hasDrafts: true,
     hasTraffic: true,
     scoreMultiplier: 1.25,
-    creditRewardBase: 400
+    creditRewardBase: 400,
+    shieldRepair: { afterSeconds: 5, perSecond: 3 } // a long run is lost to hits in a row, not to three in total
   },
   [GameModeId.BOSS_GAUNTLET]: {
     id: GameModeId.BOSS_GAUNTLET,

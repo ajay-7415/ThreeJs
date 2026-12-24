@@ -15,6 +15,9 @@ import { obstacleManager } from '../entities/obstacles.js';
 import { bossManager, BossState } from '../entities/boss.js';
 import { isLapRace, runCredits, runRating } from './runRewards.js';
 
+/** A new race starts with a row of traffic every 60 m or so; 1 means every 22 m. */
+const OPENING_DIFFICULTY = 0.36;
+
 class ProgressionEngine {
   constructor() {
     /** Lap races stay on their circuit; endless runs rotate through sectors. */
@@ -40,7 +43,7 @@ class ProgressionEngine {
     this.combo = 1.0;
     this.comboTimer = 0;
     this.currentSector = 1;
-    this.difficultyFactor = 0.6;
+    this.difficultyFactor = OPENING_DIFFICULTY;
 
     // Sector Boss Encounter Flags
     this.bossFoughtSector1 = false;
@@ -141,7 +144,7 @@ class ProgressionEngine {
     this.combo = 1.0;
     this.comboTimer = 0;
     this.currentSector = 1;
-    this.difficultyFactor = 0.6;
+    this.difficultyFactor = OPENING_DIFFICULTY;
     this.maxComboReached = 1.0;
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
@@ -207,7 +210,7 @@ class ProgressionEngine {
     }
 
     // 2. 30-Minute 4-Phase Escalation (§4.3)
-    // Phase 1 (0-3m): Calibration (Difficulty 0.6 - 1.0 in the first minute, then up to 1.25)
+    // Phase 1 (0-3m): Calibration (Difficulty up to 1.0 in the first two minutes, then up to 1.25)
     // Phase 2 (3-8m): Velocity Rush (Difficulty 1.25 - 1.6)
     // Phase 3 (8-15m): Hyper Speed (Difficulty 1.6 - 2.1)
     // Phase 4 (15-30m): Overdrive (Difficulty 2.1 - 2.8)
@@ -216,7 +219,9 @@ class ProgressionEngine {
 
     if (minutes < 3) {
       targetSector = 1;
-      this.difficultyFactor = minutes < 1 ? 0.6 + minutes * 0.4 : 1.0 + ((minutes - 1) / 2) * 0.25;
+      this.difficultyFactor = minutes < 2
+        ? OPENING_DIFFICULTY + (minutes / 2) * (1 - OPENING_DIFFICULTY)
+        : 1.0 + (minutes - 2) * 0.25;
     } else if (minutes < 8) {
       targetSector = 2;
       this.difficultyFactor = 1.25 + ((minutes - 3) / 5) * 0.35;

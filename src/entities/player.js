@@ -84,6 +84,9 @@ export class PlayerVessel {
     // Combat & Shield State
     this.maxShield = 100;
     this.shield = 100;
+    /** Self-repair after a while without a hit; null in modes without it. @type {{ afterSeconds: number, perSecond: number }|null} */
+    this.shieldRepair = null;
+    this.secondsSinceHit = 0;
     this.boostEnergy = 100;
     this.boostDepleted = false;
     this.empCharge = 100;
@@ -276,6 +279,7 @@ export class PlayerVessel {
     this.wheelSpin = 0;
 
     this.shield = this.maxShield;
+    this.secondsSinceHit = 0;
     this.boostEnergy = 100;
     this.boostDepleted = false;
     this.empCharge = 100;
@@ -334,6 +338,11 @@ export class PlayerVessel {
     if (this.empCharge < 100) {
       this.empCharge = Math.min(100, this.empCharge + dt * 3.2);
       eventBus.emit(Events.EMP_UPDATE, this.empCharge);
+    }
+
+    this.secondsSinceHit += dt;
+    if (this.shieldRepair && this.shield < this.maxShield && this.secondsSinceHit > this.shieldRepair.afterSeconds) {
+      this.rechargeShield(this.shieldRepair.perSecond * dt);
     }
 
     // Seraphim Omega Passive Shield Regen
@@ -541,6 +550,7 @@ export class PlayerVessel {
     const actualDamage = Math.max(10, amount * (1 - defReduction));
 
     this.shield = Math.max(0, this.shield - actualDamage);
+    this.secondsSinceHit = 0;
     this.isInvulnerable = true;
     this.invulnerableTimer = this.config.key === 'spectre_phantom' ? 2.3 : 1.4;
     this.triggerShieldImpact(1.0);

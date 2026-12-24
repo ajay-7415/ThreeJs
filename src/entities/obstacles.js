@@ -26,8 +26,8 @@ const DECK_MARGIN = 1.3;
 /** Nothing is placed this close to a gap: drivers need the road there to jump and land (m). */
 const CLEAR_BEFORE_GAP = 35;
 const CLEAR_BEHIND_GAP = 25;
-/** Free road after the start (m): about three seconds to get going. */
-const FIRST_TRAFFIC = 150;
+/** Free road after the start (m): about five seconds to get going. */
+const FIRST_TRAFFIC = 250;
 /** Road a driver needs to change one lane (m): the open lane never moves sooner, or further. */
 const LANE_CHANGE_ROOM = 40;
 /** Height of the hop with which traffic crosses a gap (m). */

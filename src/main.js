@@ -635,6 +635,7 @@ class GameEngine {
         progressionEngine.configureForMode({ rotateCircuits: !spec.hasLaps, spawnBosses: spec.hasBoss, hasRivals: spec.hasRivals });
         grandPrixGrid.root.visible = spec.hasRivals;
 
+        playerVessel.shieldRepair = spec.shieldRepair ?? null;
         playerVessel.reset();
         obstacleManager.reset();
         bossManager.reset();
