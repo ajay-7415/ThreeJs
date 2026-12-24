@@ -15,8 +15,8 @@ const ARCHES_PER_CHUNK = 3;
 /** Every third chunk outside tunnels still gets one arch. */
 const LONE_ARCH_EVERY = 3;
 
-/** Pillars reach well below the feet of the city's towers. */
-const PIER_BOTTOM = -30;
+/** Pillars reach the ground of the city even from the highest crest of the road. */
+const PIER_BOTTOM = -52;
 
 /** A pair of road pillars with their crossbeam; the origin is on the road. */
 function createPierGeometry() {
@@ -25,6 +25,15 @@ function createPierGeometry() {
     const top = -ROAD_THICKNESS - 1.2;
     parts.push(box([x, (top + PIER_BOTTOM) / 2, 0], [1.8, top - PIER_BOTTOM, 1.8], PAINT.dark));
     parts.push(box([x, top - 0.5, 0], [2, 0.14, 2], PAINT.neon));
+  }
+  return paintedParts(parts);
+}
+
+/** Dark hoop over the road with a line of light on each face; one half in each neon colour. @param {number} radius */
+function createArchGeometry(radius) {
+  const parts = [{ geometry: new THREE.TorusGeometry(radius + 0.1, 0.55, 4, 18, Math.PI), paint: PAINT.dark }];
+  for (const [start, paint] of /** @type {const} */ ([[0, PAINT.neon2], [Math.PI / 2, PAINT.neon]])) {
+    parts.push({ geometry: new THREE.TorusGeometry(radius - 0.4, 0.16, 3, 9, Math.PI / 2).rotateZ(start), paint });
   }
   return paintedParts(parts);
 }
@@ -55,7 +64,7 @@ function createPortalGeometry() {
 /** One leg of a portal; the origin is at its top. */
 function createPortalLegGeometry() {
   return paintedParts([
-    box([0, -24, 0], [1.6, 50, 1.6], PAINT.concrete),
+    box([0, -34, 0], [1.6, 70, 1.6], PAINT.concrete),
     box([0, 1.1, 0], [0.5, 0.4, 0.5], PAINT.accent),
     box([0, -PORTAL_HEIGHT + 1, 0], [1.75, 0.2, 1.75], PAINT.accent)
   ]);
@@ -106,12 +115,12 @@ const _hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 export class TrackProps {
   /**
    * @param {number} chunkCount
-   * @param {{ archMat: THREE.Material, rampMat: THREE.Material, signMat: THREE.Material, structureMat: THREE.Material }} materials
+   * @param {{ rampMat: THREE.Material, signMat: THREE.Material, structureMat: THREE.Material }} materials
    */
   constructor(chunkCount, materials) {
     const width = CONFIG.PHYSICS.MAX_LANE_X * 2 + 4;
     this.root = new THREE.Group();
-    this.arches = this._addKind(new THREE.TorusGeometry(width * 0.52, 0.32, 6, 20, Math.PI), materials.archMat, chunkCount * ARCHES_PER_CHUNK);
+    this.arches = this._addKind(createArchGeometry(width * 0.52), materials.structureMat, chunkCount * ARCHES_PER_CHUNK);
     this.rampGates = this._addKind(new THREE.BoxGeometry(width * 0.85, 0.35, 2.2), materials.rampMat, chunkCount);
     this.gapEdges = this._addKind(new THREE.BoxGeometry(width, 0.3, 0.4), materials.rampMat, chunkCount * 2);
     this.gapArrows = this._addKind(createArrowGeometry(), materials.rampMat, chunkCount * ARROWS_PER_CHUNK);

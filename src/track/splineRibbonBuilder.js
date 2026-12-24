@@ -33,6 +33,19 @@ function writeNormals(out, first, count, frame, slope) {
   for (let v = first; v < first + count; v++) _vNormal.toArray(out, v * 3);
 }
 
+/** Tell the road shader which way is right, and how far along the course a row is. */
+function writeCourse(out, first, count, frame, s) {
+  for (let v = first; v < first + count; v++) {
+    frame.binormal.toArray(out, v * 4);
+    out[v * 4 + 3] = s;
+  }
+}
+
+/** Room for writeCourse. */
+function addCourse(geometry) {
+  geometry.setAttribute('aCourse', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 4), 4));
+}
+
 export class SplineRibbonBuilder {
   constructor(rowsPerChunk = 12) {
     this.rowsPerChunk = rowsPerChunk; // 12 subdivisions along each 50m chunk = 4.16m resolution
@@ -57,6 +70,7 @@ export class SplineRibbonBuilder {
     // deformChunk writes row 0 at the chunk start (near end), the reverse of the template's
     // row order, which turns the faces downward: flip once so the single-sided road faces up.
     flipWinding(roadGeo);
+    addCourse(roadGeo);
     const roadMesh = new THREE.Mesh(roadGeo, materials.roadMat);
     roadMesh.frustumCulled = false;
     group.add(roadMesh);
@@ -71,6 +85,7 @@ export class SplineRibbonBuilder {
     const splitGeo = new THREE.PlaneGeometry(CONFIG.PHYSICS.SKYWAY_HALF_WIDTH * 2, this.segmentLength, 1, rows);
     splitGeo.rotateX(-Math.PI / 2);
     flipWinding(splitGeo);
+    addCourse(splitGeo);
     const splitMesh = new THREE.Mesh(splitGeo, materials.splitMat || materials.roadMat);
     splitMesh.visible = false;
     splitMesh.frustumCulled = false;
@@ -222,6 +237,8 @@ export class SplineRibbonBuilder {
 
       writeNormals(roadNormals, r * 3, 3, _frame, _frame.rampSlope);
       writeNormals(splitNormals, r * 2, 2, _frame, _frame.splitSlope);
+      writeCourse(chunk.roadGeo.attributes.aCourse.array, r * 3, 3, _frame, s);
+      writeCourse(chunk.splitGeo.attributes.aCourse.array, r * 2, 2, _frame, s);
       for (let v = 0; v < 3; v++) chunk.roadGeo.attributes.uv.array[(r * 3 + v) * 2 + 1] = along;
 
       if (gap > 0) collapseStructureRow(structureArr, ROAD_RIBBONS, rows, r, _vCenter);
@@ -257,6 +274,7 @@ export class SplineRibbonBuilder {
     roadPosAttr.needsUpdate = true;
     chunk.roadGeo.attributes.normal.needsUpdate = true;
     chunk.roadGeo.attributes.uv.needsUpdate = true;
+    chunk.roadGeo.attributes.aCourse.needsUpdate = true;
 
     chunk.structureGeo.attributes.position.needsUpdate = true;
 
@@ -272,6 +290,7 @@ export class SplineRibbonBuilder {
       chunk.deckGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.attributes.position.needsUpdate = true;
       chunk.splitGeo.attributes.normal.needsUpdate = true;
+      chunk.splitGeo.attributes.aCourse.needsUpdate = true;
     }
 
     chunk.pitMesh.visible = hasPit;

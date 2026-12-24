@@ -1,106 +1,107 @@
+// @ts-check
 /**
- * CYBERDRIVE 2099: APEX OVERDRIVE — Batched InstancedMesh Megacity & Holographic Architecture
- * GEMINI.md §1.2 & §3.1 Standard:
- * - Zero hot-path allocations (pre-allocated Matrix4/Vector3/Quaternion scratch objects)
- * - Batches 48 towering neon skyscrapers, 16 holographic sky-bridges/billboards, and
- *   24 trackside cyber pylons into single-draw InstancedMesh batches
- * - Explicitly updates bounding spheres (`computeBoundingSphere()`) when recycling instances
+ * CYBERDRIVE 2099 — The city along the road: buildings and signs, one InstancedMesh (one draw
+ * call) each. Both are streamed ahead of the car without allocating anything.
  */
 
 import * as THREE from 'three';
 import { createTrackFrame } from '../math/spline3d.js';
+import { atmosphere, sceneryRandom } from './atmosphere.js';
+import { createTowerGeometry, createTowerMaterial } from './towerModel.js';
+import { createSignGeometry, createSignMaterial, writeSignCell, isTallSign, SIGN_KINDS } from './neonSigns.js';
 
-const _cityFrame = createTrackFrame();
-const _dummyMat = new THREE.Matrix4();
-const _dummyPos = new THREE.Vector3();
-const _dummyQuat = new THREE.Quaternion();
-const _dummyEuler = new THREE.Euler();
-const _dummyScale = new THREE.Vector3();
+const _frame = createTrackFrame();
+const _mat = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _euler = new THREE.Euler();
+const _scale = new THREE.Vector3();
+
+/** Buildings stay until they are this far behind the car (m). */
+const KEEP_BEHIND = 60;
+/** Half of the road with its rails, and air beside it (m). */
+const ROAD_CLEARANCE = 27;
+
+/**
+ * Three belts of buildings: roofs below the road, towers beside it, giants behind them.
+ * Each belt stands on both sides in turn and is recycled on its own.
+ * `top` is the height of the roof above the road, `edge` the distance of the nearest wall.
+ */
+const BELTS = [
+  { count: 56, step: 12, edge: [27, 34], top: [-22, -5], width: [14, 26] },
+  { count: 46, step: 15, edge: [36, 62], top: [22, 105], width: [15, 30] },
+  { count: 26, step: 27, edge: [95, 190], top: [70, 215], width: [28, 52] }
+];
 
 export class MegacityInstancer {
   constructor() {
     this.root = new THREE.Group();
-    this.numTowers = 48;
-    this.numBillboards = 16;
-
+    this.numBillboards = 18;
+    /** @type {Array<{ index: number, belt: number, startS: number, s: number, side: number, dist: number, width: number, depth: number, top: number }>} */
     this.towers = [];
+    /** @type {Array<{ index: number, startS: number, s: number, side: number, dist: number, height: number, tall: boolean }>} */
     this.billboards = [];
-
-    this.towerInstanced = null;
-    this.billboardInstanced = null;
-    this.billboardMaterial = null;
+    /** Distance along the road one belt covers. */
+    this.beltLength = BELTS.map((b) => b.count * b.step);
+    this.boardStep = 38;
   }
 
-  init(windowMaterial, accentColorHex, spline) {
-    // 1. Batched Skyscraper Towers (1 Draw Call for 48 Towers)
-    const towerGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.towerInstanced = new THREE.InstancedMesh(towerGeo, windowMaterial, this.numTowers);
-    this.towerInstanced.frustumCulled = false;
+  /** @param {import('../math/spline3d.js').FrenetTrackSpline} spline */
+  init(spline) {
+    this._createTowers();
+    this._createSigns();
+    this.reset(spline);
+  }
 
-    for (let i = 0; i < this.numTowers; i++) {
-      const side = (i % 2 === 0 ? 1 : -1);
-      const dist = 42 + (i % 5) * 14 + Math.random() * 18;
-      const s = i * 24 + Math.random() * 14;
-      const width = 12 + (i % 4) * 4 + Math.random() * 6;
-      const depth = 12 + (i % 3) * 5 + Math.random() * 6;
-      const height = 50 + (i % 6) * 18 + Math.random() * 35;
-
-      this.towers.push({ index: i, startS: s, s, width, height, depth, side, dist });
-      this._placeTower(this.towers[i], spline);
-    }
-
-    this.towerInstanced.instanceMatrix.needsUpdate = true;
-    this.towerInstanced.computeBoundingSphere();
-    this.root.add(this.towerInstanced);
-
-    // 2. Batched Holographic Neon Billboards & Sky-Signs (1 Draw Call for 16 Signs)
-    const holoCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-    let holoTex = null;
-    if (holoCanvas) {
-      holoCanvas.width = 128;
-      holoCanvas.height = 64;
-      const ctx = holoCanvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#030816';
-        ctx.fillRect(0, 0, 128, 64);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(4, 4, 120, 56);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 16px Orbitron, sans-serif';
-        ctx.fillText('CYBER 2099', 12, 28);
-        ctx.font = 'bold 12px Rajdhani, sans-serif';
-        ctx.fillText('APEX // OVERDRIVE', 12, 48);
-        holoTex = new THREE.CanvasTexture(holoCanvas);
+  _createTowers() {
+    const rnd = sceneryRandom(20992099);
+    const between = (/** @type {number[]} */ range, bias = 1) => range[0] + (range[1] - range[0]) * Math.pow(rnd(), bias);
+    const total = BELTS.reduce((n, b) => n + b.count, 0);
+    const shape = new Float32Array(total * 4);
+    const trim = new Float32Array(total * 4);
+    BELTS.forEach((belt, k) => {
+      for (let i = 0; i < belt.count; i++) {
+        const index = this.towers.length;
+        const width = between(belt.width);
+        const depth = between(belt.width);
+        const s = i * belt.step + rnd() * belt.step * 0.6;
+        this.towers.push({
+          index, belt: k, startS: s, s, side: i % 2 === 0 ? 1 : -1,
+          dist: between(belt.edge) + width / 2, width, depth, top: between(belt.top, k === 1 ? 1.4 : 1)
+        });
+        const stepped = k > 0 && rnd() < 0.7;
+        const first = stepped ? 0.45 + rnd() * 0.3 : 0.9;
+        shape.set([first, stepped ? first + (1 - first) * (0.4 + rnd() * 0.3) : 0.95, stepped ? 0.66 + rnd() * 0.2 : 0.97, rnd()], index * 4);
+        const mast = k > 0 && rnd() < 0.5 ? 12 + rnd() * 26 : 1.5;
+        trim.set([mast, k > 0 && rnd() < 0.24 ? 1 : 0, rnd() < 0.42 ? 1 : 0, rnd()], index * 4);
       }
-    }
-
-    this.billboardMaterial = new THREE.MeshBasicMaterial({
-      color: accentColorHex,
-      map: holoTex,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false
     });
+    const geometry = createTowerGeometry();
+    geometry.setAttribute('aShape', new THREE.InstancedBufferAttribute(shape, 4));
+    geometry.setAttribute('aTrim', new THREE.InstancedBufferAttribute(trim, 4));
+    this.towerInstanced = new THREE.InstancedMesh(geometry, createTowerMaterial(), total);
+    this.towerInstanced.frustumCulled = false; // spread over the whole visible road
+    this.towerInstanced.renderOrder = 10; // behind the road and the cars, which hide a lot of it
+    this.root.add(this.towerInstanced);
+  }
 
-    const boardGeo = new THREE.PlaneGeometry(14, 6.5);
-    this.billboardInstanced = new THREE.InstancedMesh(boardGeo, this.billboardMaterial, this.numBillboards);
-    this.billboardInstanced.frustumCulled = false;
-
+  _createSigns() {
+    const rnd = sceneryRandom(808);
+    const cells = new Float32Array(this.numBillboards * 4);
     for (let i = 0; i < this.numBillboards; i++) {
-      const side = (i % 2 === 0 ? 1 : -1);
-      const s = 60 + i * 68;
-      const dist = 26 + (i % 3) * 6;
-      const heightOffset = 14 + (i % 4) * 5;
-
-      this.billboards.push({ index: i, startS: s, s, side, dist, heightOffset });
-      this._placeBillboard(this.billboards[i], spline);
+      const kind = (i * 7 + 2) % SIGN_KINDS;
+      const s = 70 + i * this.boardStep;
+      writeSignCell(kind, cells, i * 4);
+      this.billboards.push({
+        index: i, startS: s, s, side: i % 2 === 0 ? 1 : -1, tall: isTallSign(kind),
+        dist: 31 + rnd() * 4, height: 7 + rnd() * 9
+      });
     }
-
-    this.billboardInstanced.instanceMatrix.needsUpdate = true;
-    this.billboardInstanced.computeBoundingSphere();
+    const geometry = createSignGeometry();
+    geometry.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 4));
+    this.billboardInstanced = new THREE.InstancedMesh(geometry, createSignMaterial(), this.numBillboards);
+    this.billboardInstanced.frustumCulled = false;
+    this.billboardInstanced.renderOrder = 9;
     this.root.add(this.billboardInstanced);
   }
 
@@ -109,16 +110,9 @@ export class MegacityInstancer {
    * this a new race keeps the last run's buildings: far ahead, and along the old circuit.
    */
   reset(spline) {
-    for (const tower of this.towers) {
-      tower.s = tower.startS;
-      this._placeTower(tower, spline);
-    }
-    for (const board of this.billboards) {
-      board.s = board.startS;
-      this._placeBillboard(board, spline);
-    }
-    this.towerInstanced.instanceMatrix.needsUpdate = true;
-    this.billboardInstanced.instanceMatrix.needsUpdate = true;
+    for (const tower of this.towers) tower.s = tower.startS;
+    for (const board of this.billboards) board.s = board.startS;
+    this.realign(spline);
   }
 
   /** Move the city along with a road that has changed course, without recycling anything. */
@@ -129,83 +123,71 @@ export class MegacityInstancer {
     this.billboardInstanced.instanceMatrix.needsUpdate = true;
   }
 
+  /** Whether a custom track, which may turn back on itself, runs through this place. */
+  _blocksRoad(spline, x, z, reach) {
+    if (!spline.isCustomTrack) return false;
+    const pts = spline.controlPoints;
+    const near = (reach + ROAD_CLEARANCE - 2) ** 2;
+    for (let i = 1; i < pts.length - 2; i++) {
+      const dx = pts[i + 1].x - pts[i].x;
+      const dz = pts[i + 1].z - pts[i].z;
+      const t = Math.max(0, Math.min(1, ((x - pts[i].x) * dx + (z - pts[i].z) * dz) / (dx * dx + dz * dz || 1)));
+      if ((pts[i].x + dx * t - x) ** 2 + (pts[i].z + dz * t - z) ** 2 < near) return true;
+    }
+    return false;
+  }
+
   _placeTower(b, spline) {
-    spline.evaluateFrame(b.s, _cityFrame);
-    _dummyPos.set(
-      _cityFrame.position.x + _cityFrame.binormal.x * b.side * b.dist,
-      _cityFrame.position.y + b.height * 0.5 - 12,
-      _cityFrame.position.z + _cityFrame.binormal.z * b.side * b.dist
+    spline.evaluateFrame(b.s, _frame);
+    const foot = atmosphere.uGroundY.value;
+    _pos.set(
+      _frame.position.x + _frame.binormal.x * b.side * b.dist,
+      foot,
+      _frame.position.z + _frame.binormal.z * b.side * b.dist
     );
-    _dummyQuat.identity();
-    _dummyScale.set(b.width, b.height, b.depth);
-    _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-    this.towerInstanced.setMatrixAt(b.index, _dummyMat);
+    _quat.setFromEuler(_euler.set(0, _frame.yaw, 0));
+    const height = Math.max(4, _frame.position.y + b.top - foot);
+    _scale.set(b.width, height, b.depth);
+    if (this._blocksRoad(spline, _pos.x, _pos.z, b.width / 2)) _scale.setScalar(0.001);
+    this.towerInstanced.setMatrixAt(b.index, _mat.compose(_pos, _quat, _scale));
   }
 
   _placeBillboard(bd, spline) {
-    spline.evaluateFrame(bd.s, _cityFrame);
-    _dummyPos.set(
-      _cityFrame.position.x + _cityFrame.binormal.x * bd.side * bd.dist,
-      _cityFrame.position.y + bd.heightOffset,
-      _cityFrame.position.z + _cityFrame.binormal.z * bd.side * bd.dist
+    spline.evaluateFrame(bd.s, _frame);
+    _pos.set(
+      _frame.position.x + _frame.binormal.x * bd.side * bd.dist,
+      _frame.position.y + bd.height,
+      _frame.position.z + _frame.binormal.z * bd.side * bd.dist
     );
-    _dummyEuler.set(0, _cityFrame.yaw - bd.side * 0.22, 0);
-    _dummyQuat.setFromEuler(_dummyEuler);
-    _dummyScale.set(1, 1, 1);
-    _dummyMat.compose(_dummyPos, _dummyQuat, _dummyScale);
-    this.billboardInstanced.setMatrixAt(bd.index, _dummyMat);
+    _quat.setFromEuler(_euler.set(0, _frame.yaw - bd.side * 0.3, 0));
+    if (bd.tall) _scale.set(6, 12, 1);
+    else _scale.set(15, 7.5, 1);
+    if (this._blocksRoad(spline, _pos.x, _pos.z, 4)) _scale.setScalar(0.001);
+    this.billboardInstanced.setMatrixAt(bd.index, _mat.compose(_pos, _quat, _scale));
   }
 
-  /**
-   * Stream towers and holographic billboards ahead of `playerS` along `spline`.
-   * Zero hot-path allocations.
-   */
-  update(playerS, spline, targetAccentColor) {
-    if (this.billboardMaterial && targetAccentColor) {
-      this.billboardMaterial.color.lerp(targetAccentColor, 0.05);
-    }
-
-    // 1. Recycle Skyscraper Towers
-    let towersDirty = false;
-    let maxTowerS = playerS;
-    for (let i = 0; i < this.towers.length; i++) {
-      if (this.towers[i].s > maxTowerS) maxTowerS = this.towers[i].s;
-    }
-
+  /** Stream buildings and signs ahead of `playerS` along `spline`. */
+  update(playerS, spline) {
+    let moved = false;
     for (let i = 0; i < this.towers.length; i++) {
       const b = this.towers[i];
-      if (b.s < playerS - 45) {
-        maxTowerS += 22 + (i % 4) * 4;
-        b.s = maxTowerS;
-        this._placeTower(b, spline);
-        towersDirty = true;
-      }
+      const length = this.beltLength[b.belt];
+      if (b.s >= playerS - KEEP_BEHIND) continue;
+      b.s += length * Math.ceil((playerS - KEEP_BEHIND - b.s) / length);
+      this._placeTower(b, spline);
+      moved = true;
     }
+    if (moved) this.towerInstanced.instanceMatrix.needsUpdate = true;
 
-    if (towersDirty && this.towerInstanced) {
-      this.towerInstanced.instanceMatrix.needsUpdate = true;
-    }
-
-    // 2. Recycle Holographic Billboards
-    let boardsDirty = false;
-    let maxBoardS = playerS;
-    for (let i = 0; i < this.billboards.length; i++) {
-      if (this.billboards[i].s > maxBoardS) maxBoardS = this.billboards[i].s;
-    }
-
+    moved = false;
+    const length = this.numBillboards * this.boardStep;
     for (let i = 0; i < this.billboards.length; i++) {
       const bd = this.billboards[i];
-      if (bd.s < playerS - 30) {
-        maxBoardS += 64 + (i % 3) * 12;
-        bd.s = maxBoardS;
-        this._placeBillboard(bd, spline);
-        boardsDirty = true;
-      }
+      if (bd.s >= playerS - 25) continue;
+      bd.s += length * Math.ceil((playerS - 25 - bd.s) / length);
+      this._placeBillboard(bd, spline);
+      moved = true;
     }
-
-    if (boardsDirty && this.billboardInstanced) {
-      this.billboardInstanced.instanceMatrix.needsUpdate = true;
-    }
+    if (moved) this.billboardInstanced.instanceMatrix.needsUpdate = true;
   }
 }
-
