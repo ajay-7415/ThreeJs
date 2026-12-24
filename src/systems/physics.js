@@ -308,74 +308,8 @@ class PhysicsSystem {
     }
 
     // --- C. Player Projectiles vs Obstacles & Boss ---
-    for (let i = 0; i < obstacleManager.playerLasers.length; i++) {
-      const b = obstacleManager.playerLasers[i];
-      if (!b.active) continue;
-
-      // 1. Swept Hit-Test vs Boss Colliders (§4.2 Continuous Projectile Test)
-      if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
-        const bossColliders = bossManager.getColliders();
-        let hitBoss = false;
-
-        for (let k = 0; k < bossColliders.length; k++) {
-          const col = bossColliders[k];
-          const closestZ = Math.max(b.z, Math.min(col.z, b.prevZ));
-          const bdz = Math.abs(col.z - closestZ);
-          if (bdz > 6) continue;
-
-          const bdx = col.x - b.x;
-          const bdy = col.y - b.y;
-          const bDistSq = bdx * bdx + bdy * bdy + bdz * bdz;
-
-          if (bDistSq < (b.radius + col.radius) * (b.radius + col.radius)) {
-            b.active = false;
-            b.mesh.visible = false;
-            bossManager.takeDamage(col.part, 1);
-            playerVessel.rechargeEmp(6);
-            this.triggerHitStop(0.025);
-            eventBus.emit(Events.HIT_MARKER);
-            hitBoss = true;
-            break;
-          }
-        }
-
-        if (hitBoss) continue;
-      }
-
-      // 2. Swept Hit-Test vs Standard Obstacles (§4.2 Continuous Projectile Test)
-      for (let j = 0; j < obstacleManager.obstacles.length; j++) {
-        const obs = obstacleManager.obstacles[j];
-        if (!obs.active) continue;
-
-        const closestZ = Math.max(b.z, Math.min(obs.z, b.prevZ));
-        const dz = Math.abs(obs.z - closestZ);
-        if (dz > 5) continue;
-
-        const dx = obs.x - b.x;
-        const dy = obs.y - b.y;
-        const distSq = dx * dx + dy * dy + dz * dz;
-
-        if (distSq < (b.radius + obs.radius) * (b.radius + obs.radius)) {
-          b.active = false;
-          b.mesh.visible = false;
-          obs.health--;
-          eventBus.emit(Events.HIT_MARKER);
-
-          if (obs.health <= 0) {
-            obs.active = false;
-            obs.mesh.visible = false;
-            particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
-            this.triggerHitStop(0.035);
-            playerVessel.rechargeEmp(16);
-            eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
-            eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
-          } else {
-            particleSystem.spawnExplosion(b.x, b.y, b.z, 8);
-          }
-          break;
-        }
-      }
-    }
+    this._checkProjectileHits(weaponSystem.primaryPool);
+    this._checkProjectileHits(weaponSystem.missilePool);
 
     // --- D. Boss Attacks vs Player Vessel ---
     if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
@@ -420,6 +354,75 @@ class PhysicsSystem {
         }
       }
     }
+  }
+
+  /**
+   * Swept hit-test of the shots of one weapon slot (§4.2 Continuous Projectile Test).
+   * @param {Array<any>} pool  weaponSystem.primaryPool or missilePool
+   */
+  _checkProjectileHits(pool) {
+    for (let i = 0; i < pool.length; i++) {
+      const b = pool[i];
+      if (!b.active) continue;
+      if (this._hitsBoss(b) || this._hitsObstacle(b)) {
+        b.active = false;
+        b.mesh.visible = false;
+      }
+    }
+  }
+
+  /** @returns {boolean} whether the shot is used up */
+  _hitsBoss(b) {
+    if (bossManager.state !== BossState.PHASE_1 && bossManager.state !== BossState.PHASE_2) return false;
+    const { x, z } = b.mesh.position;
+    const bossColliders = bossManager.getColliders();
+    for (let k = 0; k < bossColliders.length; k++) {
+      const col = bossColliders[k];
+      // Bosses hover above the line of fire and guns cannot be aimed up, so height does not count.
+      const bdz = col.z - Math.max(z, Math.min(col.z, b.prevZ));
+      const bdx = col.x - x;
+      const reach = b.radius + col.radius;
+      if (bdx * bdx + bdz * bdz >= reach * reach) continue;
+
+      bossManager.takeDamage(col.part, b.damage);
+      playerVessel.rechargeEmp(6);
+      this.triggerHitStop(0.025);
+      eventBus.emit(Events.HIT_MARKER);
+      return true;
+    }
+    return false;
+  }
+
+  /** @returns {boolean} whether the shot is used up; a piercing one flies on */
+  _hitsObstacle(b) {
+    const { x, y, z } = b.mesh.position;
+    for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+      const obs = obstacleManager.obstacles[j];
+      if (!obs.active) continue;
+
+      const dz = obs.z - Math.max(z, Math.min(obs.z, b.prevZ));
+      if (Math.abs(dz) > 5) continue;
+      const dx = obs.x - x;
+      const dy = obs.y - y;
+      const reach = b.radius + obs.radius;
+      if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
+
+      obs.health -= b.damage;
+      eventBus.emit(Events.HIT_MARKER);
+      if (obs.health <= 0) {
+        obs.active = false;
+        obs.mesh.visible = false;
+        particleSystem.spawnExplosion(obs.x, obs.y, obs.z, 30);
+        this.triggerHitStop(0.035);
+        playerVessel.rechargeEmp(16);
+        eventBus.emit(Events.DRONE_DESTROYED, CONFIG.SCORING.DRONE_POINTS);
+        eventBus.emit(Events.FLOATING_TEXT, `+${CONFIG.SCORING.DRONE_POINTS} TARGET DOWN`, '#00ff66');
+      } else {
+        particleSystem.spawnExplosion(x, y, z, 8);
+      }
+      if (!b.piercing) return true;
+    }
+    return false;
   }
 }
 

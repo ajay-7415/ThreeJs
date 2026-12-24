@@ -98,6 +98,7 @@ export class WeaponSystem {
         prevS: 0,
         prevD: 0,
         prevH: 0,
+        prevZ: 0, // world z before the last step
         speed: 200,
         damage: 1.0,
         piercing: false,
@@ -128,6 +129,7 @@ export class WeaponSystem {
         prevS: 0,
         prevD: 0,
         prevH: 0.5,
+        prevZ: 0,
         targetD: 0,
         speed: 155,
         damage: 3.5,
@@ -266,6 +268,7 @@ export class WeaponSystem {
         b.chainRadius = spec.chainRadius || 0;
         b.latVel = latVel || 0;
         b.life = 1.8;
+        trackSpline.trackToWorldSpace(s, d, h, b.mesh.position); // the hit-test sweeps from here
 
         if (type === WeaponId.HYPER_RAILGUN) {
           b.mesh.material = this.railgunMat;
@@ -344,6 +347,7 @@ export class WeaponSystem {
         m.damage = spec.damage || 3.5;
         m.homingRate = spec.homingTurnRate || 4.8;
         m.life = 2.4;
+        trackSpline.trackToWorldSpace(s, d, h, m.mesh.position);
         m.mesh.visible = true;
         break;
       }
@@ -467,6 +471,7 @@ export class WeaponSystem {
       b.prevS = b.s;
       b.prevD = b.d;
       b.prevH = b.h;
+      b.prevZ = b.mesh.position.z;
 
       b.s += b.speed * dt;
       b.d += (b.latVel || 0) * dt;
@@ -496,6 +501,7 @@ export class WeaponSystem {
       m.prevS = m.s;
       m.prevD = m.d;
       m.prevH = m.h;
+      m.prevZ = m.mesh.position.z;
 
       // Homing curvature towards target lane
       const errD = m.targetD - m.d;

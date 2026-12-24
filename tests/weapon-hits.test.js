@@ -1,0 +1,111 @@
+/** Shots of the equipped weapon hit traffic, drones and bosses. */
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { physicsSystem } from '../src/systems/physics.js';
+import { weaponSystem } from '../src/systems/weaponSystem.js';
+import { playerVessel } from '../src/entities/player.js';
+import { obstacleManager, EntityType } from '../src/entities/obstacles.js';
+import { bossManager, BossState } from '../src/entities/boss.js';
+import { trackSpline } from '../src/math/spline3d.js';
+import { eventBus, Events } from '../src/core/eventBus.js';
+import { gameModeDirector } from '../src/modes/gameModes.js';
+import { CONFIG, GameModeId, WeaponId } from '../src/config/constants.js';
+
+const { STEP } = CONFIG.PHYSICS;
+const drive = { steer: 0, boost: false, brake: false };
+let destroyed;
+let off;
+
+function reset() {
+  playerVessel.reset();
+  obstacleManager.reset();
+  bossManager.reset();
+  weaponSystem.reset();
+  weaponSystem.setPrimaryWeapon(WeaponId.PLASMA_CANNONS);
+  weaponSystem.setSecondaryWeapon(WeaponId.SWARM_MISSILES);
+  physicsSystem.reset();
+}
+
+beforeEach(() => {
+  trackSpline.clearCustomTrack();
+  trackSpline.configureCircuit(0);
+  gameModeDirector.setMode(GameModeId.BOSS_GAUNTLET); // no rival grid around the car
+  obstacleManager.spawningEnabled = false;
+  reset();
+  step(2); // the car is on the road
+  destroyed = 0;
+  off = eventBus.on(Events.DRONE_DESTROYED, () => destroyed++);
+});
+afterEach(() => {
+  off();
+  gameModeDirector.setMode(GameModeId.GRAND_PRIX);
+  obstacleManager.spawningEnabled = true;
+  reset();
+});
+
+function step(count) {
+  for (let i = 0; i < count; i++) physicsSystem.step(STEP + 1e-9, drive, 0);
+}
+
+/** A drone in the car's lane that does not move. */
+function drone(ahead) {
+  const obs = obstacleManager.obstacles.find((o) => o.type === EntityType.CYBER_DRONE && !o.active);
+  const track = trackSpline.evaluateFrame(playerVessel.physics.s + ahead);
+  Object.assign(obs, { active: true, health: 1, patrolSpeed: 0, laneOffset: 0, x: track.position.x, y: track.position.y + 1.2, z: -(playerVessel.physics.s + ahead) });
+  return obs;
+}
+
+describe('shots hit what is in front of the car', () => {
+  it('the plasma cannon destroys a drone and the bolt is used up', () => {
+    const target = drone(45);
+    expect(weaponSystem.firePrimary(playerVessel)).toBe(true);
+    step(25);
+    expect(target.active).toBe(false);
+    expect(destroyed).toBe(1);
+    expect(weaponSystem.primaryPool.some((b) => b.active)).toBe(false);
+  });
+
+  it('only the railgun goes through a target to the next one', () => {
+    const shoot = (weapon) => {
+      reset();
+      step(2);
+      const targets = [drone(40), drone(50)];
+      weaponSystem.setPrimaryWeapon(weapon);
+      weaponSystem.firePrimary(playerVessel);
+      step(25);
+      return targets.filter((t) => !t.active).length;
+    };
+    expect(shoot(WeaponId.PLASMA_CANNONS)).toBe(1);
+    expect(shoot(WeaponId.HYPER_RAILGUN)).toBe(2);
+  });
+
+  it('a missile destroys the drone it was fired at', () => {
+    const target = drone(45);
+    weaponSystem.fireSecondary(playerVessel);
+    step(40);
+    expect(target.active).toBe(false);
+  });
+
+  it('a reused bolt does not hit what lies where its last flight ended', () => {
+    weaponSystem.firePrimary(playerVessel);
+    step(130); // flown out
+    const behind = drone(-8);
+    weaponSystem.firePrimary(playerVessel);
+    step(2);
+    expect(behind.active).toBe(true);
+  });
+
+  it('bolts damage the part of a boss that they pass under', () => {
+    bossManager.spawn(playerVessel.position.z);
+    bossManager.state = BossState.PHASE_1;
+    bossManager.leftGenHealth = 0;
+    bossManager.rightGenHealth = 0;
+    const before = bossManager.coreHealth;
+    for (let i = 0; i < 60; i++) {
+      weaponSystem.firePrimary(playerVessel);
+      step(1);
+      const track = trackSpline.evaluateFrame(playerVessel.physics.s + 48);
+      bossManager.position.set(track.position.x, track.position.y + 4.5, playerVessel.position.z - 48);
+    }
+    expect(bossManager.coreHealth).toBeLessThan(before);
+  });
+});
