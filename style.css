@@ -345,7 +345,6 @@ html, body {
   color: #fff;
   font: 600 clamp(12px, 1.2vh + .35vw, 23px)/1.15 var(--font-tech);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px #000a;
 }
 
 .hud-meta, .gauge-header { font-size: 1em; font-weight: 700; letter-spacing: .06em; color: #d3dfeb; }
@@ -477,7 +476,7 @@ html, body {
   white-space: pre-wrap;
   animation: message-in .16s ease-out;
 }
-.hud-message.is-warning { color: #1a0e00; background: var(--warn); border-color: var(--warn); text-shadow: none; }
+.hud-message.is-warning { color: #1a0e00; background: var(--warn); border-color: var(--warn); }
 #hud-gap-warning:not(.is-now) { color: var(--warn); background: #050b16e6; }
 .hud-message.is-quiet { font-size: 1.1em; font-weight: 600; }
 .hud-message-more { font-weight: 600; color: #d3dfeb; }
@@ -620,7 +619,7 @@ html, body {
   .race-countdown { top: 40%; font-size: 15vh; }
   .hud-corner.is-right { padding-left: 2em; }
   .hud-container .race-hud { padding-inline: 1em; margin-bottom: 6em; }
-  .run-card { top: 18em; right: 0; padding: 0 var(--edge-x) 0 2em; }
+  .run-card { top: 18em; right: 0; text-shadow: 0 1px 2px #000; padding: 0 var(--edge-x) 0 2em; }
   .hud-container .run-card::before { display: none; }
   .hud-container:has(#boss-hud:not(.hidden)) .run-card { display: none; }
 }
