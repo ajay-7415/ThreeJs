@@ -6,13 +6,14 @@
  * - WebGL context lost & restored event defense
  * - Lighting budget capped: Ambient + Hemisphere + Directional Key + 2 Dynamic Point Lights
  * - Photosensitivity-safe lightning atmospheric pulse clamping (< 0.12 Hz, smooth decay)
- * - Async shader pre-warming via renderer.compileAsync / compile
+ * - Shaders, models and pictures prepared behind the loading screen (shaderPrewarm.js)
  */
 
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { CONFIG } from '../config/constants.js';
+import { prewarmScene } from './shaderPrewarm.js';
 
 /** Brightest allowed RoomEnvironment light panel (linear) for the PMREM reflections. */
 const ENV_PANEL_MAX = 2;
@@ -130,14 +131,16 @@ export class RenderEngine {
     });
   }
 
-  async prewarmShaders(camera) {
+  /**
+   * Get everything in the scene ready to be drawn, see shaderPrewarm.js.
+   * @param {THREE.Camera} camera
+   * @param {THREE.WebGLRenderTarget|null} [target]  the buffer the scene is drawn into
+   * @param {(share: number) => void} [onProgress]  0..1
+   */
+  async prewarmShaders(camera, target = null, onProgress) {
     if (!this.renderer || !this.scene || !camera) return;
     try {
-      if (typeof this.renderer.compileAsync === 'function') {
-        await this.renderer.compileAsync(this.scene, camera);
-      } else if (typeof this.renderer.compile === 'function') {
-        this.renderer.compile(this.scene, camera);
-      }
+      await prewarmScene(this.renderer, this.scene, camera, target, onProgress);
     } catch (e) {
       console.warn('[RenderEngine] Shader pre-warm skipped:', e);
     }

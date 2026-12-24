@@ -252,6 +252,11 @@ export class PostProcessingEngine {
     }
   }
 
+  /** The buffer the 3D scene is drawn into, or null when it goes straight to the screen. */
+  get sceneTarget() {
+    return this.isEnabled && this.composer ? this.composer.readBuffer : null;
+  }
+
   setSize(width, height) {
     if (this.composer) {
       try {

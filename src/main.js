@@ -477,19 +477,9 @@ class GameEngine {
     await new Promise((r) => setTimeout(r, 80));
 
     updateProgress(90, 'PRE-WARMING GRAPHICS SHADERS (0-HITCH STANDARD)...');
-    try {
-      // Pre-warm materials with a 400ms safeguard timeout
-      const compilePromise = (renderEngine.renderer && renderEngine.renderer.compileAsync)
-        ? renderEngine.renderer.compileAsync(renderEngine.scene, cameraSystem.camera)
-        : Promise.resolve();
-
-      await Promise.race([
-        compilePromise,
-        new Promise((resolve) => setTimeout(resolve, 400))
-      ]);
-    } catch (e) {
-      console.warn('[ShaderPrewarm] Prewarm bypassed:', e);
-    }
+    await renderEngine.prewarmShaders(cameraSystem.camera, postProcessing.sceneTarget, (share) => {
+      if (this.loadingBar) this.loadingBar.style.width = `${90 + share * 9}%`;
+    });
 
     updateProgress(100, 'FLIGHT SYSTEMS ALL GREEN.');
     await new Promise((r) => setTimeout(r, 120));
@@ -825,9 +815,10 @@ class GameEngine {
     sceneRouter.update(rawDt);
 
     // 4. AAA Render Submission with ACES Tone Mapping & UnrealBloomPass
-    // The track editor is an opaque 2D screen: skip the 3D frame while it is open.
+    // The track editor and the loading screen cover the picture: skip the 3D frame behind them.
+    // While loading it would also stop to compile shaders one by one that are being prepared.
     if (renderEngine.renderer) renderEngine.renderer.info.reset();
-    if (!gameState.is(GameState.TRACK_EDITOR)) {
+    if (!gameState.is(GameState.TRACK_EDITOR) && !gameState.is(GameState.LOADING)) {
       postProcessing.render(renderEngine.renderer, renderEngine.scene, cameraSystem.camera);
     }
 
@@ -836,8 +827,8 @@ class GameEngine {
   }
 
   _monitorPerformance(rawDt) {
-    // The editor skips the 3D frame: its fast frames say nothing about the race's cost.
-    if (gameState.is(GameState.TRACK_EDITOR)) return;
+    // The editor and the loading screen skip the 3D frame: their frames say nothing about the race's cost.
+    if (gameState.is(GameState.TRACK_EDITOR) || gameState.is(GameState.LOADING)) return;
     if (!this.quality.sample(rawDt)) return;
     this._applyQuality();
     console.info(`[AdaptiveQuality] Now at tier: ${this._tier.id}`);
