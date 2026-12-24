@@ -28,6 +28,9 @@ const MAX_PRIMARY_BOLTS = 48;
 const MAX_SWARM_MISSILES = 16;
 const MAX_PULSE_MINES = 8;
 
+/** Metres from the middle of the road: `d` of a rival, `laneOffset` of traffic (its `x` is a world position). */
+const laneOf = (target) => target.d ?? target.laneOffset ?? target.x;
+
 export class WeaponSystem {
   constructor() {
     this.root = new THREE.Group();
@@ -308,7 +311,7 @@ export class WeaponSystem {
 
     if (this.secondaryWeaponId === WeaponId.SWARM_MISSILES) {
       // Launch 2 Salvo Homing Micro-Missiles
-      const targetD = this.lockedTarget ? (this.lockedTarget.d || this.lockedTarget.x || 0) : d;
+      const targetD = this.lockedTarget ? laneOf(this.lockedTarget) : d;
       this._spawnMissile(s + 2.0, d - 0.8, h + 0.6, targetD, spec);
       this._spawnMissile(s + 2.0, d + 0.8, h + 0.6, targetD, spec);
       eventBus.emit(Events.FLOATING_TEXT, 'SWARM MISSILES AWAY!', '#ffaa00');
@@ -440,7 +443,7 @@ export class WeaponSystem {
 
       const ds = (t.s !== undefined ? t.s : -t.z) - playerS;
       if (ds > 5.0 && ds < this.lockRange) {
-        const dd = Math.abs((t.d !== undefined ? t.d : t.x) - playerD);
+        const dd = Math.abs(laneOf(t) - playerD);
         if (dd < 5.5 && ds < closestDist) {
           closestDist = ds;
           closestTarget = t;

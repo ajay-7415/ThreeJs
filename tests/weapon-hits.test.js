@@ -134,3 +134,18 @@ describe('which target a shot takes', () => {
     expect(behind.health).toBe(2);
   });
 });
+
+describe('homing missiles', () => {
+  it('lock on to a target in the lane, and fly to it, where the road is off the world axis', () => {
+    let s = 200;
+    while (Math.abs(trackSpline.evaluateFrame(s).position.x) < 12) s += 5;
+    const target = drone(0, 3);
+    target.z = -(s + 40);
+    target.x = trackSpline.evaluateFrame(s + 40).position.x + 3;
+    const car = { physics: { s, d: 0, h: 0 }, position: playerVessel.position, meshGroup: playerVessel.meshGroup };
+    weaponSystem.update(STEP, car, obstacleManager.obstacles);
+    expect(weaponSystem.lockedTarget).toBe(target);
+    weaponSystem.fireSecondary(car);
+    expect(weaponSystem.missilePool[0].targetD).toBe(3);
+  });
+});
