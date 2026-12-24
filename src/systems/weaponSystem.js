@@ -285,7 +285,7 @@ export class WeaponSystem {
         b.piercing = !!spec.piercing;
         b.chainRadius = spec.chainRadius || 0;
         b.latVel = latVel || 0;
-        b.life = 1.8;
+        b.life = spec.range ? spec.range / b.speed : 1.8;
         trackSpline.trackToWorldSpace(s, d, h, b.mesh.position); // the hit-test sweeps from here
 
         if (type === WeaponId.HYPER_RAILGUN) {

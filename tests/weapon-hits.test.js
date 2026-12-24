@@ -336,3 +336,24 @@ describe('choosing a weapon', () => {
     expect(owned).toContain(drill.objective.weaponId);
   });
 });
+
+describe('range', () => {
+  /** How far ahead of the start of its flight a shot of this weapon goes out (m). */
+  const flight = (weapon) => {
+    reset();
+    step(2);
+    weaponSystem.setPrimaryWeapon(weapon);
+    weaponSystem.firePrimary(playerVessel);
+    const bolt = weaponSystem.primaryPool[0];
+    const from = bolt.s;
+    while (bolt.active) step(1);
+    return bolt.s - from;
+  };
+
+  it('the Tesla arc is short to mid range, but still reaches a boss from a boosting car', () => {
+    const { projectileSpeed, range } = CONFIG.WEAPONS[WeaponId.ARC_LIGHTNING];
+    const arc = flight(WeaponId.ARC_LIGHTNING);
+    expect(arc).toBeLessThan(flight(WeaponId.PLASMA_CANNONS) / 2 + 1);
+    expect((range / projectileSpeed) * (projectileSpeed - CONFIG.PHYSICS.BOOST_SPEED)).toBeGreaterThan(bossManager.targetZDistance);
+  });
+});

@@ -596,6 +596,7 @@ export const CONFIG = {
       heatPerShot: 16,
       damage: 1.7,
       projectileSpeed: 230,
+      range: 170, // m along the road; from a boosting car that is just enough for a boss
       chainRadius: 12.0,
       color: 0x9933ff
     },
