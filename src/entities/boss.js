@@ -155,6 +155,8 @@ export class BossManager {
 
     this.maxGenHealth = this.currentModel.maxGenHealth || 15;
     this.maxCoreHealth = this.currentModel.maxCoreHealth || 40;
+    // the models carry their shield generators at different widths
+    this.genOffset = Math.abs(this.currentModel.leftGenGroup?.position.x ?? 8.5);
   }
 
   spawn(startZ, bossId = null) {
@@ -228,23 +230,23 @@ export class BossManager {
 
     if (part === 'left_gen' && this.leftGenHealth > 0) {
       this.leftGenHealth = Math.max(0, this.leftGenHealth - amount);
-      particleSystem.spawnExplosion(this.position.x - 8.5, this.position.y + 1.4, this.position.z, 8);
+      particleSystem.spawnExplosion(this.position.x - this.genOffset, this.position.y + 1.4, this.position.z, 8);
       proceduralAudio.playBossHit?.();
 
       if (this.leftGenHealth === 0) {
         if (this.currentModel.leftDome) this.currentModel.leftDome.visible = false;
-        particleSystem.spawnExplosion(this.position.x - 8.5, this.position.y + 1.4, this.position.z, 35);
+        particleSystem.spawnExplosion(this.position.x - this.genOffset, this.position.y + 1.4, this.position.z, 35);
         eventBus.emit(Events.SHAKE_CAMERA, 0.45);
         this._checkPhaseTransition();
       }
     } else if (part === 'right_gen' && this.rightGenHealth > 0) {
       this.rightGenHealth = Math.max(0, this.rightGenHealth - amount);
-      particleSystem.spawnExplosion(this.position.x + 8.5, this.position.y + 1.4, this.position.z, 8);
+      particleSystem.spawnExplosion(this.position.x + this.genOffset, this.position.y + 1.4, this.position.z, 8);
       proceduralAudio.playBossHit?.();
 
       if (this.rightGenHealth === 0) {
         if (this.currentModel.rightDome) this.currentModel.rightDome.visible = false;
-        particleSystem.spawnExplosion(this.position.x + 8.5, this.position.y + 1.4, this.position.z, 35);
+        particleSystem.spawnExplosion(this.position.x + this.genOffset, this.position.y + 1.4, this.position.z, 35);
         eventBus.emit(Events.SHAKE_CAMERA, 0.45);
         this._checkPhaseTransition();
       }
@@ -451,14 +453,14 @@ export class BossManager {
     }
 
     if (this.leftGenHealth > 0) {
-      this._colliderLeft.x = this.position.x - 8.5;
+      this._colliderLeft.x = this.position.x - this.genOffset;
       this._colliderLeft.y = this.position.y + 1.4;
       this._colliderLeft.z = this.position.z + 1;
       this._activeColliders.push(this._colliderLeft);
     }
 
     if (this.rightGenHealth > 0) {
-      this._colliderRight.x = this.position.x + 8.5;
+      this._colliderRight.x = this.position.x + this.genOffset;
       this._colliderRight.y = this.position.y + 1.4;
       this._colliderRight.z = this.position.z + 1;
       this._activeColliders.push(this._colliderRight);
