@@ -14,7 +14,7 @@ function worldBox(root) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => {
-    if (o.isMesh && o.visible) box.expandByObject(o);
+    if (o.isMesh && o.visible) box.expandByObject(o, true); // by vertex: a tilted wheel has no axis-aligned box
   });
   return box;
 }

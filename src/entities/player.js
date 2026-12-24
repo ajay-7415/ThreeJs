@@ -21,6 +21,7 @@ import {
   computeEffectiveShipStats
 } from './vehicles/vehicleCatalog.js';
 import { CockpitInterior } from './vehicles/cockpitBuilder.js';
+import { travelUniform } from './vehicles/carSurface.js';
 import { VehiclePhysics } from '../systems/vehiclePhysics.js';
 import {
   createHexShieldMaterial,
@@ -34,6 +35,10 @@ import { telemetryMonitor } from '../core/telemetryMonitor.js';
 
 /** Share of the car's height lost per unit of suspension compression (at most 0.45 on landing). */
 const SQUASH = 0.6;
+/** Brake lights against normal tail lights. */
+const BRAKE_GLOW = 2.1;
+/** City lights sliding over the paint: lights per metre driven, about one a second. */
+const LIGHT_TRAVEL = 0.013;
 /** Height of the car's origin above the road (m). */
 const RIDE_HEIGHT = 0.45;
 
@@ -464,9 +469,10 @@ export class PlayerVessel {
       // Throttle exhaust flame cones
       for (let i = 0; i < this.currentHypercar.thrusterFlames.length; i++) {
         const flame = this.currentHypercar.thrusterFlames[i];
-        const boostScale = this.isBoosting ? 2.4 : (this.forwardVelocity / 75.0);
+        const boostScale = this.isBoosting ? 1.9 : Math.min(1.0, this.forwardVelocity / 90.0);
         flame.scale.set(1.0, 1.0, Math.max(0.2, boostScale));
       }
+      this._updateCarLights(rawDt);
     }
 
     // Update Cockpit Interior (HUD, shift lights, yoke)
@@ -503,6 +509,17 @@ export class PlayerVessel {
       }
     }
 
+  }
+
+  /** Brake lights and the light on the road. */
+  _updateCarLights(rawDt) {
+    const { surfaceMat, underglowMat } = this.currentHypercar.materials;
+    const brake = surfaceMat.uniforms.uBrake;
+    brake.value += ((this.isBraking ? BRAKE_GLOW : 1) - brake.value) * (1 - Math.exp(-18 * rawDt));
+    underglowMat.uniforms.uBrake.value = brake.value;
+    const height = Math.max(0, this.physics.h + this.physics.rampHeight);
+    underglowMat.uniforms.uStrength.value = 1 / (1 + 2.5 * height); // it belongs on the road, not in the air
+    travelUniform.value = (travelUniform.value + this.forwardVelocity * rawDt * LIGHT_TRAVEL) % 1;
   }
 
   updateHangar(dt) {

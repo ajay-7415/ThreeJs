@@ -390,9 +390,14 @@ export const ExhaustFlameShader = {
   },
   vertexShader: `
     varying vec2 vUv;
+    varying vec3 vNormalV;
+    varying vec3 vView;
     void main() {
       vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vNormalV = normalMatrix * normal;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vView = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
     }
   `,
   fragmentShader: `
@@ -401,22 +406,19 @@ export const ExhaustFlameShader = {
     uniform vec3 uOuterColor;
     uniform float uThrust;
     varying vec2 vUv;
+    varying vec3 vNormalV;
+    varying vec3 vView;
 
     void main() {
+      // Thin at the outline and thick in the middle, like a volume of gas
       float axial = vUv.y;
-      float radial = abs(vUv.x - 0.5) * 2.0;
-      float diamond = abs(sin(axial * 18.0 - uTime * 35.0));
-      float coneFade = (1.0 - axial) * smoothstep(1.0, 0.1, radial);
-      float intensity = coneFade * (0.65 + 0.35 * diamond) * (0.6 + uThrust * 0.8);
-
-      vec3 col = mix(uOuterColor, uInnerColor, clamp(coreFactor(axial, radial) + diamond * 0.35, 0.0, 1.0));
-      // the flame adds to what is behind it, which from the chase camera is the car itself
-      gl_FragColor = vec4(col * 0.8, clamp(intensity, 0.0, 0.6));
+      float body = pow(abs(dot(normalize(vNormalV), normalize(vView))), 1.5);
+      float diamond = 0.8 + 0.2 * sin(axial * 22.0 - uTime * 9.0);
+      float intensity = body * pow(1.0 - axial, 1.6) * diamond * (0.5 + uThrust * 0.5);
+      vec3 col = mix(uOuterColor, uInnerColor, 0.55 * body * pow(1.0 - axial, 5.0));
+      gl_FragColor = vec4(col, clamp(intensity, 0.0, 0.8));
     }
-  `.replace(
-    'coreFactor(axial, radial)',
-    '((1.0 - axial * 0.7) * (1.0 - radial))'
-  )
+  `
 };
 
 // ============================================================================
@@ -534,7 +536,7 @@ export function createExhaustFlameMaterial(outerHex = 0x00f0ff, innerHex = 0xfff
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide
+    side: THREE.FrontSide
   });
   mat.uniforms.uOuterColor.value.setHex(outerHex);
   mat.uniforms.uInnerColor.value.setHex(innerHex);
