@@ -72,6 +72,7 @@ export class WeaponSystem {
     this.lanceMesh.visible = false;
     this.root.add(this.lanceMesh);
     this.lanceActiveTimer = 0;
+    this.lanceHitBoss = false; // this shot has already hurt the boss
 
     // Projectile Pools
     this.primaryPool = [];
@@ -324,6 +325,7 @@ export class WeaponSystem {
     } else if (this.secondaryWeaponId === WeaponId.PHASE_LANCE) {
       // Fire Continuous Antimatter Lane Beam
       this.lanceActiveTimer = 0.55;
+      this.lanceHitBoss = false;
       this.lanceMesh.position.set(playerVessel.position.x, playerVessel.position.y + 0.35, playerVessel.position.z);
       this.lanceMesh.quaternion.copy(playerVessel.meshGroup.quaternion);
       this.lanceMesh.visible = true;

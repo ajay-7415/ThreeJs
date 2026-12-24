@@ -8,8 +8,10 @@
  */
 
 import { clearance } from './hitShapes.js';
-import { CONFIG } from '../config/constants.js';
+import * as THREE from 'three';
+import { CONFIG, WeaponId } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
+import { trackSpline } from '../math/spline3d.js';
 import { playerVessel } from '../entities/player.js';
 import { obstacleManager, EntityType } from '../entities/obstacles.js';
 import { particleSystem } from '../entities/particles.js';
@@ -34,6 +36,10 @@ export const PICKUP_BOOST = Object.freeze({ PAD: 30, ORB: 6, OVERTAKE: 4, GRAZE:
 /** Hitbox of the player's car against traffic, relative to its radius: forgiving, and slimmer mid-dodge. */
 const HITBOX_SCALE = 0.85;
 const DODGE_HITBOX_SCALE = 0.6;
+
+/** Half the width of the phase lance's beam that counts for a hit (m). */
+const LANCE_RADIUS = 0.6;
+const _beamPoint = new THREE.Vector3();
 
 /** Share of a grid rival's shield (of 100) that one point of weapon damage takes: a mine (4) breaks a full one. */
 const RIVAL_SHIELD_PER_DAMAGE = 25;
@@ -317,6 +323,7 @@ class PhysicsSystem {
     this._checkProjectileHits(weaponSystem.primaryPool);
     this._checkProjectileHits(weaponSystem.missilePool);
     this._checkMines();
+    if (weaponSystem.lanceActiveTimer > 0) this._checkLance();
 
     // --- D. Boss Attacks vs Player Vessel ---
     if (bossManager.state === BossState.PHASE_1 || bossManager.state === BossState.PHASE_2) {
@@ -391,13 +398,17 @@ class PhysicsSystem {
       const reach = b.radius + col.radius;
       if (bdx * bdx + bdz * bdz >= reach * reach) continue;
 
-      bossManager.takeDamage(col.part, b.damage);
-      playerVessel.rechargeEmp(6);
-      this.triggerHitStop(0.025);
-      eventBus.emit(Events.HIT_MARKER);
+      this._damageBoss(col.part, b.damage);
       return true;
     }
     return false;
+  }
+
+  _damageBoss(part, damage) {
+    bossManager.takeDamage(part, damage);
+    playerVessel.rechargeEmp(6);
+    this.triggerHitStop(0.025);
+    eventBus.emit(Events.HIT_MARKER);
   }
 
   /** @returns {boolean} whether the shot is used up; a piercing one flies on */
@@ -420,6 +431,36 @@ class PhysicsSystem {
     if (!nearest) return false;
     this._damageObstacle(nearest, b.damage, x, y, z);
     return true;
+  }
+
+  /** The phase lance follows the road in the car's lane, at the height the car has over it, like the bolts do. */
+  _checkLance() {
+    const { damage, range } = CONFIG.WEAPONS[WeaponId.PHASE_LANCE];
+    const { s, d, h } = playerVessel.physics;
+    for (let j = 0; j < obstacleManager.obstacles.length; j++) {
+      const obs = obstacleManager.obstacles[j];
+      const ahead = playerVessel.position.z - obs.z;
+      if (!obs.active || ahead < 0 || ahead > range) continue;
+      trackSpline.trackToWorldSpace(s + ahead, d, h + 0.35, _beamPoint);
+      if (Math.hypot(obs.x - _beamPoint.x, obs.y - _beamPoint.y) >= LANCE_RADIUS + obs.radius) continue;
+      this._damageObstacle(obs, damage, obs.x, obs.y, obs.z);
+    }
+
+    // A boss survives the beam, so it is hurt once per shot instead of on every step.
+    if (weaponSystem.lanceHitBoss) return;
+    if (bossManager.state !== BossState.PHASE_1 && bossManager.state !== BossState.PHASE_2) return;
+    const colliders = bossManager.getColliders();
+    for (let k = 0; k < colliders.length; k++) {
+      const col = colliders[k];
+      if (col.part === 'core' && bossManager.state === BossState.PHASE_1) continue; // shielded: the beam waits for a generator
+      const ahead = playerVessel.position.z - col.z;
+      if (ahead < 0 || ahead > range) continue;
+      trackSpline.trackToWorldSpace(s + ahead, d, h, _beamPoint);
+      if (Math.abs(col.x - _beamPoint.x) >= LANCE_RADIUS + col.radius) continue; // height does not count, as for bolts
+      weaponSystem.lanceHitBoss = true;
+      this._damageBoss(col.part, damage);
+      return;
+    }
   }
 
   /** An armed mine goes off when a car or drone comes into its blast radius, and hits everything in it. */

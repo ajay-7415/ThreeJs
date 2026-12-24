@@ -221,3 +221,60 @@ describe('pulse mines', () => {
     expect(weaponSystem.minePool[0].h).toBeCloseTo(deck + 0.15);
   });
 });
+
+describe('the phase lance', () => {
+  const fire = () => {
+    weaponSystem.setSecondaryWeapon(WeaponId.PHASE_LANCE);
+    expect(weaponSystem.fireSecondary(playerVessel)).toBe(true);
+  };
+
+  it('destroys everything in the lane up to its range, and nothing beside or beyond it', () => {
+    const inLane = [drone(30), place(EntityType.BARRICADE, 70), place(EntityType.RIVAL_CAR, 110)];
+    const safe = [drone(50, 8), drone(200)];
+    fire();
+    step(3);
+    expect(inLane.map((o) => o.active)).toEqual([false, false, false]);
+    expect(safe.map((o) => o.active)).toEqual([true, true]);
+    expect(destroyed).toBe(3);
+  });
+
+  it('stops doing damage when the beam goes out', () => {
+    fire();
+    step(40);
+    const late = drone(40);
+    step(3);
+    expect(late.active).toBe(true);
+  });
+
+  it('is off after a restart', () => {
+    fire();
+    weaponSystem.reset();
+    const target = drone(40);
+    step(3);
+    expect(target.active).toBe(true);
+  });
+
+  it('damages a boss once per shot, and not while the core is shielded', () => {
+    const { damage } = CONFIG.WEAPONS[WeaponId.PHASE_LANCE];
+    /** The boss stays ahead with the given part over the lane while the beam burns. */
+    const burn = (offset) => {
+      fire();
+      for (let i = 0; i < 40; i++) {
+        const track = trackSpline.evaluateFrame(playerVessel.physics.s + 78);
+        bossManager.position.set(track.position.x - offset, track.position.y + 4.5, playerVessel.position.z - 78);
+        step(1);
+      }
+      weaponSystem.secondaryCooldown = 0;
+    };
+    bossManager.spawn(playerVessel.position.z);
+    bossManager.state = BossState.PHASE_1;
+    burn(0);
+    expect(bossManager.coreHealth).toBe(bossManager.maxCoreHealth);
+    burn(-8.5);
+    expect(bossManager.leftGenHealth).toBe(bossManager.maxGenHealth - damage);
+    bossManager.leftGenHealth = bossManager.rightGenHealth = 0;
+    bossManager.state = BossState.PHASE_2;
+    burn(0);
+    expect(bossManager.coreHealth).toBe(bossManager.maxCoreHealth - damage);
+  });
+});
