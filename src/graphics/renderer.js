@@ -94,15 +94,11 @@ export class RenderEngine {
     this.keyLight = new THREE.DirectionalLight(initPalette.sun, this.baseKeyIntensity);
     this.keyLight.position.set(14, 32, 22);
 
-    // 1 pooled dynamic point light following player thrusters / muzzle flash
-    this.playerLight = new THREE.PointLight(0x00ffff, 2.2, 26, 1.8);
-    this.playerLight.position.set(0, 2, -2);
-
     // 1 pooled dynamic point light for nearby boss / portal / EMP energy pulses
     this.bossLight = new THREE.PointLight(0xff0055, 0.0, 55, 1.4);
     this.bossLight.position.set(0, 8, -40);
 
-    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.playerLight, this.bossLight);
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.bossLight);
 
     this._bindEvents();
     this._setupContextRecovery();
@@ -150,7 +146,6 @@ export class RenderEngine {
   applyQuality(tier) {
     this.qualityTier = tier.id;
     this.setDPR(Math.min(window.devicePixelRatio || 1, tier.maxDpr));
-    if (this.playerLight) this.playerLight.intensity = tier.playerLight;
   }
 
   setExposure(exposureValue = 1.15) {
