@@ -32,6 +32,33 @@ function createDotTexture() {
   return texture;
 }
 
+/** Distance from the camera (m) at which a particle is gone, and at which it is fully there. */
+const NEAR_FADE = [4.5, 9];
+/** Largest dot, as a share of the picture's height. */
+const MAX_DOT = 0.045;
+
+/**
+ * Additive dots that never cover the view: the road behind the car runs straight into the
+ * camera, so without this every spark ends as a blurred ball in front of it.
+ * @param {THREE.PointsMaterialParameters} parameters
+ */
+function createDotMaterial(parameters) {
+  const material = new THREE.PointsMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...parameters });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('#include <logdepthbuf_vertex>', `
+        vNear = smoothstep(${NEAR_FADE[0].toFixed(1)}, ${NEAR_FADE[1].toFixed(1)}, -mvPosition.z);
+        gl_PointSize = vNear > 0.0 ? min(gl_PointSize, scale * ${(MAX_DOT * 2).toFixed(3)}) : 0.0;
+        #include <logdepthbuf_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vNear;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vNear;');
+  };
+  material.customProgramCacheKey = () => 'near-faded-dots';
+  return material;
+}
+
 /** Colours for `burst`. */
 export const BurstColor = Object.freeze({
   EXPLOSION: new THREE.Color(0xffaa00),
@@ -90,15 +117,7 @@ class ParticleSystem {
     // 1. Thrusters
     this.thrustGeo.setAttribute('position', new THREE.BufferAttribute(this.thrustPos, 3));
     this.thrustGeo.setAttribute('color', new THREE.BufferAttribute(this.thrustColor, 3));
-    const thrustMat = new THREE.PointsMaterial({
-      size: 0.6,
-      map,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
+    const thrustMat = createDotMaterial({ size: 0.3, map, vertexColors: true, opacity: 0.85 });
     this.thrustPoints = new THREE.Points(this.thrustGeo, thrustMat);
     this.thrustPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
     this.root.add(this.thrustPoints);
@@ -130,15 +149,7 @@ class ParticleSystem {
     }
     this.expGeo.setAttribute('position', new THREE.BufferAttribute(this.expPos, 3));
     this.expGeo.setAttribute('color', new THREE.BufferAttribute(this.expColor, 3));
-    const expMat = new THREE.PointsMaterial({
-      vertexColors: true,
-      map,
-      size: 1.1,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
+    const expMat = createDotMaterial({ size: 0.5, map, vertexColors: true, opacity: 0.95 });
     this.expPoints = new THREE.Points(this.expGeo, expMat);
     this.expPoints.frustumCulled = false; // live particles move anywhere; the bounds would be stale
     this.expPoints.visible = false; // drawn only while something is alive
