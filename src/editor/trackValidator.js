@@ -12,7 +12,7 @@
  *  - self-intersection (XZ spatial hash over spline samples; enough vertical clearance = overpass)
  *  - feature zones: range, length rules, the runtime's feature-free launch grid, illegal overlaps
  *    (e.g. ramp inside a tunnel, pit inside a split), crowding, finish-line obstruction,
- *    blocked ramp landings
+ *    blocked ramp landings, gaps that cannot be jumped (length, take-off and landing road)
  *  - spawn grid straightness / slope
  *
  * Pure logic: no DOM, no Three.js.
@@ -70,7 +70,13 @@ export const VALIDATION_RULES = Object.freeze({
   FINISH_CLEAR: 40,
   FEATURE_MIN_GAP: 10,
   /** Ramp landings are checked at cruise speed: faster cars fly further, over whatever follows. */
-  LANDING_SPEED: CONFIG.PHYSICS.BASE_SPEED
+  LANDING_SPEED: CONFIG.PHYSICS.BASE_SPEED,
+  /** Clear road before a gap: half a second at cruising speed to jump from. */
+  GAP_TAKEOFF: 25,
+  /** Clear road behind a gap, for landing and for cars put back after a fall. */
+  GAP_LANDING: 20,
+  /** Road between two gaps: landing from a boosted jump, then time to see and take the next one. */
+  GAP_SPACING: 200
 });
 
 /**
@@ -85,11 +91,15 @@ const OVERLAP_RULES = Object.freeze({
   'boost|tunnel': 'ok',
   'ice|split': 'ok',
   'boost|split': 'ok',
-  'boost|ice': 'warning'
+  'boost|ice': 'warning',
+  'gap|ice': 'warning'         // as launching off ice
 });
 
 /** Zone types a ramp landing must not touch. */
-const LANDING_BLOCKERS = new Set(['ramp', 'tunnel', 'split', 'pit']);
+const LANDING_BLOCKERS = new Set(['ramp', 'tunnel', 'split', 'pit', 'gap']);
+
+/** Zone types that leave the car in the air or above the road, so it cannot jump right behind them. */
+const TAKEOFF_BLOCKERS = new Set(['ramp', 'split']);
 
 /**
  * @param {FeatureType} a
@@ -168,7 +178,7 @@ export function validateFeatureZones(zones, totalLength, opts = {}) {
         `${name} is ${fmt(len)} m long; ${z.type} must be ${rule.min}–${rule.max} m`, z.startS, at);
     }
     if (closed && z.endS > totalLength - R.FINISH_CLEAR && z.endS <= totalLength) {
-      if (z.type === 'ramp' || z.type === 'split' || z.type === 'pit') {
+      if (z.type === 'ramp' || z.type === 'split' || z.type === 'pit' || z.type === 'gap') {
         push(issues, 'error', 'FINISH_OBSTRUCTED',
           `${name} ends within ${R.FINISH_CLEAR} m of the finish line`, z.endS, at);
       } else if (z.type === 'tunnel') {
@@ -231,7 +241,45 @@ export function validateFeatureZones(zones, totalLength, opts = {}) {
       }
     }
   }
+  checkGaps(zones, totalLength, closed, issues);
   return issues;
+}
+
+/**
+ * Every gap needs road to jump from and to land on, also across the finish line of a loop.
+ * @param {ReadonlyArray<FeatureZone>} zones
+ * @param {number} totalLength
+ * @param {boolean} closed
+ * @param {TrackIssue[]} issues
+ */
+function checkGaps(zones, totalLength, closed, issues) {
+  const { GAP_TAKEOFF, GAP_LANDING, GAP_SPACING } = VALIDATION_RULES;
+  /** Road from the end of `a` to the start of `b`, driving forwards. @param {FeatureZone} a @param {FeatureZone} b */
+  const road = (a, b) => (b.startS >= a.endS || !closed ? b.startS - a.endS : b.startS - a.endS + totalLength);
+  zones.forEach((gap, i) => {
+    if (gap.type !== 'gap') return;
+    zones.forEach((z, j) => {
+      if (j === i || (z.startS < gap.endS && z.endS > gap.startS)) return; // overlaps are reported above
+      const at = { featureIndex: i, otherIndex: j };
+      const after = road(gap, z);
+      if (z.type === 'gap') {
+        if (after >= 0 && after < GAP_SPACING) {
+          push(issues, 'error', 'GAP_TOO_CLOSE',
+            `the gap at ${fmt(z.startS)} m comes ${fmt(after)} m after another (minimum ${GAP_SPACING} m)`, z.startS, at);
+        }
+        return;
+      }
+      const before = road(z, gap);
+      if (TAKEOFF_BLOCKERS.has(z.type) && before >= 0 && before < GAP_TAKEOFF) {
+        push(issues, 'error', 'GAP_TAKEOFF_BLOCKED',
+          `the gap at ${fmt(gap.startS)} m has ${fmt(before)} m of road after the ${z.type} to jump from (minimum ${GAP_TAKEOFF} m)`, gap.startS, at);
+      }
+      if (LANDING_BLOCKERS.has(z.type) && after >= 0 && after < GAP_LANDING) {
+        push(issues, 'error', 'GAP_LANDING_BLOCKED',
+          `the gap at ${fmt(gap.startS)} m lands on a ${z.type} (needs ${GAP_LANDING} m of road behind it)`, gap.endS, at);
+      }
+    });
+  });
 }
 
 /**

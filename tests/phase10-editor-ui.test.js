@@ -46,7 +46,7 @@ describe('TrackEditorView', () => {
     const { view } = mountEditor();
     const root = document.getElementById('track-editor');
     expect(root).not.toBeNull();
-    expect(root.querySelectorAll('.te-feature-btn')).toHaveLength(6);
+    expect(root.querySelectorAll('.te-feature-btn')).toHaveLength(7);
     expect(document.getElementById('te-name').value).toBe('NEW CIRCUIT');
     expect(root.querySelector('[role="status"]')).not.toBeNull();
     expect(view.el.badge.textContent).toMatch(/READY/);

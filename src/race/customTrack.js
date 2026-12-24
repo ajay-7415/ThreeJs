@@ -7,7 +7,9 @@
  * geometry rather than the (editable) name.
  */
 
-import { buildSplinePoints, sanitizeTrackDef } from '../editor/trackSchema.js';
+import { FEATURE_TYPES, buildSplinePoints, sanitizeTrackDef } from '../editor/trackSchema.js';
+import { TrackSampler } from '../editor/trackGeometry.js';
+import { validateFeatureZones } from '../editor/trackValidator.js';
 
 /** Prefix that marks circuit ids of custom tracks ('custom:1a2b3c4d'). */
 export const CUSTOM_ID_PREFIX = 'custom:';
@@ -34,9 +36,8 @@ export function customTrackId(def) {
     mix(p.z);
     mix(p.bank || 0);
   }
-  const types = ['ramp', 'tunnel', 'split', 'pit', 'ice', 'boost'];
   for (const z of def.featureZones) {
-    mix(types.indexOf(z.type));
+    mix(FEATURE_TYPES.indexOf(z.type));
     mix(z.startS);
     mix(z.endS);
     mix(z.height ?? z.upperY ?? z.side ?? z.grip ?? z.strength ?? 0);
@@ -67,5 +68,10 @@ export function prepareCustomTrack(raw) {
   const res = sanitizeTrackDef(raw);
   if (!res.ok) return { ok: false, error: res.error.message };
   if (!res.value.closed) return { ok: false, error: 'Only closed loops can be raced. Close the track in the editor first.' };
+  // Share codes and stored tracks may never have been through the editor's checks.
+  const zones = res.value.featureZones;
+  const badGap = validateFeatureZones(zones, new TrackSampler(res.value).totalLength)
+    .find((i) => i.severity === 'error' && [i.featureIndex, i.otherIndex].some((k) => k !== undefined && zones[k].type === 'gap'));
+  if (badGap) return { ok: false, error: `This track has a gap that cannot be raced: ${badGap.message}.` };
   return { ok: true, def: res.value, id: customTrackId(res.value) };
 }

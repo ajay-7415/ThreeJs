@@ -102,7 +102,7 @@ describe('Phase 9 editor — share codec', () => {
     const track = makeOvalTrack();
     track.controlPoints[2].bank = 0.31;
     track.controlPoints[5].bank = -0.2;
-    track.featureZones.push({ type: 'ice', startS: 1350, endS: 1450, grip: 0.7 });
+    track.featureZones.push({ type: 'ice', startS: 1350, endS: 1450, grip: 0.7 }, { type: 'gap', startS: 1480, endS: 1501 });
     track.name = 'ネオン 東京 ⚡';
     const a = await encodeTrack(track);
     const d = await decodeTrack(a.value);

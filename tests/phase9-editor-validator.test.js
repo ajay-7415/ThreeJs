@@ -225,6 +225,24 @@ describe('Phase 9 editor — feature zone rules', () => {
     ])).toEqual(['FEATURE_TOO_CLOSE']);
   });
 
+  it('refuses gaps that cannot be jumped', () => {
+    const gap = { type: 'gap', startS: 600, endS: 621 };
+    const codes = (...zones) => validateFeatureZones([gap, ...zones], 2000).filter((i) => i.severity === 'error').map((i) => i.code);
+    expect(codes()).toEqual([]);
+    expect(codes({ type: 'gap', startS: 1000, endS: 1040 })).toEqual(['FEATURE_LENGTH']); // too wide
+    expect(codes({ type: 'gap', startS: 1970, endS: 1991 })).toContain('FINISH_OBSTRUCTED');
+    expect(codes({ type: 'split', startS: 400, endS: 580 })).toEqual(['GAP_TAKEOFF_BLOCKED']);
+    expect(codes({ type: 'split', startS: 400, endS: 570 })).toEqual([]);
+    expect(codes({ type: 'pit', startS: 630, endS: 760, side: 1 })).toEqual(['GAP_LANDING_BLOCKED']);
+    expect(codes({ type: 'ramp', startS: 490, endS: 550 })).toEqual(['RAMP_LANDING_BLOCKED']);
+    expect(codes({ type: 'gap', startS: 800, endS: 821 })).toEqual(['GAP_TOO_CLOSE']);
+    expect(codes({ type: 'gap', startS: 821, endS: 842 })).toEqual([]);
+    expect(codes({ type: 'tunnel', startS: 500, endS: 700 })).toEqual(['FEATURE_CONFLICT']);
+    // around the finish line: 1939 to 125 is 186 m of road
+    expect(validateFeatureZones([{ type: 'gap', startS: 125, endS: 146 }, { type: 'gap', startS: 1918, endS: 1939 }], 2000).map((i) => i.code))
+      .toEqual(['GAP_TOO_CLOSE']);
+  });
+
   it('keeps ramp landings clear, using the runtime ballistic model', () => {
     const std = rampLandingLength({ type: 'ramp', startS: 0, endS: 1, mega: false });
     const mega = rampLandingLength({ type: 'ramp', startS: 0, endS: 1, mega: true });

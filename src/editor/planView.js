@@ -19,7 +19,8 @@ export const FEATURE_COLORS = Object.freeze({
   split: '#00a2ff',
   pit: '#00ff66',
   ice: '#bfefff',
-  boost: '#ff007f'
+  boost: '#ff007f',
+  gap: '#ff3333'
 });
 
 const SAMPLE_STEP = 6;

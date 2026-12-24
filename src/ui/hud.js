@@ -9,7 +9,7 @@
  */
 
 import { eventBus, Events } from '../core/eventBus.js';
-import { jumpReach } from '../systems/vehiclePhysics.js';
+import { jumpReach } from '../systems/jumpReach.js';
 import { trackSpline } from '../math/spline3d.js';
 import { saveSystem } from '../core/save.js';
 import { seededRng } from '../core/rng.js';

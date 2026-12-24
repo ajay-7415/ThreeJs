@@ -22,7 +22,7 @@
  *   featureCount        : varint
  *   feature             : type u8, startS varint (dm), length varint (dm), params, label (u8 len + UTF-8)
  *                         ramp: height u8 (dm), mega u8 | split: upperY u8 (dm) | pit: side u8 (0 = -1, 1 = +1)
- *                         ice: grip u8 (x100) | boost: strength u8 (x100) | tunnel: none
+ *                         ice: grip u8 (x100) | boost: strength u8 (x100) | tunnel, gap: none
  *
  * All decoded values pass through sanitizeTrackDef, so a decoded track always satisfies the schema.
  * Pure logic: no DOM, no Three.js. CompressionStream is used when present.

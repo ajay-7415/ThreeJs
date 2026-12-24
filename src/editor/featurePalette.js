@@ -2,7 +2,7 @@
 /**
  * CYBERDRIVE 2099 — Editor Feature Palette
  *
- * Data definitions for the placeable track features (ramp, tunnel, split, pit, boost pad,
+ * Data definitions for the placeable track features (ramp, tunnel, split, pit, boost pad, gap,
  * plus ice from the shipped circuits) and placement helpers:
  *  - createFeature: a new zone with default size and parameters
  *  - clampFeature: force a zone's length and parameters into the legal ranges
@@ -47,7 +47,8 @@ const META = {
   },
   pit: { label: 'PIT LANE', description: 'Shield repair strip on one shoulder; widens the road.', icon: '✚', flags: { side: 1 } },
   ice: { label: 'ICE PATCH', description: 'Reduced grip surface.', icon: '❄', flags: {} },
-  boost: { label: 'BOOST PAD', description: 'Short speed pad on the deck.', icon: '»', flags: {} }
+  boost: { label: 'BOOST PAD', description: 'Short speed pad on the deck.', icon: '»', flags: {} },
+  gap: { label: 'ROAD GAP', description: 'Missing road: jump it, or fall and lose time.', icon: '⌴', flags: {} }
 };
 
 /** @type {Readonly<Record<FeatureType, PaletteEntry>>} */

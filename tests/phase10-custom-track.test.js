@@ -3,11 +3,14 @@
  * banking, boost strips, stable track ids and lap timing on custom loop lengths.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { FrenetTrackSpline, createTrackFrame, trackSpline } from '../src/math/spline3d.js';
 import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
-import { sanitizeTrackDef } from '../src/editor/trackSchema.js';
+import { FEATURE_LENGTH_RULES, sanitizeTrackDef } from '../src/editor/trackSchema.js';
+import { VALIDATION_RULES } from '../src/editor/trackValidator.js';
+import { jumpReach } from '../src/systems/jumpReach.js';
+import { SplineRibbonBuilder } from '../src/track/splineRibbonBuilder.js';
 import { customTrackId, prepareCustomTrack, toSplineTrack, CUSTOM_ID_PREFIX } from '../src/race/customTrack.js';
 import { RaceSession, RacePhase } from '../src/race/raceSession.js';
 import { PersonalBestStore } from '../src/race/personalBests.js';
@@ -164,6 +167,63 @@ describe('customTrack helpers', () => {
     expect(prepareCustomTrack(makeOvalTrack())).toMatchObject({ ok: true });
     expect(prepareCustomTrack({ ...makeOvalTrack(), closed: false }).ok).toBe(false);
     expect(prepareCustomTrack({ nope: 1 }).ok).toBe(false);
+  });
+
+  it('prepareCustomTrack refuses gaps that cannot be jumped, wherever the track came from', () => {
+    const withGap = (startS, endS) => prepareCustomTrack({ ...makeOvalTrack(), featureZones: [{ type: 'gap', startS, endS }] });
+    expect(withGap(400, 421).ok).toBe(true);
+    expect(withGap(400, 480)).toMatchObject({ ok: false, error: expect.stringMatching(/gap that cannot be raced.*80 m long/) });
+  });
+});
+
+describe('gaps on a custom loop', () => {
+  // As wide and as close together as the editor allows, on a loop that ends in the middle of a road chunk.
+  const { max, min } = FEATURE_LENGTH_RULES.gap;
+  const zones = [300, 300 + max + VALIDATION_RULES.GAP_SPACING, 1000].map((startS, i) => ({ type: 'gap', startS, endS: startS + (i === 2 ? min : max) }));
+  const prep = prepareCustomTrack({ ...makeOvalTrack(), featureZones: zones });
+  beforeEach(() => trackSpline.applyCustomTrack(toSplineTrack(prep.def)));
+  afterEach(() => trackSpline.clearCustomTrack());
+
+  it.each([['cruising', false], ['boosting', true]])('can all be cleared %s, also right after falling into the one before', (_, boost) => {
+    for (const missed of [-1, 0, 1, 2]) {
+      const stats = computeEffectiveShipStats(0, 'stock_gt', { shields: 1 });
+      const p = new VehiclePhysics();
+      p.reset(0, 0);
+      const falls = [];
+      let wasFalling = false;
+      while (p.s < trackSpline.lapLength * 2) {
+        const zone = trackSpline.featureAhead('gap', p.s, 150);
+        const L = trackSpline.lapLength;
+        const ahead = zone ? (zone.startS - (p.s % L) + L) % L : Infinity;
+        const jump = !p.isAirborne && zones.indexOf(zones.find((z) => z.startS === zone?.startS)) !== missed
+          && ahead + (zone ? zone.endS - zone.startS : 0) < jumpReach(p.forwardVelocity);
+        p.update(STEP, { steer: 0, boost, brake: false, jump }, stats);
+        if (p.isFalling && !wasFalling) falls.push(zones.findIndex((z) => (p.s % L) >= z.startS && (p.s % L) <= z.endS));
+        wasFalling = p.isFalling;
+      }
+      expect(falls).toEqual(missed < 0 ? [] : [missed, missed]);
+    }
+  });
+
+  it('are open and nothing else is, on every lap and wherever the road chunks begin', () => {
+    const builder = new SplineRibbonBuilder(CONFIG.PHYSICS.SPLINE_SUBDIVISIONS);
+    const mat = new THREE.MeshBasicMaterial();
+    const chunk = builder.createDeformableChunk({ roadMat: mat, railMat: mat });
+    const len = CONFIG.PHYSICS.TRACK_SEGMENT_LENGTH;
+    const L = trackSpline.lapLength;
+    const pos = chunk.roadGeo.attributes.position;
+    const left = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    for (let startS = 150; startS < L * 3; startS += len) {
+      builder.deformChunk(chunk, startS, trackSpline);
+      for (let r = 0; r <= builder.rowsPerChunk; r++) {
+        const s = (startS + builder.rowAt[r]) % L;
+        const open = zones.some((z) => s >= z.startS && s < z.endS - 1e-6 && s > z.startS + 1e-6);
+        const width = left.fromBufferAttribute(pos, r * 3).distanceTo(right.fromBufferAttribute(pos, r * 3 + 2));
+        if (open) expect(width, `row at ${s}`).toBeCloseTo(0, 3);
+        else if (!zones.some((z) => Math.abs(s - z.startS) < 0.01 || Math.abs(s - z.endS) < 0.01)) expect(width, `row at ${s}`).toBeGreaterThan(10);
+      }
+    }
   });
 });
 

@@ -15,12 +15,13 @@
  */
 
 import { CONFIG, WeatherType } from '../config/constants.js';
+import { jumpReach } from '../systems/jumpReach.js';
 
 export const TRACK_FORMAT_VERSION = 1;
 export const TRACK_JSON_FORMAT = 'cyberdrive-track';
 
 /**
- * @typedef {'ramp'|'tunnel'|'split'|'pit'|'ice'|'boost'} FeatureType
+ * @typedef {'ramp'|'tunnel'|'split'|'pit'|'ice'|'boost'|'gap'} FeatureType
  *
  * @typedef {object} ControlPoint
  * @property {number} x
@@ -85,7 +86,7 @@ export const QUANT = Object.freeze({
 
 /** Wire ids: index in this list. Append only, never reorder. */
 /** @type {ReadonlyArray<FeatureType>} */
-export const FEATURE_TYPES = Object.freeze(['ramp', 'tunnel', 'split', 'pit', 'ice', 'boost']);
+export const FEATURE_TYPES = Object.freeze(['ramp', 'tunnel', 'split', 'pit', 'ice', 'boost', 'gap']);
 
 /** Wire ids for weather: index in this list. Append only, never reorder. */
 export const WEATHER_IDS = Object.freeze([
@@ -111,8 +112,13 @@ export const FEATURE_PARAM_RANGES = Object.freeze({
   split: { upperY: { min: 3.0, max: 12.0, scale: QUANT.HEIGHT, default: 6.2 } },
   pit: {},
   ice: { grip: { min: 0.4, max: 1.0, scale: QUANT.UNIT, default: 0.72 } },
-  boost: { strength: { min: 0.1, max: 2.0, scale: QUANT.UNIT, default: 1.0 } }
+  boost: { strength: { min: 0.1, max: 2.0, scale: QUANT.UNIT, default: 1.0 } },
+  gap: {}
 });
+
+/** Least time (s) in which a jump at cruising speed clears a gap: the longest gap leaves this much to react. */
+const GAP_TAKEOFF_TIME = 0.4;
+const MAX_GAP = Math.floor(jumpReach(CONFIG.PHYSICS.BASE_SPEED) - CONFIG.PHYSICS.BASE_SPEED * GAP_TAKEOFF_TIME);
 
 /**
  * Length rules per feature type (meters). Used by the validator and the palette.
@@ -124,7 +130,8 @@ export const FEATURE_LENGTH_RULES = Object.freeze({
   split: { min: 150, max: 600, default: 300 },
   pit: { min: 100, max: 300, default: 150 },
   ice: { min: 60, max: 600, default: 250 },
-  boost: { min: 8, max: 40, default: 15 }
+  boost: { min: 8, max: 40, default: 15 },
+  gap: { min: 15, max: MAX_GAP, default: 21 }
 });
 
 /**

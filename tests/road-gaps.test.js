@@ -1,7 +1,8 @@
 /** Gaps in the road: always clearable, never skimmable, and a miss costs a fall and a respawn. */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
-import { VehiclePhysics, jumpReach } from '../src/systems/vehiclePhysics.js';
+import { VehiclePhysics } from '../src/systems/vehiclePhysics.js';
+import { jumpReach } from '../src/systems/jumpReach.js';
 import { PlayerVessel } from '../src/entities/player.js';
 import { trackSpline } from '../src/math/spline3d.js';
 import { CONFIG } from '../src/config/constants.js';
