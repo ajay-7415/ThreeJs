@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CYBERDRIVE 2099 - ULTRA VELOCITY
+   CYBERDRIVE 2099
    ========================================================================== */
 
 :root {
@@ -80,6 +80,17 @@ html, body {
   mix-blend-mode: screen;
 }
 
+/* One visible focus ring for every menu. */
+.screen-overlay :is(button, input, select):focus-visible,
+.gamepad-nav .screen-overlay :is(button, input, select):focus {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.glass-card[tabindex="-1"]:focus {
+  outline: none;
+}
+
 /* Glassmorphic Screens & Modals */
 .screen-overlay {
   position: absolute;
@@ -87,6 +98,7 @@ html, body {
   left: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh; /* what is visible while a phone shows its address bar */
   z-index: 10;
   display: flex;
   align-items: center;
@@ -562,7 +574,10 @@ html, body {
 
 /* Match the compact preview placement in CameraSystem. */
 @media (max-width: 1079px) {
-  .menu-layout { padding-inline: 16px; gap: 12px; }
+  .menu-layout {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    gap: 12px;
+  }
   .grid-setup { align-items: start; padding-top: clamp(136px, 24dvh, 260px); justify-content: center; }
   .grid-setup .glass-card { flex: 1 1 0; max-width: 410px; }
   .menu-modes kbd { display: none; }
@@ -602,9 +617,10 @@ html, body {
 .hud-container {
   position: absolute;
   top: 0;
-  left: 0;
-  width: 100vw;
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
   height: 100vh;
+  height: 100dvh;
   z-index: 10;
   pointer-events: none;
   display: flex;
@@ -977,6 +993,7 @@ html, body {
   width: 560px;
   max-width: 92vw;
   max-height: 88vh;
+  max-height: 88dvh;
   padding: 1.85rem 2.2rem;
 }
 
@@ -1001,6 +1018,20 @@ html, body {
   gap: 1.25rem;
 }
 
+/* Above the loading screen (100): without WebGL the game never gets past it. */
+/* Above the loading screen, which never goes away without JavaScript. */
+.noscript-screen {
+  z-index: 200;
+  padding: 1.5rem;
+  background: #020617;
+  text-align: center;
+}
+
+#error-screen {
+  z-index: 150;
+  background: rgba(2, 4, 12, 0.85);
+}
+
 .pause-options {
   display: flex;
   flex-direction: column;
@@ -1012,6 +1043,7 @@ html, body {
   width: 620px;
   max-width: 92vw;
   max-height: 90vh;
+  max-height: 90dvh;
   padding: 2rem 2.25rem;
   text-align: center;
 }
@@ -1983,6 +2015,24 @@ body[data-colorblind="tritanopia"] {
   border-width: 2px;
 }
 
+.hud-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  padding: 6px 14px;
+  font: 700 .85rem var(--font-tech);
+  letter-spacing: .06em;
+  color: #e2e8f0;
+  background: rgba(10, 16, 32, 0.85);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+}
+
+.hud-controls.hidden { display: none; }
+.hud-controls > span { white-space: nowrap; }
+.hud-controls kbd { font: 700 .75rem var(--font-display); color: var(--neon-cyan); }
+
 /* Touch players press the button of the same name. */
 @media (hover: none) and (pointer: coarse) {
   .key-hint { display: none; }
@@ -2602,7 +2652,7 @@ body[data-colorblind="tritanopia"] {
 .race-lap-table th,
 .race-class-table th {
   text-align: left;
-  color: #64748b;
+  color: #94a3b8;
   font-weight: 700;
   letter-spacing: 0.1em;
   padding: 0.2rem 0.4rem;
@@ -2718,7 +2768,8 @@ body[data-colorblind="tritanopia"] {
   .hud-stats { max-width: calc(100vw - 8px); overflow: hidden; font-size: .6rem; }
 }
 
-@media (max-width: 1024px) {
+/* Large tablets are wider than this but have no keyboard either. */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
   .hud-container { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
   .mobile-controls-layer {
     display: flex;
@@ -2784,4 +2835,39 @@ body[data-colorblind="tritanopia"] {
 }
 @media (max-width: 480px) {
   .touch-zone { font-size: .7rem; }
+}
+
+/* Dialogs on a phone: one column, nothing cut off at the right edge. */
+@media (max-width: 560px) {
+  .modal-card, .debrief-card, .error-card { padding: 1.1rem 1rem; }
+  .modal-card .panel-header h2 { font-size: 1.1rem; letter-spacing: .04em; overflow-wrap: anywhere; }
+  .glitch-title { font-size: 1.3rem; letter-spacing: .06em; }
+  .cyber-btn.huge { font-size: 1rem; padding: 1rem; }
+  .techlab-grid, .help-grid, .rebind-grid { grid-template-columns: minmax(0, 1fr); }
+  .help-box.full-width { grid-column: auto; }
+  .debrief-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .stat-value { font-size: .95rem; }
+  .garage-tabs, .slider-row, .choice-row, .chart-header, .chart-legend { flex-wrap: wrap; }
+  .slider-row, .toggle-row, .choice-row { gap: 6px 12px; }
+  .cyber-select { max-width: 100%; }
+}
+
+/* Alerts still appear, without pulsing or sliding. Text that floats up is removed by hud.js. */
+@media (prefers-reduced-motion: reduce) {
+  .hud-container *, .glow-pulse { animation: none !important; }
+  .cyber-btn, .stat-box, .augment-card, .neon-color-swatch { transition: none; }
+}
+
+/* Fingers need bigger targets than a mouse. */
+@media (pointer: coarse) {
+  .close-x-btn { min-width: 44px; min-height: 44px; }
+  .toggle-btn, .rebind-btn, .garage-tab-btn, .cyber-select, .part-btn, .photo-filter-btn { min-height: 44px; }
+  .toggle-btn { min-width: 44px; }
+  .toggle-row { min-height: 44px; }
+  .toggle-row label { flex: 1; padding-block: 12px; }
+  input[type="checkbox"] { width: 26px; height: 26px; }
+  .slider-row input[type="range"], .cyber-slider { height: 44px; }
+  .color-dot { width: 40px; height: 40px; }
+  #menu-screen .cyber-btn, .ship-pill, #menu-screen .ship-nav-row .icon-btn { min-height: 44px; }
+  #menu-screen .icon-btn { width: 44px; }
 }

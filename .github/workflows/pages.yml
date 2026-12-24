@@ -1,0 +1,49 @@
+name: Deploy to GitHub Pages
+
+# Started by hand only: Actions > Deploy to GitHub Pages > Run workflow.
+# Needs Settings > Pages > Source set to "GitHub Actions" once.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, and a running one is never cut off.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Known vulnerabilities (high and critical)
+        run: npm audit --audit-level=high
+      - name: Lint, typecheck, unit tests, build and bundle budget
+        run: npm run ci
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -36,6 +36,41 @@ beforeEach(() => {
   document.body.appendChild(card);
 });
 
+describe('without a leaderboard server', () => {
+  const localClient = () => fakeClient({
+    hasServer: false,
+    submitRun: vi.fn(async () => ({ offline: true, entryId: 1, timeMs: 41234, name: 'NEON', circuitId: CIRCUIT_REGISTRY[2].id, laps: 1, rank: { all: 1, week: 1 }, personalBest: true, week: 'x' })),
+    leaderboard: vi.fn(async () => ({ offline: true, entries: [entry(1, 'NEON', 41234, { isYou: true })], you: null, total: 1 }))
+  });
+  const SERVER_TALK = /server|submit|verif|offline|driver(?! name)|leaderboards/i;
+
+  it('offers to save the time in this browser', async () => {
+    const panel = new LeaderboardDebrief({ client: localClient(), doc: document }).init();
+    const root = document.getElementById('debrief-leaderboard');
+    panel.show(RESULT, RUN);
+    expect(root.textContent).not.toMatch(SERVER_TALK);
+    expect(root.querySelector('.lb-hint').textContent).toContain('kept in this browser only');
+    await panel.submit();
+    expect(root.querySelector('.lb-status').textContent).toContain('Saved in this browser');
+    expect(root.querySelector('caption').textContent).toContain('1 time');
+    expect(root.querySelector('.lb-submit').textContent).toBe('SAVED');
+    expect(root.querySelector('table').textContent).not.toMatch(/offline/i);
+  });
+
+  it('shows your own times without ghosts to download', async () => {
+    const row = document.createElement('div');
+    document.body.appendChild(row);
+    const view = new LeaderboardsView({ client: localClient(), doc: document }).init(row);
+    await view.open();
+    const dialog = document.querySelector('.lb-dialog');
+    expect(row.textContent).toBe('YOUR TIMES');
+    expect(dialog.querySelector('.lb-status').textContent).toContain('no online leaderboard');
+    expect(dialog.querySelector('caption').textContent).not.toMatch(/offline/i);
+    expect(dialog.textContent).not.toMatch(/npm|server|race ghost/i);
+    expect([...dialog.querySelectorAll('thead th')].map((x) => x.textContent)).not.toContain('GHOST');
+  });
+});
+
 describe('renderLeaderboardTable', () => {
   it('lists the top entries and appends your row when outside them', () => {
     const data = { offline: false, entries: [entry(1, 'BOLT', 40000)], you: entry(7, 'NEON', 45000, { isYou: true }), total: 9 };

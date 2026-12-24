@@ -2,8 +2,9 @@
 /**
  * CYBERDRIVE 2099 — Leaderboard API client.
  *
- * Talks to the local server (server/, default http://localhost:8787; set
- * VITE_LEADERBOARD_URL to change it). Every request has a timeout; network
+ * Talks to the server at VITE_LEADERBOARD_URL. Without that setting, development
+ * uses the local server (server/, http://localhost:8787), and a production build
+ * has no server: it sends nothing and keeps times in this browser. Every request has a timeout; network
  * failures, timeouts, 429 and 5xx are retried with exponential backoff and
  * jitter. When the server cannot be reached, submissions and leaderboards
  * fall back to a local board in localStorage and the result says
@@ -26,7 +27,7 @@ export const PLAYER_NAME_KEY = 'cyberdrive_player_name';
 export const LOCAL_BOARD_KEY = 'cyberdrive_local_leaderboard';
 const LOCAL_BOARD_MAX = 200;
 
-/** @returns {string} */
+/** @returns {string} server address, or '' when this build has no server */
 export function resolveApiBase() {
   try {
     // Must stay the literal expression `import.meta.env`: Vite only rewrites that
@@ -35,6 +36,7 @@ export function resolveApiBase() {
     const env = /** @type {any} */ (import.meta.env);
     const url = env && typeof env.VITE_LEADERBOARD_URL === 'string' ? env.VITE_LEADERBOARD_URL.trim() : '';
     if (url) return url.replace(/\/+$/, '');
+    if (env && env.PROD) return '';
   } catch {
     // no import.meta.env outside Vite
   }
@@ -204,7 +206,7 @@ export class LocalLeaderboard {
 
 /**
  * @typedef {Object} ApiClientOptions
- * @property {string} [baseUrl]
+ * @property {string} [baseUrl]      '' = no server, local times only
  * @property {typeof fetch} [fetchImpl]
  * @property {number} [timeoutMs]
  * @property {number} [retries]      extra attempts after the first
@@ -218,7 +220,7 @@ export class LocalLeaderboard {
 export class ApiClient {
   /** @param {ApiClientOptions} [opts] */
   constructor(opts = {}) {
-    this.baseUrl = (opts.baseUrl || resolveApiBase()).replace(/\/+$/, '');
+    this.baseUrl = (opts.baseUrl ?? resolveApiBase()).replace(/\/+$/, '');
     this.fetchImpl = opts.fetchImpl || ((...args) => fetch(...args));
     this.timeoutMs = opts.timeoutMs ?? 4000;
     this.retries = opts.retries ?? 2;
@@ -229,7 +231,12 @@ export class ApiClient {
     this.storage = opts.storage === undefined ? defaultStorage() : opts.storage;
     this.local = new LocalLeaderboard(this.storage);
     /** Last known reachability, for the UI. */
-    this.online = true;
+    this.online = this.hasServer;
+  }
+
+  /** false when this build has no leaderboard server: nothing is ever sent. */
+  get hasServer() {
+    return this.baseUrl !== '';
   }
 
   /** Anonymous id for this browser, created on first use. */
@@ -274,6 +281,7 @@ export class ApiClient {
    * @param {any} [body]
    */
   async request(method, path, body) {
+    if (!this.hasServer) throw new ApiError('no leaderboard server', { code: 'NO_SERVER', network: true });
     let attempt = 0;
     for (;;) {
       try {
@@ -347,6 +355,7 @@ export class ApiClient {
    * @returns {Promise<{ offline: boolean, entryId: number, timeMs: number, name: string, rank: { all: number, week: number }, personalBest: boolean, week: string, circuitId: string, laps: number }>}
    */
   async submitRun(run, opts) {
+    if (!this.hasServer) return this._submitLocal(run, opts.name);
     const body = {
       v: PROTOCOL_VERSION,
       type: MessageType.SUBMIT_RUN,
@@ -360,11 +369,20 @@ export class ApiClient {
       return { offline: false, ...res };
     } catch (err) {
       if (!(err instanceof ApiError) || (!err.network && err.status < 500)) throw err;
-      const circuit = CIRCUIT_REGISTRY[run.setup.circuitIndex];
-      const name = String(opts.name || 'YOU').trim().toUpperCase().slice(0, LIMITS.NAME_MAX) || 'YOU';
-      const local = this.local.submit({ circuitId: circuit ? circuit.id : 'unknown', laps: run.setup.laps, timeMs: run.finishMs, shipIndex: run.setup.shipIndex, name, now: this.now() });
-      return { offline: true, ...local, timeMs: run.finishMs, name, circuitId: circuit ? circuit.id : 'unknown', laps: run.setup.laps };
+      return this._submitLocal(run, opts.name);
     }
+  }
+
+  /**
+   * @param {import('../../shared/protocol.js').RunPackage} run
+   * @param {string} rawName
+   */
+  _submitLocal(run, rawName) {
+    const circuit = CIRCUIT_REGISTRY[run.setup.circuitIndex];
+    const circuitId = circuit ? circuit.id : 'unknown';
+    const name = String(rawName || 'YOU').trim().toUpperCase().slice(0, LIMITS.NAME_MAX) || 'YOU';
+    const local = this.local.submit({ circuitId, laps: run.setup.laps, timeMs: run.finishMs, shipIndex: run.setup.shipIndex, name, now: this.now() });
+    return { offline: true, ...local, timeMs: run.finishMs, name, circuitId, laps: run.setup.laps };
   }
 
   /**
@@ -372,9 +390,10 @@ export class ApiClient {
    * @returns {Promise<{ offline: boolean, entries: import('../../shared/protocol.js').LeaderboardEntry[], you: import('../../shared/protocol.js').LeaderboardEntry|null, total: number }>}
    */
   async leaderboard(q) {
-    const checked = validateLeaderboardQuery({ ...q, deviceId: this.deviceId }, this.now());
+    const checked = validateLeaderboardQuery({ ...q, deviceId: this.hasServer ? this.deviceId : undefined }, this.now());
     if (!checked.ok) throw new ApiError(checked.error, { code: 'BAD_REQUEST' });
     const v = checked.value;
+    if (!this.hasServer) return { offline: true, ...this.local.query(v) };
     const params = new URLSearchParams({
       circuitId: v.circuitId, modeId: v.modeId, laps: String(v.laps), period: v.period, week: v.week, limit: String(v.limit), deviceId: /** @type {string} */ (v.deviceId)
     });

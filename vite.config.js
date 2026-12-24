@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
+import { cspPlugin } from './scripts/csp-plugin.mjs';
 
 export default defineConfig({
+  // Relative asset paths, so the build also works under a sub-path such as /ThreeJs/.
+  base: './',
+  plugins: [cspPlugin()],
   test: {
     // Cold jsdom/three imports can take several seconds on synced (OneDrive) folders
     // and slow CI runners; generous limits stop the first test of a file timing out.
