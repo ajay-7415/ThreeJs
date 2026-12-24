@@ -16,6 +16,7 @@ import { renderEngine } from './graphics/renderer.js';
 import { postProcessing } from './graphics/postprocessing.js';
 import { AdaptiveQuality, QUALITY_TIERS, tierIndexOf } from './graphics/quality.js';
 import { cameraSystem } from './graphics/camera.js';
+import { weatherSystem } from './graphics/weatherSystem.js';
 import { proceduralAudio } from './audio/synthAudio.js';
 import { playerVessel } from './entities/player.js';
 import { trackManager } from './entities/track.js';
@@ -851,7 +852,10 @@ class GameEngine {
   _applyEffectPreferences() {
     const tier = this._tier;
     postProcessing.setBloomEnabled(tier.bloom && saveSystem.getSetting('bloomEnabled') !== false);
-    particleSystem.setQuality(saveSystem.getSetting('particlesEnabled') !== false ? tier.particles : 0);
+    const particles = saveSystem.getSetting('particlesEnabled') !== false;
+    particleSystem.setQuality(particles ? tier.particles : 0);
+    weatherSystem.setEnabled(particles);
+    weatherSystem.setQuality(tier.particles);
   }
 
   _updateDevStats(rawDt, currentTime) {
