@@ -562,6 +562,14 @@ class GameEngine {
       }
     });
 
+    // The same restart as in the pause menu, without opening it
+    eventBus.on(Events.RESTART_RACE, () => {
+      // a finished race still has its result to come
+      if (gameState.is(GameState.PLAYING) && raceSession.phase !== RacePhase.FINISHING) {
+        gameState.transitionTo(GameState.PLAYING, { restart: true });
+      }
+    });
+
     // Pause Toggle
     eventBus.on('TOGGLE_PAUSE', () => {
       if (gameState.is(GameState.PLAYING)) {
@@ -746,6 +754,7 @@ class GameEngine {
         progressionEngine.update(rawDt, playerVessel.forwardVelocity, playerVessel.physics.s);
       }
       raceHud.update(rawDt, raceSession);
+      cockpitHUD.updateRestart(inputSystem.restartProgress);
       this._syncGhost(rawDt); // [online]
 
       // Track Streaming Ahead of Player

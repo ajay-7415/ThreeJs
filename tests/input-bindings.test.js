@@ -7,7 +7,7 @@
 import './helpers/noCanvas.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { InputSystem, DEFAULT_KEYBINDS, inputSystem } from '../src/systems/input.js';
+import { InputSystem, DEFAULT_KEYBINDS, RESTART_HOLD_S, inputSystem } from '../src/systems/input.js';
 import { WeaponSystem } from '../src/systems/weaponSystem.js';
 import { eventBus, Events } from '../src/core/eventBus.js';
 import { gameState, GameState } from '../src/core/state.js';
@@ -101,6 +101,64 @@ describe('remapped keys', () => {
     press(DEFAULT_KEYBINDS.rearView);
     inputSystem.reset();
     expect(views.map(([on]) => on)).toEqual([true, false]);
+  });
+});
+
+describe('restart control', () => {
+  /** Poll for some seconds at 60 frames per second. */
+  const wait = (seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) inputSystem.poll(1 / 60); };
+
+  it('restarts after a hold, and not again until it was let go', () => {
+    const restarts = record(Events.RESTART_RACE);
+    press('Backspace');
+    wait(RESTART_HOLD_S / 2);
+    expect(inputSystem.restartProgress).toBeCloseTo(0.5, 1);
+    key('keyup', 'Backspace');
+    wait(1);
+    expect([restarts.length, inputSystem.restartProgress]).toEqual([0, 0]); // a short press does nothing
+
+    press('Backspace');
+    wait(RESTART_HOLD_S + 0.1);
+    expect(restarts).toHaveLength(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backspace', repeat: true })); // still held
+    wait(3);
+    expect(restarts).toHaveLength(1);
+    key('keyup', 'Backspace');
+    press('Backspace');
+    wait(RESTART_HOLD_S + 0.1);
+    expect(restarts).toHaveLength(2);
+  });
+
+  it('works the same on the gamepad Back button', () => {
+    const restarts = record(Events.RESTART_RACE);
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [{ axes: [0, 0], buttons }], configurable: true });
+    try {
+      buttons[8] = { pressed: true, value: 1 };
+      inputSystem.reset(); // held since before the race
+      wait(3);
+      expect(restarts).toHaveLength(0);
+      buttons[8] = { pressed: false, value: 0 };
+      wait(0.1);
+      buttons[8] = { pressed: true, value: 1 };
+      wait(3);
+      expect(restarts).toHaveLength(1);
+    } finally {
+      delete navigator.getGamepads;
+    }
+  });
+
+  it('gets a free key in a save that uses its default for something else', () => {
+    /** @type {Record<string, string>} */
+    const older = { ...DEFAULT_KEYBINDS, fire: 'Backspace' };
+    delete older.restart;
+    saveSystem.setSetting('keybinds', older);
+    const old = new InputSystem();
+    old.destroy();
+    expect(old.bindings.fire).toBe('Backspace');
+    const keys = Object.values(old.bindings);
+    expect(old.bindings.restart).toBeTruthy();
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

@@ -26,8 +26,12 @@ export const DEFAULT_KEYBINDS = {
   emp: 'KeyE',
   cameraCycle: 'KeyC',
   rearView: 'KeyR',
-  photoMode: 'KeyP'
+  photoMode: 'KeyP',
+  restart: 'Backspace'
 };
+
+/** Restarting throws the race away, so it takes a hold and not a press (seconds). */
+export const RESTART_HOLD_S = 0.7;
 
 /**
  * Moves that belong to the simulation: they are polled like steering, but a tap shorter than a
@@ -36,7 +40,8 @@ export const DEFAULT_KEYBINDS = {
 const TAP_ACTIONS = ['jump', 'dodge'];
 const TOUCH_TAPS = { 'touch-jump-btn': 'jump', 'touch-dodge-btn': 'dodge' };
 
-/** Keys tried for an action added after the save was made, when its default is already taken. */
+/** Actions added after the first saves were made. If a save uses their default key, they get a spare one. */
+const LATER_ACTIONS = ['jump', 'dodge', 'restart'];
 const SPARE_KEYS = ['KeyZ', 'KeyV', 'KeyG', 'KeyH', 'KeyB', 'KeyN', 'KeyT', 'KeyY'];
 
 /** Actions fired once per key press. If two share a key, the first one listed wins. */
@@ -58,7 +63,7 @@ const PRESS_ACTIONS = /** @type {Array<[string, () => void]>} */ ([
 function mergeBindings(saved) {
   const merged = { ...DEFAULT_KEYBINDS, ...(saved || {}) };
   if (merged.fire === merged.boost) merged.fire = DEFAULT_KEYBINDS.fire;
-  for (const action of TAP_ACTIONS) {
+  for (const action of LATER_ACTIONS) {
     if (saved?.[action]) continue;
     const used = Object.keys(merged).filter((a) => a !== action).map((a) => merged[a]);
     if (used.includes(merged[action])) merged[action] = SPARE_KEYS.find((k) => !used.includes(k));
@@ -84,7 +89,8 @@ const KEY_LABELS = {
   ArrowRight: 'RIGHT',
   Enter: 'ENTER',
   Escape: 'ESC',
-  Tab: 'TAB'
+  Tab: 'TAB',
+  Backspace: 'BACKSPACE'
 };
 
 export class InputSystem {
@@ -116,6 +122,12 @@ export class InputSystem {
     this.touchPointers = new Map();
     /** Taps no fixed step has seen yet. @type {Record<string, boolean>} */
     this.taps = { jump: false, dodge: false };
+
+    /** The restart key is down since a press in this race. Key repeat does not count as a press. */
+    this._restartKeyDown = false;
+    /** A held gamepad button must be let go before it counts again. */
+    this._restartPadUsed = false;
+    this._restartHeld = 0;
     this.gamepadHeld = { jump: false, dodge: false };
     this.abortController = new AbortController();
 
@@ -195,6 +207,9 @@ export class InputSystem {
     this.actions.jump = false;
     this.actions.dodge = false;
     this.clearTaps();
+    this._restartKeyDown = false;
+    this._restartPadUsed = true;
+    this._restartHeld = 0;
     this.listeningForAction = null;
     this._rebindCallback = null;
     // The key-up is lost when the window loses focus while rear view is held.
@@ -244,6 +259,7 @@ export class InputSystem {
         if (!gameState.is(GameState.PLAYING) || e.repeat) return;
         const tap = TAP_ACTIONS.find((action) => this.bindings[action] === e.code);
         if (tap) this.taps[tap] = true;
+        if (e.code === this.bindings.restart) this._restartKeyDown = true;
         // Gameplay Shortcuts
         const press = PRESS_ACTIONS.find(([action]) => this.bindings[action] === e.code);
         if (press) {
@@ -263,6 +279,7 @@ export class InputSystem {
       'keyup',
       (e) => {
         this.keys.delete(e.code);
+        if (e.code === this.bindings.restart) this._restartKeyDown = false;
         if (e.code === this.bindings.rearView) {
           eventBus.emit(Events.REAR_VIEW_TOGGLE, false);
         }
@@ -380,7 +397,23 @@ export class InputSystem {
     this.actions.jump = this.taps.jump || this.gamepadHeld.jump || this.keys.has(this.bindings.jump);
     this.actions.dodge = this.taps.dodge || this.gamepadHeld.dodge || this.keys.has(this.bindings.dodge);
 
+    this._pollRestart(dt);
     return this.actions;
+  }
+
+  /** How far the restart control has been held, 0..1. */
+  get restartProgress() {
+    return Math.min(1, this._restartHeld / RESTART_HOLD_S);
+  }
+
+  /** @param {number} dt */
+  _pollRestart(dt) {
+    if (!this.gamepadHeld.restart) this._restartPadUsed = false;
+    const held = this._restartKeyDown || (this.gamepadHeld.restart && !this._restartPadUsed);
+    this._restartHeld = held ? this._restartHeld + dt : 0;
+    if (this._restartHeld < RESTART_HOLD_S) return;
+    this.reset(); // the control has to be let go before it can restart again
+    eventBus.emit(Events.RESTART_RACE);
   }
 
   _pollGamepad() {
@@ -388,6 +421,7 @@ export class InputSystem {
     this.gamepadBrake = false;
     this.gamepadHeld.jump = false;
     this.gamepadHeld.dodge = false;
+    this.gamepadHeld.restart = false;
 
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gamepads = navigator.getGamepads();
@@ -413,6 +447,7 @@ export class InputSystem {
     }
     this.gamepadHeld.jump = !!gp.buttons[4]?.pressed;
     this.gamepadHeld.dodge = !!gp.buttons[1]?.pressed;
+    this.gamepadHeld.restart = !!gp.buttons[8]?.pressed;
 
     if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) {
       if (!this._lastGpFire) eventBus.emit(Events.PLAYER_FIRE);

@@ -58,6 +58,8 @@ class CockpitHUD {
     this.elCrosshair = document.getElementById('hud-crosshair');
     this.elRouteBanner = document.getElementById('hud-route-banner');
     this.elGapWarning = document.getElementById('hud-gap-warning');
+    this.elRestart = document.getElementById('hud-restart');
+    this.elRestartFill = document.getElementById('hud-restart-fill');
     this.elGapSoon = document.getElementById('hud-gap-soon');
     this.elGapNow = document.getElementById('hud-gap-now');
     this.elDodgeHint = document.getElementById('hud-dodge-hint');
@@ -395,6 +397,15 @@ class CockpitHUD {
         this.elBoostVal.textContent = `${rounded}%`;
       }
     }
+  }
+
+  /** @param {number} progress 0 not held .. 1 restarts */
+  updateRestart(progress) {
+    const step = Math.floor(progress * 20);
+    if (step === this._lastRestart) return;
+    this._lastRestart = step;
+    this.elRestart?.classList.toggle('hidden', step === 0);
+    if (this.elRestartFill) this.elRestartFill.style.transform = `scaleX(${step / 20})`;
   }
 
   /** @param {number} charge 0 just used .. 1 ready */

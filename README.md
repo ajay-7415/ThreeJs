@@ -90,6 +90,7 @@
 | **Ordnance (Secondary)**| `Q` | — | — | — |
 | **Shield Parry** | `F` | — | — | — |
 | **EMP Nova Shockwave**| `E` | Right Mouse Button | `Y` Button | `EMP` Button |
+| **Restart Race** (hold) | `Backspace` | — | `Back` / View Button | Pause Menu |
 | **Pause Simulation** | `Esc` or `P` | Pause Button | `Start` / Menu Button | HUD Pause Icon |
 
 ---

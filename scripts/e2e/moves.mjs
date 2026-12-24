@@ -89,6 +89,54 @@ async function bridgeAndGap(page, log) {
   check(await page.evaluate(() => /** @type {any} */ (window).__cyberdrive.gameState.current === 'PLAYING'), 'a fall ended the run');
 }
 
+/** Every way into a race, from the hangar. @type {Record<string, (page: import('playwright-core').Page) => Promise<void>>} */
+const RACES = {
+  ...Object.fromEntries(['GRAND_PRIX', 'OVERDRIVE_ENDLESS', 'BOSS_GAUNTLET', 'TIME_TRIAL'].map((mode) => [mode, async (page) => {
+    await page.selectOption('#qr-mode', mode);
+    await click(page, '#btn-launch');
+  }])),
+  'career event': async (page) => {
+    await click(page, '#btn-career');
+    await click(page, '[data-action="race"]');
+  },
+  'licence test': async (page) => {
+    await click(page, '#btn-career');
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelector('[data-action="test"]')).click());
+  },
+  'custom track': async (page) => {
+    await click(page, '#btn-editor');
+    await click(page, '#track-editor [data-action="test-drive"]');
+  }
+};
+
+/** Hold the restart key in a running race: it starts again once, and a short press does nothing. @param {import('playwright-core').Page} page @param {string} name */
+async function restartWithKey(page, name) {
+  await waitForState(page, 'PLAYING', 10000);
+  await page.waitForFunction(() => {
+    const { raceSession, playerVessel } = /** @type {any} */ (window).__cyberdrive;
+    return raceSession.phase === 'RACING' && playerVessel.physics.s > 60;
+  }, null, { timeout: 20000 });
+  await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    w.__starts = 0;
+    w.__cyberdrive.eventBus.on('RACE_SESSION_START', () => { w.__starts++; });
+  });
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(300);
+  const starts = () => page.evaluate(() => /** @type {any} */ (window).__starts);
+  check(await starts() === 0, `${name}: a short press restarts`);
+  await page.keyboard.down('Backspace');
+  await page.waitForFunction(() => /** @type {any} */ (window).__starts > 0, null, { timeout: 8000 });
+  const fresh = await page.evaluate(() => {
+    const { raceSession, playerVessel, gameState } = /** @type {any} */ (window).__cyberdrive;
+    return { state: gameState.current, elapsed: raceSession.elapsedMs, s: playerVessel.physics.s, shield: playerVessel.shield === playerVessel.maxShield };
+  });
+  check(fresh.state === 'PLAYING' && fresh.elapsed < 1500 && fresh.s < 60 && fresh.shield, `${name}: not a fresh race ${JSON.stringify(fresh)}`);
+  await page.waitForTimeout(1500); // still held
+  check(await starts() === 1, `${name}: holding on restarts again`);
+  await page.keyboard.up('Backspace');
+}
+
 /** @type {Array<{ name: string, run: (ctx: import('./flows.mjs').FlowContext) => Promise<void> }>} */
 export const MOVES_FLOWS = [
   {
@@ -126,6 +174,18 @@ export const MOVES_FLOWS = [
         await page.evaluate(() => { /** @type {any} */ (window).__frameMs = 80; });
         await bridgeAndGap(page, log);
       });
+    }
+  },
+  {
+    name: 'restart-key',
+    async run({ browser, appUrl, log }) {
+      for (const [name, start] of Object.entries(RACES)) {
+        await withGame(browser, appUrl, async ({ page }) => {
+          await start(page);
+          await restartWithKey(page, name);
+          log(`${name}: restarts`);
+        });
+      }
     }
   }
 ];
