@@ -157,8 +157,11 @@ export function createRoadMaterial(lineHex, width, options = {}) {
       varying vec2 vAt;
       varying vec3 vWorld;
       varying vec3 vN;
+      varying vec4 vCourse;
+      attribute vec4 aCourse;
       void main() {
         vAt = uv;
+        vCourse = aCourse;
         vWorld = position; // the ribbon is written in world space
         vN = normal;
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
@@ -181,6 +184,7 @@ export function createRoadMaterial(lineHex, width, options = {}) {
       varying vec2 vAt;
       varying vec3 vWorld;
       varying vec3 vN;
+      varying vec4 vCourse; // to the right, distance along the course
 
       void main() {
         vec3 view = vWorld - cameraPosition;
@@ -204,9 +208,12 @@ export function createRoadMaterial(lineHex, width, options = {}) {
         shine += uSunLow * smoothstep(0.2, -0.6, r.z) * exp(-streak * streak) * 0.55;
 
         // neon beside the road
-        float out_ = sign(r.x);
-        float reach = (40.0 - out_ * across) / max(abs(r.x), 0.02);
-        vec2 hit = vec2(vWorld.z + r.z * reach, r.y * reach);
+        vec3 right = normalize(vCourse.xyz);
+        vec3 onward = cross(n, right);
+        float aside = dot(r, right);
+        float out_ = sign(aside);
+        float reach = (40.0 - out_ * across) / max(abs(aside), 0.02);
+        vec2 hit = vec2(vCourse.w + dot(r, onward) * reach, r.y * reach);
         vec3 wall = texture2D(uLightWall, vec2(hit.x / 210.0 + out_ * 0.21, hit.y / 85.0)).rgb;
         shine += (uNeonA * wall.r + uNeonB * wall.g + uWindowA * wall.b * 0.7) * (0.35 + 1.05 * exp(-dist * 0.012));
 
@@ -220,8 +227,8 @@ export function createRoadMaterial(lineHex, width, options = {}) {
 
         // head lamps in front of the car, its own glow around it
         vec3 car = vWorld - uCar;
-        float ahead = -car.z;
-        float side_ = car.x / (2.4 + max(ahead, 0.0) * 0.16);
+        float ahead = dot(car, onward);
+        float side_ = dot(car, right) / (2.4 + max(ahead, 0.0) * 0.16);
         float beam = smoothstep(0.0, 9.0, ahead) * exp(-ahead * 0.045) * exp(-side_ * side_);
         col += vec3(0.62, 0.72, 0.85) * beam * step(0.001, uCarGlow.r + uCarGlow.g + uCarGlow.b) * (0.10 + map.g * 0.06);
         col += uCarGlow * 0.12 / (1.0 + dot(car, car) * 0.12);
