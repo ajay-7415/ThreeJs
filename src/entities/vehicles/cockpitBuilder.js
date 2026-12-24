@@ -12,9 +12,9 @@
 
 import * as THREE from 'three';
 
-const _cCyan = new THREE.Color(0x00ffff);
-const _cGreen = new THREE.Color(0x00ff88);
-const _cAmber = new THREE.Color(0xffaa00);
+const _cCyan = new THREE.Color(0x00ffff).multiplyScalar(0.55); // dim enough not to bloom this close
+const _cGreen = new THREE.Color(0x00ff88).multiplyScalar(0.55);
+const _cAmber = new THREE.Color(0xffaa00).multiplyScalar(0.7);
 const _cRed = new THREE.Color(0xff0044);
 const _cDim = new THREE.Color(0x0a192f);
 
@@ -22,8 +22,8 @@ export class CockpitInterior {
   constructor() {
     this.root = new THREE.Group();
     this.root.visible = false;
-    // Positioned around the COCKPIT_3D camera seat (0, 0.88, -0.15)
-    this.root.position.set(0, 0.56, -0.45);
+    // In front of and below the COCKPIT_3D seat (0, 0.62, -0.18), so the road stays in view
+    this.root.position.set(0, 0.27, -0.88);
 
     this.yokeGroup = new THREE.Group();
     this.shiftLedMaterials = [];
@@ -53,7 +53,7 @@ export class CockpitInterior {
     this.holoFrameMat = new THREE.MeshBasicMaterial({
       color: 0x00f0ff,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.12,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false
@@ -65,26 +65,20 @@ export class CockpitInterior {
     cowl.position.set(0, -0.08, -0.24);
     this.root.add(cowl);
 
-    const hoodVisorGeo = new THREE.BoxGeometry(0.68, 0.03, 0.32);
-    const hoodVisor = new THREE.Mesh(hoodVisorGeo, dashCarbonMat);
-    hoodVisor.position.set(0, 0.14, -0.16);
-    hoodVisor.rotation.x = 0.12;
-    this.root.add(hoodVisor);
-
     // 2. Left & Right Canopy A-Pillars + Overhead Halo Arch
-    const pillarGeo = new THREE.BoxGeometry(0.055, 0.68, 0.08);
+    const pillarGeo = new THREE.BoxGeometry(0.05, 1.2, 0.08);
     const leftPillar = new THREE.Mesh(pillarGeo, dashCarbonMat);
-    leftPillar.position.set(-0.62, 0.24, -0.28);
-    leftPillar.rotation.z = -0.26;
+    leftPillar.position.set(-0.7, 0.42, -0.28);
+    leftPillar.rotation.z = -0.3;
     leftPillar.rotation.x = 0.42;
 
     const rightPillar = new THREE.Mesh(pillarGeo, dashCarbonMat);
-    rightPillar.position.set(0.62, 0.24, -0.28);
-    rightPillar.rotation.z = 0.26;
+    rightPillar.position.set(0.7, 0.42, -0.28);
+    rightPillar.rotation.z = 0.3;
     rightPillar.rotation.x = 0.42;
 
     const topHeader = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.045, 0.12), dashCarbonMat);
-    topHeader.position.set(0, 0.54, -0.12);
+    topHeader.position.set(0, 0.98, 0.0);
     this.root.add(leftPillar, rightPillar, topHeader);
 
     // Ambient Neon Accent Strips along Dashboard Sill

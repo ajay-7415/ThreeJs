@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { particleSystem, BurstColor } from './particles.js';
 import { eventBus, Events } from '../core/eventBus.js';
 import { trackSpline, createTrackFrame } from '../math/spline3d.js';
-import { CONFIG } from '../config/constants.js';
+import { cameraSystem } from '../graphics/camera.js';
+import { CONFIG, CameraModeId } from '../config/constants.js';
 
 /** Trail particles per second at full quality. */
 const TRAIL_RATE = 260;
@@ -68,6 +69,7 @@ export class MotionFx {
   update(dt, vessel) {
     const pos = vessel.renderPosition;
     const p = vessel.physics;
+    vessel.setCockpitVisible?.(cameraSystem.mode === CameraModeId.COCKPIT_3D && !cameraSystem.isRearView);
     _right.set(1, 0, 0).applyQuaternion(vessel.meshGroup.quaternion);
     if (p.isDodging) this._emitTrail(dt, pos, p.dodgeDir, vessel.engineColor);
     else this._trailDebt = 0;
