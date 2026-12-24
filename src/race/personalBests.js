@@ -7,6 +7,8 @@
  * versioned storage key so it never collides with the main save schema.
  */
 
+import { CUSTOM_ID_PREFIX } from './customTrack.js';
+
 export const PB_STORAGE_KEY = 'cyberdrive_personal_bests';
 export const PB_VERSION = 1;
 const MAX_ENTRIES = 256;
@@ -74,8 +76,8 @@ export class PersonalBestStore {
     this._load();
   }
 
+  /** Take over what is stored, for example by another tab, unless the lap known here is as fast. */
   _load() {
-    this.entries.clear();
     if (!this.storage) return;
     let parsed;
     try {
@@ -87,11 +89,21 @@ export class PersonalBestStore {
     }
     if (!parsed || parsed.version !== PB_VERSION || typeof parsed.entries !== 'object' || parsed.entries === null) return;
     for (const [key, value] of Object.entries(parsed.entries)) {
-      if (this.entries.size >= MAX_ENTRIES) break;
-      if (typeof key !== 'string' || key.length > 96) continue;
+      if (key.length > 96) continue;
       const entry = cleanEntry(value);
-      if (entry) this.entries.set(key, entry);
+      const known = this.entries.get(key);
+      if (entry && !(known && known.lapMs <= entry.lapMs)) this.entries.set(key, entry);
     }
+    this._trim();
+  }
+
+  /** Every edit of a custom track makes a new circuit, so the oldest of those go first. */
+  _trim() {
+    const surplus = this.entries.size - MAX_ENTRIES;
+    if (surplus <= 0) return;
+    const isCustom = (/** @type {string} */ key) => key.includes(`:${CUSTOM_ID_PREFIX}`);
+    const byWorth = [...this.entries].sort(([a, x], [b, y]) => Number(isCustom(b)) - Number(isCustom(a)) || x.at - y.at);
+    for (const [key] of byWorth.slice(0, surplus)) this.entries.delete(key);
   }
 
   _persist() {
@@ -122,11 +134,12 @@ export class PersonalBestStore {
   submit(modeId, circuitId, lap) {
     const entry = cleanEntry({ ...lap, at: Date.now() });
     if (!entry) return false;
+    this._load();
     const key = pbKey(modeId, circuitId);
     const prev = this.entries.get(key);
     if (prev && prev.lapMs <= entry.lapMs) return false;
-    if (!prev && this.entries.size >= MAX_ENTRIES) return false;
     this.entries.set(key, entry);
+    this._trim();
     this._persist();
     return true;
   }
