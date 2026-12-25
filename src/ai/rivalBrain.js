@@ -17,9 +17,15 @@ import { createDistantModel } from '../entities/vehicles/distantModel.js';
 import { createHypercarMesh } from '../entities/vehicles/vehicleCatalog.js';
 import { CAREER_AI_TUNING } from './careerGridTuning.js';
 
-/** Rival cruise pace = BASE_SPEED * (RIVAL_PACE_BASE + skill * RIVAL_PACE_SKILL). */
-export const RIVAL_PACE_BASE = 1.12;
-export const RIVAL_PACE_SKILL = 0.3;
+/**
+ * Cruise pace of the rivals, as a share of BASE_SPEED. The driver's own skill spreads the field
+ * from the front to the back; what a career event adds to or takes from it moves the whole field.
+ * Measured over whole races: a tidy driver who uses the nitrous wins about every second one,
+ * a careless one ends in the middle, one who never boosts comes last.
+ */
+export const RIVAL_PACE_BASE = 0.63;
+export const RIVAL_PACE_SKILL = 1.36;
+export const RIVAL_PACE_CAREER = 0.2;
 /** Rivals start an attack boost once their tank is this full. */
 export const RIVAL_ATTACK_BOOST_ENERGY = 70;
 
@@ -366,9 +372,9 @@ export class RivalDriver {
 
   _updateSpeed(dt, playerS) {
     // Race pace sits between the player's cruise and boost speeds: a player who only
-    // cruises falls back, one who manages nitrous well can win (QA: rivals at cruise
-    // pace were passed by simply holding boost).
-    const baseSpeed = CONFIG.PHYSICS.BASE_SPEED * (RIVAL_PACE_BASE + this.skill * RIVAL_PACE_SKILL);
+    // cruises falls back, one who manages nitrous well can win.
+    const baseSpeed = CONFIG.PHYSICS.BASE_SPEED
+      * (RIVAL_PACE_BASE + this.baseSkill * RIVAL_PACE_SKILL + (this.skill - this.baseSkill) * RIVAL_PACE_CAREER);
     let targetSpeed = baseSpeed;
 
     // Tactical Boost Decision
@@ -380,7 +386,7 @@ export class RivalDriver {
     if (tactical || attack) {
       this.isBoosting = true;
       this.boostEnergy = Math.max(0, this.boostEnergy - 30 * dt);
-      targetSpeed = CONFIG.PHYSICS.BOOST_SPEED * (0.94 + this.skill * 0.12);
+      targetSpeed = Math.max(baseSpeed * 1.05, CONFIG.PHYSICS.BOOST_SPEED * (0.94 + this.skill * 0.12));
     } else {
       this.isBoosting = false;
       this.boostEnergy = Math.min(100, this.boostEnergy + 12 * dt);
@@ -388,12 +394,12 @@ export class RivalDriver {
 
     // Fair Rubber-Banding (§4.3 Grand Prix Balancing)
     // If far behind player (> 90m), receive catch-up speed bonus (capped at +14%)
-    // If far ahead of player (> 80m), ease lead slightly (capped at -8%)
+    // If far ahead of player (> 80m), ease lead slightly (capped at -15%)
     if (distToPlayer < -90) {
       const catchup = Math.min(0.14, Math.abs(distToPlayer + 90) * 0.001);
       targetSpeed *= (1.0 + catchup);
     } else if (distToPlayer > 80) {
-      const ease = Math.min(0.08, (distToPlayer - 80) * 0.0008);
+      const ease = Math.min(0.15, (distToPlayer - 80) * 0.0008);
       targetSpeed *= (1.0 - ease);
     }
 

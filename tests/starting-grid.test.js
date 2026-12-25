@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { GrandPrixGrid } from '../src/ai/grandPrixGrid.js';
 import { RaceSession } from '../src/race/raceSession.js';
 import { EventBus } from '../src/core/eventBus.js';
-import { GameModeId } from '../src/config/constants.js';
+import { CONFIG, GameModeId } from '../src/config/constants.js';
+import { trackSpline } from '../src/math/spline3d.js';
 
 const LAP = 2400;
 const car = () => ({ physics: { s: 0, d: 0, h: 0 }, forwardVelocity: 52, lateralVelocity: 0, rechargeBoost() {}, rechargeEmp() {} });
@@ -49,5 +50,43 @@ describe('starting grid', () => {
     session._trackRivalLaps();
     expect(session._rivalFastestId).toBe(first.id);
     expect(session._rivalFastestSec).toBeCloseTo(30 * LAP / driven, 5);
+  });
+});
+
+describe('pace of the rivals', () => {
+  /** Seconds each rival needs for three laps while the player drives at a steady `speed`. */
+  function finishTimes(speed, skillScale = 1) {
+    trackSpline.clearCustomTrack();
+    trackSpline.configureCircuit(0);
+    const grid = new GrandPrixGrid();
+    grid.reset(11, LAP, 3);
+    for (const r of grid.rivals) r.skill = r.baseSkill * skillScale;
+    const player = car();
+    player.forwardVelocity = speed;
+    const times = new Map();
+    const { STEP } = CONFIG.PHYSICS;
+    for (let t = 0; t < 140 && times.size < 11; t += STEP) {
+      player.physics.s += speed * STEP;
+      grid.update(STEP, player, []);
+      player.forwardVelocity = speed;
+      for (const r of grid.rivals) if (r.isFinished && !times.has(r.id)) times.set(r.id, t);
+    }
+    expect(times.size).toBe(11);
+    return grid.rivals.map((r) => times.get(r.id)).sort((a, b) => a - b);
+  }
+  const placeAt = (speed, scale) => finishTimes(speed, scale).filter((t) => t < 3 * LAP / speed).length + 1;
+
+  it('beats a driver who never boosts, and leaves the win to a very fast one', () => {
+    expect(placeAt(CONFIG.PHYSICS.BASE_SPEED)).toBe(12);
+    expect(placeAt(114)).toBe(1);
+  });
+
+  it('spreads the field, so that a careless driver still passes someone', () => {
+    expect(placeAt(102)).toBeGreaterThan(4);
+    expect(placeAt(102)).toBeLessThan(12);
+  });
+
+  it('stays beatable for boosting cars in the last cup', () => {
+    expect(finishTimes(110, 1.75)[0]).toBeGreaterThan(3 * LAP / CONFIG.PHYSICS.BOOST_SPEED);
   });
 });
