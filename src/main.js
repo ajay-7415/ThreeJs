@@ -298,7 +298,7 @@ class GameEngine {
       if (ev.code === 'KeyT' && !ev.ctrlKey && !ev.metaKey && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openEditor();
     });
 
-    // "Return to hangar" from a test drive goes back to the editor. Capture phase on the
+    // "Main menu" from a test drive goes back to the editor. Capture phase on the
     // document runs before the buttons' own handlers, which then never see the click.
     const backToEditor = (e) => {
       if (!this.editorTestDrive) return;
@@ -312,7 +312,7 @@ class GameEngine {
     appLifetime.listen(document, 'click', backToEditor, { capture: true });
 
     const relabel = () => {
-      const label = this.editorTestDrive ? 'BACK TO EDITOR' : 'RETURN TO HANGAR';
+      const label = this.editorTestDrive ? 'BACK TO EDITOR' : 'MAIN MENU';
       for (const id of ['btn-debrief-hangar', 'btn-quit-hangar']) {
         const b = document.getElementById(id);
         if (b) b.textContent = label;
