@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** HUD readouts for the driving moves. */
 import './helpers/noCanvas.js';
-import { beforeAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { inputSystem } from '../src/systems/input.js';
+import { saveSystem } from '../src/core/save.js';
 
 let hud;
 beforeAll(async () => {
@@ -33,7 +34,24 @@ describe('dodge gauge', () => {
   });
 });
 
+describe('gap warning with automatic jump', () => {
+  it('announces the gap, and asks for speed only if the car is too slow', async () => {
+    const { trackSpline } = await import('../src/math/spline3d.js');
+    trackSpline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }]);
+    const at = (s, forwardVelocity) => {
+      hud.updateGapWarning({ s, forwardVelocity, isAirborne: false });
+      return document.getElementById('hud-gap-now').classList.contains('hidden') && document.getElementById('hud-gap-soon').textContent;
+    };
+    expect(at(450, 60)).toBe('GAP AHEAD');
+    expect(at(450, 20)).toBe('GAP AHEAD: BOOST');
+    hud.updateGapWarning({ s: 1000, forwardVelocity: 60, isAirborne: true });
+  });
+});
+
 describe('gap warning', () => {
+  beforeAll(() => saveSystem.setSetting('autoJump', false));
+  afterAll(() => saveSystem.setSetting('autoJump', true));
+
   it('appears in time, lights up when a jump will clear the gap, and goes away in the air', async () => {
     const { trackSpline } = await import('../src/math/spline3d.js');
     trackSpline.configureCircuit(0, null, [{ type: 'gap', startS: 465, endS: 486 }]);
@@ -107,7 +125,6 @@ describe('gap warning', () => {
 describe('dodge hint', () => {
   it('teaches the key at traffic straight ahead until the player has used it three times', async () => {
     const { obstacleManager } = await import('../src/entities/obstacles.js');
-    const { saveSystem } = await import('../src/core/save.js');
     const { eventBus, Events } = await import('../src/core/eventBus.js');
     saveSystem.setSetting('dodgeLearned', false);
     hud.updateGapWarning({ s: 1000, forwardVelocity: 60, isAirborne: true });
