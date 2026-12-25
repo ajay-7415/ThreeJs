@@ -1,6 +1,7 @@
 // @ts-check
 /** Debrief card heading: what the results screen says about how the run ended. */
 import { isLapRace } from '../systems/runRewards.js';
+import { GAME_MODE_SPECS } from '../modes/gameModes.js';
 
 export const ordinal = (n) => {
   const t = n % 100;
@@ -23,6 +24,17 @@ export function debriefHeading(race) {
   const pos = race.position || 1;
   const title = pos === 1 ? 'VICTORY' : pos <= 3 ? `PODIUM · ${ordinal(pos)}` : `FINISHED ${ordinal(pos)}`;
   return { title, subtitle: where, alert: false };
+}
+
+/**
+ * Cars passed and, against rivals, the place that was held. Traffic alone gives no place.
+ * @param {{ overtakes?: number, racePosition?: number }} run
+ * @param {{ modeId?: string }|null} race
+ */
+export function overtakesText(run, race) {
+  const spec = race?.modeId ? GAME_MODE_SPECS[race.modeId] : null;
+  const count = String(run.overtakes || 0);
+  return spec?.hasRivals ? `${count} (${ordinal(run.racePosition || 12)})` : count;
 }
 
 /**

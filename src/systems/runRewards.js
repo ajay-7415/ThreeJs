@@ -45,15 +45,16 @@ export function runCredits(score, race) {
 }
 
 /**
- * Driver rating. Lap races rate the result (a DNF is C whatever the score); endless runs
- * rate score.
+ * Driver rating. A DNF is C whatever the score; lap races rate the result, endless runs and a
+ * beaten gauntlet the score.
  * @param {number} score
  * @param {RaceOutcome|null} race
  * @returns {'S+'|'S'|'A'|'B'|'C'}
  */
 export function runRating(score, race) {
+  if (race?.dnf) return 'C';
   if (isLapRace(race)) {
-    if (race.dnf || !race.finished) return 'C';
+    if (!race.finished) return 'C';
     const pos = Array.isArray(race.finishOrder) ? race.position || 12 : 1;
     if (pos === 1) return score > 120000 ? 'S+' : 'S';
     if (pos <= 3) return 'A';

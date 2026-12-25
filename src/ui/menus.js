@@ -23,7 +23,7 @@ import { refreshGuideKeys } from './controlsHint.js';
 import { cockpitHUD } from './hud.js';
 import { MenuFocus } from './menuFocus.js';
 import { MenuGamepad } from './menuGamepad.js';
-import { recordBadge, debriefHeading, ordinal } from './debriefHeading.js';
+import { recordBadge, debriefHeading, overtakesText } from './debriefHeading.js';
 
 
 class MenuManager {
@@ -513,10 +513,7 @@ class MenuManager {
     if (this.debriefDistance) this.debriefDistance.textContent = `${result.distance} KM`;
     if (this.debriefTopSpeed) this.debriefTopSpeed.textContent = `${result.topSpeed} KM/H`;
     if (this.debriefOrbs) this.debriefOrbs.textContent = result.orbs;
-    if (this.debriefOvertakes) {
-      const pos = result.racePosition || 12;
-      this.debriefOvertakes.textContent = `${result.overtakes || 0} (${ordinal(pos)})`;
-    }
+    if (this.debriefOvertakes) this.debriefOvertakes.textContent = overtakesText(result, raceResult);
     if (this.debriefDrones) this.debriefDrones.textContent = result.drones;
     if (this.debriefMaxCombo) this.debriefMaxCombo.textContent = result.maxCombo;
     if (this.debriefCredits) this.debriefCredits.textContent = `+${result.creditsEarned || 0} CR`;
