@@ -31,6 +31,10 @@ export const PB_GHOSTS_KEY = 'cyberdrive_pb_ghosts';
 const PB_GHOSTS_MAX = 24;
 const HUD_REFRESH_SECONDS = 0.1;
 const GHOST_COLOR = 0x7df9ff;
+/** Opacity of the ghost: in full this far from the player's car (m), and the share left inside it. */
+const GHOST_OPACITY = 0.42;
+const GHOST_CLEAR_M = 9;
+const GHOST_INSIDE = 0.08;
 /** Lift so the hologram sits on the road like the rivals. */
 const RIDE_HEIGHT = 0.45;
 
@@ -223,6 +227,7 @@ const _back = new THREE.Vector3();
 /**
  * @typedef {Object} GhostMesh
  * @property {THREE.Object3D} group
+ * @property {{ uniforms: { uOpacity: { value: number } } }} [ghostMaterial]
  */
 
 export class GhostRunner {
@@ -338,7 +343,7 @@ export class GhostRunner {
    */
   sync(dt, elapsedMs, playerS) {
     if (!this.active || !this.trajectory) return;
-    this._place(elapsedMs);
+    this._fade(this._place(elapsedMs) - playerS);
     this._computeDelta(elapsedMs, playerS);
     this.hud.tickDelta(dt, this.deltaMs, this.deltaValid);
     this._eventTimer += dt;
@@ -348,16 +353,16 @@ export class GhostRunner {
     }
   }
 
-  /** @param {number} elapsedMs */
+  /** @param {number} elapsedMs @returns {number} how far along the road the ghost is (m) */
   _place(elapsedMs) {
     const traj = /** @type {GhostTrajectory} */ (this.trajectory);
     const mesh = this.mesh;
-    if (!mesh) return;
+    if (!mesh) return Infinity;
     // Step i is complete at (i + 1) * SIM_STEP seconds of race time.
     const f = elapsedMs / 1000 / SIM_STEP - 1;
     if (f >= traj.length - 1 + 30) {
       mesh.group.visible = false; // half a second after the ghost's last step
-      return;
+      return Infinity;
     }
     mesh.group.visible = true;
     const i0 = Math.max(0, Math.min(traj.length - 1, Math.floor(f)));
@@ -372,6 +377,16 @@ export class GhostRunner {
     _back.copy(_frame.tangent).negate();
     _basis.makeBasis(_frame.binormal, _frame.normal, _back);
     mesh.group.quaternion.setFromRotationMatrix(_basis);
+    return s;
+  }
+
+  /**
+   * Its light adds to the car it drives through: fade it there, or both burn out to white.
+   * @param {number} ahead metres between the ghost and the player
+   */
+  _fade(ahead) {
+    const opacity = this.mesh?.ghostMaterial?.uniforms.uOpacity;
+    if (opacity) opacity.value = GHOST_OPACITY * Math.max(GHOST_INSIDE, Math.min(1, Math.abs(ahead) / GHOST_CLEAR_M));
   }
 
   /**
