@@ -316,6 +316,8 @@ html, body {
   .menu-header .cyber-logo { font-size: 1.5rem; }
   .grid-setup { padding-top: 0; justify-content: space-between; }
   .grid-setup .glass-card { flex: 0 0 34%; }
+  .stat-row { grid-template-columns: 7.2rem minmax(0, 1fr) 4.8rem; }
+  .ship-pill { font-size: .7rem; letter-spacing: -.02em; }
   #race-title { font-size: 1.1rem; margin-bottom: 4px; }
   .quick-race-row { gap: 4px 8px; }
   .hangar-actions { position: sticky; bottom: 0; }
@@ -630,6 +632,10 @@ html, body {
   .pos-card { min-width: 0; }
   .hud-position { font-size: 1.2em; }
   .race-hud { gap: 1em; }
+}
+/* A phone on its side: the boss flies right under its panel, which already says all of this. */
+@media (max-height: 500px) {
+  .hud-column #boss-warning-banner { display: none; }
 }
 
 /* Alerts still appear, without moving. */
