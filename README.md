@@ -4,7 +4,7 @@ A 3D arcade racing game for the browser, built with Three.js. You race through a
 traffic, jump gaps in the road and fight bosses. Its shapes, textures, music and sounds are made by
 code, so the repository contains no models or audio files.
 
-![Jumping a gap in the road in Time Trial](docs/images/gap-jump.png)
+![A Grand Prix in Neo-Tokyo, with rivals ahead on a wet neon road](docs/images/grand-prix.png)
 
 [![CI](https://github.com/ajay-7415/ThreeJs/actions/workflows/ci.yml/badge.svg)](https://github.com/ajay-7415/ThreeJs/actions/workflows/ci.yml)
 
@@ -17,9 +17,16 @@ code, so the repository contains no models or audio files.
 | Boss Gauntlet | Four bosses, one after another |
 | Time Trial | You against the clock and a ghost of an earlier run |
 
-There is also a career with licence tests and sponsors, a garage with upgrades, and a track editor.
+There are 8 circuits, each with its own colours, sky and weather, 8 cars and 6 weapons. Some of them
+have to be unlocked. There is also a career with licence tests and sponsors, a garage with upgrades,
+and a track editor.
 
-![Racing against eleven rivals and traffic in Grand Prix](docs/images/grand-prix.png)
+| | |
+|---|---|
+| ![Crimson Forge, a circuit in orange light](docs/images/crimson-forge.png) | ![Jumping a gap in the road in Time Trial](docs/images/gap-jump.png) |
+| Crimson Forge | Jumping a gap |
+
+![The main menu with the car on display](docs/images/garage.png)
 
 ## Run it
 
@@ -49,7 +56,8 @@ building; the page's security policy then allows that address too.
 
 ## Controls
 
-Keys can be changed in the settings.
+The most important keys can be changed in the settings. The car jumps gaps in the road by itself if it
+is fast enough; switch **Auto jump** off to do it yourself.
 
 | Action | Keyboard | Gamepad | Touch |
 |---|---|---|---|
@@ -57,7 +65,7 @@ Keys can be changed in the settings.
 | Boost | `Space` or `W` | `A` / right trigger | `BOOST` |
 | Brake and drift | `Shift` or `S` | Left trigger | |
 | Dodge | `Z` while steering | `B` | `DODGE` |
-| Jump (gaps: by itself, if fast enough) | `V` | Left bumper | `JUMP` |
+| Jump | `V` | Left bumper | `JUMP` |
 | Fire | `X` or left click | Right bumper / `X` | `FIRE` |
 | Second weapon / parry | `Q` / `F` | | |
 | Choose main weapon / next second weapon | `1` `2` `3` / `4` | | |
@@ -91,7 +99,12 @@ also refuses recordings that are mostly a copy of someone else's run.
 
 **Smooth drawing.** Repeated objects are drawn in batches, objects are reused instead of created
 during a race, and a lint rule guards the code that runs every frame. If frames take too long, the
-game lowers the picture quality in four steps.
+game lowers the picture quality in four steps. All shaders are prepared behind the loading screen,
+because preparing them during a race made it stop for a moment.
+
+**The biggest slowdown was not in the 3D scene.** One CSS blend mode on an invisible full-screen
+element made the browser mix the whole page again for every frame. Without it, the same race went
+from about 30 to 42 frames per second. A simpler race display brought most of the rest.
 
 ### Where to look
 
@@ -102,7 +115,10 @@ game lowers the picture quality in four steps.
 | Checking a submitted run | `server/replayVerifier.js` |
 | Recognising copied runs | `server/tapeCopy.js` |
 | Car physics | `src/systems/vehiclePhysics.js` |
-| When a jump clears a gap | `src/systems/jumpReach.js` |
+| When a jump clears a gap, and the automatic jump | `src/systems/jumpReach.js`, `src/systems/autoJump.js` |
+| City, sky and road | `src/track/` |
+| Car bodies | `src/entities/vehicles/` |
+| Preparing shaders before the race | `src/graphics/shaderPrewarm.js` |
 | Picture quality levels | `src/graphics/quality.js` |
 | Generated music and sounds | `src/audio/` |
 
@@ -121,7 +137,7 @@ the build on every push to `main`. The browser tests run locally only.
 | What | Result | How |
 |---|---|---|
 | JavaScript download | 337 KB compressed | Production build |
-| Frame rate | about 60 per second | Short scripted races in Neo-Tokyo, 1280 × 720, high quality, on a laptop with Intel UHD graphics. It drops when other programs are busy |
+| Frame rate | about 60 per second | Short scripted races in Neo-Tokyo and Crimson Forge, 1280 × 720, high quality, on a laptop with Intel UHD graphics. It drops when other programs are busy |
 
 The frame rate depends on your graphics hardware. I have no measurements from phones or gaming PCs.
 
@@ -130,6 +146,9 @@ The frame rate depends on your graphics hardware. I have no measurements from ph
 - The leaderboard server is meant for local use. It has no accounts, so it cannot tell whether a
   person or a program pressed the keys, or which upgrades a player really owns.
 - A copied run that was rewritten heavily can still get through.
+- Guns and missiles hit traffic, drones and bosses, but not the rival racers. Mines do hit rivals.
+- Boss Gauntlet is very hard: four bosses without a shield repair.
+- Phone layouts were tested in a desktop browser at phone sizes, not on real phones.
 
 ## License
 
