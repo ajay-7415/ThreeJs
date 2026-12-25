@@ -80,6 +80,17 @@ async function bridgeAndGap(page, log) {
   const jumped = await seen(page);
   check(jumped.falls === 0 && jumped.maxH > 3 && jumped.minH > -0.01, `jump did not clear the gap: ${JSON.stringify(jumped)}`);
 
+  await placeCar(page, 1000);
+  await waitUntilAt(page, 1110);
+  const alone = await seen(page);
+  check(alone.falls === 0 && alone.maxH > 3, `the car did not jump the gap by itself: ${JSON.stringify(alone)}`);
+
+  const autoJump = (on) => page.evaluate((checked) => {
+    const box = /** @type {HTMLInputElement} */ (document.getElementById('toggle-auto-jump'));
+    box.checked = checked;
+    box.dispatchEvent(new Event('change'));
+  }, on);
+  await autoJump(false);
   await placeCar(page, 1040, 6);
   await page.waitForFunction(() => /** @type {any} */ (window).__seen.respawns === 1, null, { timeout: 8000 });
   await waitUntilAt(page, 1115);
@@ -87,6 +98,7 @@ async function bridgeAndGap(page, log) {
   log(`missed gap: fell ${(-missed.minH).toFixed(1)} m, back on the road at d=${missed.d.toFixed(1)}`);
   check(missed.falls === 1 && !missed.airborne && missed.h === 0, `no clean respawn: ${JSON.stringify(missed)}`);
   check(await page.evaluate(() => /** @type {any} */ (window).__cyberdrive.gameState.current === 'PLAYING'), 'a fall ended the run');
+  await autoJump(true);
 }
 
 /** Every way into a race, from the hangar. @type {Record<string, (page: import('playwright-core').Page) => Promise<void>>} */
