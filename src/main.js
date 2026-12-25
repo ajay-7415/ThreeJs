@@ -678,6 +678,8 @@ class GameEngine {
       proceduralAudio.setMenuDucking(true);
     });
 
+    gameState.on(GameState.PHOTO_MODE, () => proceduralAudio.setMenuDucking(true));
+
     gameState.on(GameState.GAMEOVER, () => {
       bossManager.reset();
       menuManager.setScreen(GameState.GAMEOVER);
@@ -812,6 +814,8 @@ class GameEngine {
       cockpitHUD.updateDodge(1 - playerVessel.physics.dodgeCooldown / CONFIG.PHYSICS.DODGE_COOLDOWN);
       cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 
+    } else if (gameState.is(GameState.PHOTO_MODE)) {
+      cameraSystem.update(rawDt, playerVessel.renderPosition); // the race stands still
     } else if (gameState.is(GameState.MENU) || gameState.is(GameState.CAREER_HUB)) {
       postProcessing.setWarpEffects(0, 0);
       // Rotating 3D Hangar bay orbit

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-/** The photo studio belongs to a race: it closes when the race is over. */
+/** The photo studio belongs to a race: it holds the race while it is open and closes with it. */
 import { describe, it, expect, beforeAll } from 'vitest';
 import './helpers/noCanvas.js';
 import { gameState, GameState } from '../src/core/state.js';
 import { cameraSystem } from '../src/graphics/camera.js';
+import '../src/systems/input.js';
 import { PhotoModeUI } from '../src/ui/photoMode.js';
 
 describe('photo mode at the end of a race', () => {
@@ -24,11 +25,23 @@ describe('photo mode at the end of a race', () => {
     expect(overlay().classList.contains('hidden')).toBe(true);
   });
 
-  it('stays open over a paused race', () => {
+  it('holds the race while it is open', () => {
     gameState.transitionTo(GameState.PLAYING);
     photo.open();
-    gameState.transitionTo(GameState.PAUSED);
-    expect(photo.active).toBe(true);
+    expect(gameState.current).toBe(GameState.PHOTO_MODE); // physics, clock and weapons need PLAYING
+    photo.close();
+    expect(gameState.current).toBe(GameState.PLAYING);
+    gameState.transitionTo(GameState.MENU);
+  });
+
+  it.each(['KeyP', 'Escape'])('%s closes it and goes on with the race', (code) => {
+    const key = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+    const slider = overlay().appendChild(document.createElement('input'));
+    gameState.transitionTo(GameState.PLAYING);
+    photo.open();
+    key(slider);
+    expect(photo.active).toBe(false);
+    expect(gameState.current).toBe(GameState.PLAYING);
     gameState.transitionTo(GameState.MENU);
   });
 });
