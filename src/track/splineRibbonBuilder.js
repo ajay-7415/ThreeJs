@@ -202,6 +202,8 @@ export class SplineRibbonBuilder {
       spline.evaluateFrame(s, _frame);
       const gap = _frame.gap;
       if (gap > 0) spline.evaluateFrame(this._nearestEdge(s, spline), _frame);
+      // An open circuit has no course before the line: carry on straight, so the first car does not stand on the edge.
+      if (s < 0 && !spline.closedLoop) _frame.position.addScaledVector(_frame.tangent, s);
 
       const halfW = _frame.halfWidth;
       const rampY = _frame.rampHeight;
