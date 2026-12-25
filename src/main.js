@@ -59,6 +59,17 @@ import { createGhostHypercarMesh } from './entities/vehicles/vehicleCatalog.js';
 import { apiClient } from './net/apiClient.js';
 import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
 
+/** On an upright phone the race is drawn this much smaller, so that the whole car is above the touch buttons. */
+const UPRIGHT_ZOOM = 0.66;
+const UPRIGHT_BELOW_ASPECT = 0.8;
+
+function fitRaceView() {
+  const { camera, isHangarMode } = cameraSystem;
+  if (!camera) return;
+  camera.zoom = !isHangarMode && camera.aspect < UPRIGHT_BELOW_ASPECT ? UPRIGHT_ZOOM : 1;
+  camera.updateProjectionMatrix();
+}
+
 /**
  * Hangar showroom on/off: orbit camera, no gameplay shield dome (its glow blooms out the
  * close-up car) and no rival grid (all 11 rivals sit at the origin, inside the player's car).
@@ -67,6 +78,7 @@ import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
  */
 function setShowroom(active) {
   cameraSystem.setHangarMode(active);
+  fitRaceView();
   playerVessel.setShowroom(active);
   trackManager.setShowroom(active);
   particleSystem.root.visible = !active;
@@ -502,6 +514,7 @@ class GameEngine {
     // Window Resize Event
     eventBus.on('RENDERER_RESIZE', (w, h) => {
       cameraSystem.setAspect(w, h);
+      fitRaceView();
       postProcessing.setSize(w, h);
     });
 
