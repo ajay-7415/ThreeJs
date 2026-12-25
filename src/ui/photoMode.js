@@ -8,6 +8,7 @@
  */
 
 import { cameraSystem } from '../graphics/camera.js';
+import { playerVessel } from '../entities/player.js';
 import { postProcessing } from '../graphics/postprocessing.js';
 import { renderEngine } from '../graphics/renderer.js';
 import { eventBus, Events } from '../core/eventBus.js';
@@ -151,6 +152,7 @@ export class PhotoModeUI {
     if (gameState.is(GameState.PLAYING)) gameState.transitionTo(GameState.PHOTO_MODE);
     this.active = true;
     cameraSystem.setPhotoMode(true);
+    playerVessel.setCockpitVisible(false); // the picture shows the car from outside
 
     if (this.container) {
       this.container.classList.remove('hidden');

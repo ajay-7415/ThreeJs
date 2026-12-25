@@ -24,6 +24,20 @@ describe('the car on display', () => {
   });
 });
 
+describe('the car from inside', () => {
+  it('hides its body and shield, and shows them again in the hangar', () => {
+    playerVessel.reset(900, 3);
+    playerVessel.setCockpitVisible(true);
+    playerVessel.interpolate(1, 1 / 60);
+    expect(playerVessel.currentHypercar.group.visible).toBe(false);
+    expect(playerVessel.shieldDome.visible).toBe(false);
+
+    playerVessel.setShowroom(true);
+    expect(playerVessel.currentHypercar.group.visible).toBe(true);
+    expect(playerVessel.cockpit.root.visible).toBe(false);
+  });
+});
+
 describe('the car after a hit', () => {
   it('stays visible, with a flaring shield that calms down again', () => {
     playerVessel.takeDamage(20);

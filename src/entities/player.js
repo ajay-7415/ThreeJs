@@ -123,6 +123,7 @@ export class PlayerVessel {
     this.shieldDome = new THREE.Mesh(shieldGeo, this.shieldMat);
     /** True while the car is shown in the hangar. */
     this.showroom = false;
+    this.seenFromInside = false;
     this.shieldDome.position.set(0, 0.1, 0);
     this.meshGroup.add(this.shieldDome);
 
@@ -236,6 +237,9 @@ export class PlayerVessel {
     if (this.cockpit) {
       this.cockpit.setVisible(visible);
     }
+    // from inside, the body and the shield would only block the view
+    this.seenFromInside = visible;
+    if (this.currentHypercar) this.currentHypercar.group.visible = !visible;
   }
 
   /**
@@ -244,6 +248,7 @@ export class PlayerVessel {
    */
   setShowroom(active) {
     this.showroom = active;
+    if (active) this.setCockpitVisible(false);
     if (active) this.root.position.set(0, 0.45, 0);
     if (this.currentHypercar) {
       for (const flame of this.currentHypercar.thrusterFlames) flame.visible = !active;
@@ -493,7 +498,7 @@ export class PlayerVessel {
     this.shieldMat.uniforms.uShieldIntegrity.value = Math.max(0, this.shield / this.maxShield);
     this.shieldMat.uniforms.uParryActive.value = this.isParrying ? 1.0 : 0.0;
     if (this.physics.respawnProtection > 0) this.triggerShieldImpact(0.45 + 0.2 * Math.sin(this.physics.respawnProtection * 20)); // shown as a pulsing shield
-    this.shieldDome.visible = this.shield > 0 && !this.showroom;
+    this.shieldDome.visible = this.shield > 0 && !this.showroom && !this.seenFromInside;
 
     // Update EMP Shockwave Ring Expansion
     if (this.empWaveTimer > 0) {
