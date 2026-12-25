@@ -311,7 +311,8 @@ export class TrackManager {
   }
 
   resetChunksAt(playerS = 0) {
-    const alignedStart = Math.max(0, Math.floor(playerS / this.segmentLength) * this.segmentLength);
+    // At the start line one chunk lies behind the car, under the camera.
+    const alignedStart = playerS < this.segmentLength ? -this.segmentLength : Math.floor(playerS / this.segmentLength) * this.segmentLength;
     for (let i = 0; i < this.chunks.length; i++) {
       this._placeChunk(i, alignedStart + i * this.segmentLength);
     }

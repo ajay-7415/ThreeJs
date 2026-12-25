@@ -184,7 +184,7 @@ export class RaceOverlaysUI {
       row.nameEl.textContent = entry.isPlayer ? 'YOU' : shortName(entry.name);
       // Seconds to the player: minus is ahead of you, plus is behind you.
       const gap = Math.round((gapOf(entry) - own) * 10) / 10;
-      row.gapEl.textContent = entry.isPlayer || player < 0 ? '' : `${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}`;
+      row.gapEl.textContent = entry.isPlayer || player < 0 ? '' : `${places[n] > player ? '+' : '−'}${Math.abs(gap).toFixed(1)}`;
     });
   }
 

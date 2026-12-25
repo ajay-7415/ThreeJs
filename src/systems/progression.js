@@ -159,6 +159,7 @@ class ProgressionEngine {
     this.bossFoughtSector1 = false;
     this.bossFoughtSector3 = false;
     this._gauntletBreak = 0;
+    eventBus.emit(Events.COMBO_UPDATE, 1.0, 0); // the HUD still shows the one of the last run
     if (!this.gridAuthority) {
       eventBus.emit(Events.RACE_POSITION_UPDATE, this.racePosition, this.totalRacers, this.carsOvertaken);
     }

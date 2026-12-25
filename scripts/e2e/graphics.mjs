@@ -93,10 +93,12 @@ export const GRAPHICS_FLOWS = [
         await page.selectOption('#qr-mode', 'TIME_TRIAL');
         await click(page, '#btn-launch');
         await page.waitForFunction(() => /** @type {any} */ (window).__cyberdrive.raceSession.phase === 'RACING', null, { timeout: 15000 });
-        for (const [width, height] of [[1920, 1080], [1280, 720], [844, 390], [667, 375]]) {
+        for (const [width, height] of [[1920, 1080], [1280, 720], [844, 390], [667, 375], [390, 844], [360, 640]]) {
           await page.setViewportSize({ width, height });
           await page.waitForTimeout(400); // the camera eases to the new shape
-          const { clashes, messages } = await page.evaluate(HUD_LAYOUT);
+          const { clashes: all, messages } = await page.evaluate(HUD_LAYOUT);
+          // Upright, the panels in the sky share the empty space around their text; the car has to be clear.
+          const clashes = width < height ? all.filter((c) => c.includes('the back of the car')) : all;
           log(`${width}x${height}: ${messages} messages`);
           check(clashes.length === 0, `${width}x${height}: ${clashes.join(', ')}`);
         }

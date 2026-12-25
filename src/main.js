@@ -61,6 +61,17 @@ import { createGhostHypercarMesh } from './entities/vehicles/vehicleCatalog.js';
 import { apiClient } from './net/apiClient.js';
 import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
 
+/** On an upright phone the race is drawn this much smaller, so that the whole car is above the touch buttons. */
+const UPRIGHT_ZOOM = 0.66;
+const UPRIGHT_BELOW_ASPECT = 0.8;
+
+function fitRaceView() {
+  const { camera, isHangarMode } = cameraSystem;
+  if (!camera) return;
+  camera.zoom = !isHangarMode && camera.aspect < UPRIGHT_BELOW_ASPECT ? UPRIGHT_ZOOM : 1;
+  camera.updateProjectionMatrix();
+}
+
 /**
  * Hangar showroom on/off: orbit camera, no gameplay shield dome (its glow blooms out the
  * close-up car) and no rival grid (all 11 rivals sit at the origin, inside the player's car).
@@ -69,6 +80,7 @@ import { LeaderboardDebrief, LeaderboardsView } from './ui/leaderboardUI.js';
  */
 function setShowroom(active) {
   cameraSystem.setHangarMode(active);
+  fitRaceView();
   playerVessel.setShowroom(active);
   trackManager.setShowroom(active);
   particleSystem.root.visible = !active;
@@ -300,7 +312,7 @@ class GameEngine {
       if (ev.code === 'KeyT' && !ev.ctrlKey && !ev.metaKey && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') openEditor();
     });
 
-    // "Return to hangar" from a test drive goes back to the editor. Capture phase on the
+    // "Main menu" from a test drive goes back to the editor. Capture phase on the
     // document runs before the buttons' own handlers, which then never see the click.
     const backToEditor = (e) => {
       if (!this.editorTestDrive) return;
@@ -314,7 +326,7 @@ class GameEngine {
     appLifetime.listen(document, 'click', backToEditor, { capture: true });
 
     const relabel = () => {
-      const label = this.editorTestDrive ? 'BACK TO EDITOR' : 'RETURN TO HANGAR';
+      const label = this.editorTestDrive ? 'BACK TO EDITOR' : 'MAIN MENU';
       for (const id of ['btn-debrief-hangar', 'btn-quit-hangar']) {
         const b = document.getElementById(id);
         if (b) b.textContent = label;
@@ -494,6 +506,7 @@ class GameEngine {
     // Window Resize Event
     eventBus.on('RENDERER_RESIZE', (w, h) => {
       cameraSystem.setAspect(w, h);
+      fitRaceView();
       postProcessing.setSize(w, h);
     });
 
@@ -670,6 +683,8 @@ class GameEngine {
       proceduralAudio.setMenuDucking(true);
     });
 
+    gameState.on(GameState.PHOTO_MODE, () => proceduralAudio.setMenuDucking(true));
+
     gameState.on(GameState.GAMEOVER, () => {
       bossManager.reset();
       menuManager.setScreen(GameState.GAMEOVER);
@@ -805,6 +820,8 @@ class GameEngine {
       cockpitHUD.updateDodge(1 - playerVessel.physics.dodgeCooldown / CONFIG.PHYSICS.DODGE_COOLDOWN);
       cockpitHUD.updateRadar(playerVessel.renderPosition.x, playerVessel.renderPosition.z);
 
+    } else if (gameState.is(GameState.PHOTO_MODE)) {
+      cameraSystem.update(rawDt, playerVessel.renderPosition); // the race stands still
     } else if (gameState.is(GameState.MENU) || gameState.is(GameState.CAREER_HUB)) {
       postProcessing.setWarpEffects(0, 0);
       // Rotating 3D Hangar bay orbit

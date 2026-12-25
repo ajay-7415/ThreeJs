@@ -27,6 +27,8 @@ const _trackFrame = createTrackFrame();
 const MAX_PRIMARY_BOLTS = 48;
 const MAX_SWARM_MISSILES = 16;
 const MAX_PULSE_MINES = 8;
+/** Seconds until one round for the second weapon is back. */
+const AMMO_RELOAD_S = 15;
 
 /** Metres from the middle of the road: `d` of a rival, `laneOffset` of traffic (its `x` is a world position). */
 const laneOf = (target) => target.d ?? target.laneOffset ?? target.x;
@@ -47,6 +49,7 @@ export class WeaponSystem {
     this.secondaryCooldown = 0;
     this.secondaryAmmo = 6;
     this.maxSecondaryAmmo = 6;
+    this.ammoReload = 0; // seconds since the last round came back
 
     // Target Lock-On State
     this.lockedTarget = null;
@@ -215,6 +218,7 @@ export class WeaponSystem {
     this.primaryCooldown = 0;
     this.secondaryCooldown = 0;
     this.secondaryAmmo = this.maxSecondaryAmmo;
+    this.ammoReload = 0;
     this.lockedTarget = null;
     this.lockProgress = 0;
 
@@ -338,8 +342,10 @@ export class WeaponSystem {
     if (this.secondaryWeaponId === WeaponId.SWARM_MISSILES) {
       // Launch 2 Salvo Homing Micro-Missiles
       const targetD = this.lockedTarget ? laneOf(this.lockedTarget) : d;
-      this._spawnMissile(s + 2.0, d - 0.8, h + 0.6, targetD, spec);
-      this._spawnMissile(s + 2.0, d + 0.8, h + 0.6, targetD, spec);
+      // A missile keeps what the car is faster than cruising: a boosting car would nearly keep up with it.
+      const push = Math.max(0, (playerVessel.forwardVelocity || 0) - CONFIG.PHYSICS.BASE_SPEED);
+      this._spawnMissile(s + 2.0, d - 0.8, h + 0.6, targetD, spec, push);
+      this._spawnMissile(s + 2.0, d + 0.8, h + 0.6, targetD, spec, push);
       eventBus.emit(Events.FLOATING_TEXT, 'SWARM MISSILES AWAY!', '#ffaa00');
     } else if (this.secondaryWeaponId === WeaponId.PULSE_MINES) {
       // Deploy Kinetic Pulse Mine directly behind vehicle
@@ -362,7 +368,7 @@ export class WeaponSystem {
     return true;
   }
 
-  _spawnMissile(s, d, h, targetD, spec) {
+  _spawnMissile(s, d, h, targetD, spec, push = 0) {
     for (let i = 0; i < this.missilePool.length; i++) {
       const m = this.missilePool[i];
       if (!m.active) {
@@ -374,7 +380,7 @@ export class WeaponSystem {
         m.prevD = d;
         m.prevH = h;
         m.targetD = targetD;
-        m.speed = spec.projectileSpeed || 155;
+        m.speed = (spec.projectileSpeed || 155) + push;
         m.damage = spec.damage || 3.5;
         m.homingRate = spec.homingTurnRate || 4.8;
         m.life = 2.4;
@@ -406,7 +412,7 @@ export class WeaponSystem {
     }
   }
 
-  rechargeAmmo(amount = 2) {
+  rechargeAmmo(amount = 1) {
     this.secondaryAmmo = Math.min(this.maxSecondaryAmmo, this.secondaryAmmo + amount);
     eventBus.emit(Events.SECONDARY_AMMO_UPDATE, this.secondaryAmmo, this.maxSecondaryAmmo);
   }
@@ -435,6 +441,11 @@ export class WeaponSystem {
     // Cooldown timers
     if (this.primaryCooldown > 0) this.primaryCooldown -= dt;
     if (this.secondaryCooldown > 0) this.secondaryCooldown -= dt;
+    if (this.secondaryAmmo >= this.maxSecondaryAmmo) this.ammoReload = 0;
+    else if ((this.ammoReload += dt) >= AMMO_RELOAD_S) {
+      this.ammoReload = 0;
+      this.rechargeAmmo(1);
+    }
 
     // 2. Phase Lance Beam Active Duration
     if (this.lanceActiveTimer > 0) {

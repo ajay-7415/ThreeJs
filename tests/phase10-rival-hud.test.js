@@ -41,6 +41,14 @@ describe('rival HUD visibility', () => {
     ]);
     expect(ticker.classList.contains('hidden')).toBe(false);
     expect(ticker.textContent).toContain('VIPER');
+
+    // bumper to bumper: the sign still says who is ahead
+    eventBus.emit(Events.GRAND_PRIX_STANDINGS, [
+      { id: 'ai_2', name: 'NYX', isPlayer: false, gap: 0 },
+      { id: 'player', name: 'YOU', isPlayer: true, gap: 0.01 },
+      { id: 'ai_1', name: 'VIPER', isPlayer: false, gap: 0.02 }
+    ]);
+    expect([...ticker.querySelectorAll('.st-gap')].map((el) => el.textContent).slice(0, 3)).toEqual(['−0.0', '', '+0.0']);
   });
 
   it('everything toggled with .hidden is hidden, the closed garage tabs too', () => {

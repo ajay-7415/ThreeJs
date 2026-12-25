@@ -152,6 +152,19 @@ describe('GhostRunner', () => {
     expect(car.visible).toBe(false);
   });
 
+  it('fades while it is inside the car of the player', () => {
+    const uOpacity = { value: 1 };
+    const { runner } = makeRunner({ createMesh: () => ({ group: new THREE.Group(), ghostMaterial: { uniforms: { uOpacity } } }) });
+    runner.select(GHOST);
+    runner.prepare(TT);
+    runner.begin();
+    const { s } = runner.trajectory;
+    const at = (playerS) => { runner.sync(1 / 60, 301 * SIM_STEP * 1000, playerS); return uOpacity.value; };
+    expect(at(s[300])).toBeLessThan(0.05);
+    expect(at(s[300] - 20)).toBeCloseTo(0.42);
+    expect(at(s[300] + 20)).toBeCloseTo(0.42);
+  });
+
   it('computes the live delta against the ghost at the same track point', () => {
     const { runner, host, bus } = makeRunner();
     const deltas = [];

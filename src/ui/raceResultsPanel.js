@@ -99,8 +99,8 @@ export class RaceResultsPanel {
     if (result.newPersonalBest) header.append(el('div', 'race-result-pb', 'NEW PERSONAL BEST LAP'));
     root.appendChild(header);
 
-    // Lap table
-    const laps = Array.isArray(result.lapTimesMs) ? result.lapTimesMs : [];
+    // Lap table: a run without laps still crosses the line, but nobody races for those times.
+    const laps = result.totalLaps > 0 && Array.isArray(result.lapTimesMs) ? result.lapTimesMs : [];
     if (laps.length > 0) {
       const table = el('table', 'race-lap-table');
       const thead = el('thead');

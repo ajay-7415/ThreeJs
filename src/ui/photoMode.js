@@ -51,9 +51,9 @@ export class PhotoModeUI {
         this.toggle();
       }
     });
-    // The race can end while the studio is open: it must not cover the debrief or the menus.
+    // Whatever leads out of the studio also takes its panel off the screen.
     gameState.onTransition((next) => {
-      if (next !== GameState.PLAYING && next !== GameState.PAUSED) this.close();
+      if (next !== GameState.PHOTO_MODE) this.close();
     });
   }
 
@@ -145,8 +145,10 @@ export class PhotoModeUI {
     else this.open();
   }
 
+  /** The race stands still while the studio is open: it only moves in GameState.PLAYING. */
   open() {
     if (this.active) return;
+    if (gameState.is(GameState.PLAYING)) gameState.transitionTo(GameState.PHOTO_MODE);
     this.active = true;
     cameraSystem.setPhotoMode(true);
 
@@ -170,12 +172,8 @@ export class PhotoModeUI {
       this.container.classList.add('hidden');
     }
 
-    const hud = typeof document !== 'undefined' ? document.getElementById('hud-overlay') : null;
-    if (hud && gameState.is(GameState.PLAYING)) {
-      hud.classList.remove('hidden');
-    }
-
     proceduralAudio.playUiClick();
+    if (gameState.is(GameState.PHOTO_MODE)) gameState.transitionTo(GameState.PLAYING); // brings the HUD back
   }
 
   setFilter(filterModeIndex) {

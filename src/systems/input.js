@@ -237,6 +237,7 @@ export class InputSystem {
         if (e.code !== 'Escape' || e.repeat || this._rebindCallback || this.listeningForAction) return;
         if (e.defaultPrevented || document.querySelector(ESCAPE_BLOCKERS)) return;
         if (gameState.is(GameState.PLAYING) || gameState.is(GameState.PAUSED)) eventBus.emit(Events.TOGGLE_PAUSE);
+        else if (gameState.is(GameState.PHOTO_MODE)) eventBus.emit(Events.PHOTO_MODE_TOGGLE);
       },
       { signal, capture: true }
     );
@@ -250,6 +251,12 @@ export class InputSystem {
           const cb = this._rebindCallback;
           this._rebindCallback = null;
           cb(e.code);
+          return;
+        }
+
+        // The photo key also closes the studio, even with one of its sliders in focus.
+        if (gameState.is(GameState.PHOTO_MODE)) {
+          if (e.code === this.bindings.photoMode && !e.repeat) eventBus.emit(Events.PHOTO_MODE_TOGGLE);
           return;
         }
 

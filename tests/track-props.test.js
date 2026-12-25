@@ -84,6 +84,19 @@ describe('objects along the road', () => {
     trackManager.setSector(0, true);
   });
 
+  it('lie under and behind the car at the start, without a step at the line', () => {
+    for (const circuit of CIRCUIT_REGISTRY) {
+      trackManager.setSector(circuit.index, true);
+      const [behind, first] = [-50, 0].map((s) => trackManager.chunks.find((c) => c.startS === s).roadGeo.attributes.position);
+      const last = behind.count - 3;
+      for (let v = 0; v < 3; v++) {
+        expect(behind.getZ(v)).toBeGreaterThan(40);
+        for (const axis of ['getX', 'getY', 'getZ']) expect(behind[axis](last + v)).toBeCloseTo(first[axis](v), 3);
+      }
+    }
+    trackManager.setSector(0, true);
+  });
+
   it('are hidden in the showroom', () => {
     trackManager.setShowroom(true);
     expect(drawCalls()).toBe(0);

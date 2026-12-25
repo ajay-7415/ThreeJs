@@ -153,6 +153,46 @@ describe('homing missiles', () => {
   });
 });
 
+describe('missiles from a boosting car', () => {
+  /** A boss at its usual distance over the lane of the car, which drives at `speed`. */
+  function damageAt(speed) {
+    bossManager.spawn(playerVessel.position.z);
+    bossManager.state = BossState.PHASE_2;
+    bossManager.leftGenHealth = bossManager.rightGenHealth = 0;
+    const follow = () => {
+      const track = trackSpline.evaluateFrame(playerVessel.physics.s + bossManager.targetZDistance);
+      bossManager.position.set(track.position.x, track.position.y + 4.5, playerVessel.position.z - bossManager.targetZDistance);
+    };
+    const hold = () => { playerVessel.forwardVelocity = playerVessel.physics.forwardVelocity = speed; };
+    hold();
+    follow();
+    weaponSystem.fireSecondary(playerVessel);
+    for (let i = 0; i < 150; i++) {
+      hold();
+      step(1);
+      follow();
+    }
+    return bossManager.maxCoreHealth - bossManager.coreHealth;
+  }
+
+  it.each([CONFIG.PHYSICS.BASE_SPEED, 127])('reach a boss at %i m/s', (speed) => {
+    expect(damageAt(speed)).toBeCloseTo(2 * CONFIG.WEAPONS[WeaponId.SWARM_MISSILES].damage);
+  });
+});
+
+describe('rounds for the second weapon', () => {
+  it('come back slowly, up to a full rack', () => {
+    const seconds = (n) => { for (let i = 0; i < n * 10; i++) weaponSystem.update(0.1, playerVessel, []); };
+    weaponSystem.fireSecondary(playerVessel);
+    seconds(14);
+    expect(weaponSystem.secondaryAmmo).toBe(5);
+    seconds(2);
+    expect(weaponSystem.secondaryAmmo).toBe(6);
+    seconds(40);
+    expect(weaponSystem.secondaryAmmo).toBe(6);
+  });
+});
+
 describe('pulse mines', () => {
   /** Drops a mine with a grid rival `behind` metres back in the given lane, everyone else out of the way. */
   function mineAndRival(behind, lane = 0) {
