@@ -13,7 +13,7 @@ code, so the repository contains no models or audio files.
 | Mode | What it is |
 |---|---|
 | Grand Prix | 12 cars, 3 laps, championship points |
-| Sector Overdrive (endless) | One long road that gets harder, with bosses and upgrades on the way |
+| Sector Overdrive (endless) | One long road that gets harder, with bosses on the way |
 | Boss Gauntlet | Four bosses, one after another |
 | Time Trial | You against the clock and a ghost of an earlier run |
 
@@ -113,15 +113,15 @@ npm run ci         # lint, type check, tests, build and size limit
 npm run e2e        # plays the game in a real browser
 ```
 
-944 tests pass (December 2026). GitHub runs lint, the type check, the tests, a dependency audit and
+1,110 tests pass (December 2026). GitHub runs lint, the type check, the tests, a dependency audit and
 the build on every push to `main`. The browser tests run locally only.
 
 ## Measured
 
 | What | Result | How |
 |---|---|---|
-| JavaScript download | 313 KB compressed | Production build |
-| Frame rate | 31 to 36 per second | Scripted races on a busy Windows laptop, 1280 × 720 |
+| JavaScript download | 337 KB compressed | Production build |
+| Frame rate | about 60 per second | Short scripted races in Neo-Tokyo, 1280 × 720, high quality, on a laptop with Intel UHD graphics. It drops when other programs are busy |
 
 The frame rate depends on your graphics hardware. I have no measurements from phones or gaming PCs.
 
