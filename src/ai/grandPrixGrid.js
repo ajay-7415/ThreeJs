@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config/constants.js';
 import { eventBus, Events } from '../core/eventBus.js';
-import { RivalDriver } from './rivalBrain.js';
+import { RivalDriver, GRID_SLOTS } from './rivalBrain.js';
 import { resolveVehicleBumperImpulse } from '../math/obbCollider.js';
 import { careerGridTuning } from './careerGridTuning.js';
 
@@ -110,7 +110,7 @@ export class GrandPrixGrid {
 
   /**
    * Reset grid for a new Grand Prix race
-   * @param {number} playerStartGridSlot 0 = pole (P1), 1 = P2, etc. (Default: P12 for rookie back-of-the-grid charge!)
+   * @param {number} playerStartGridSlot 0 for pole position; by default the last place, with every rival ahead
    * @param {number} [lapLength]
    * @param {number} [laps] 0 for a race without a finish line
    */
@@ -125,19 +125,18 @@ export class GrandPrixGrid {
 
     // Setup Rivals
     let rivalSlot = 0;
-    for (let slot = 0; slot < 12; slot++) {
+    for (let slot = 0; slot < GRID_SLOTS; slot++) {
       if (slot === playerStartGridSlot) {
-        // Player's starting grid position
-        const row = Math.floor(slot / 2);
-        const col = slot % 2;
-        this.playerSlot.s = -row * 12.0 - 15.0;
-        this.playerSlot.d = col === 0 ? -4.5 : 4.5;
+        // The player always starts at s = 0: lap timing and recorded runs count from there.
+        this.playerSlot.s = 0;
+        this.playerSlot.d = 0;
         this.playerSlot.currentLap = 1;
-        this.playerSlot.totalProgress = this.playerSlot.s;
+        this.playerSlot.totalProgress = 0;
         this.playerSlot.rank = slot + 1;
       } else if (rivalSlot < this.rivals.length) {
         const rival = this.rivals[rivalSlot];
-        rival.resetToGrid(slot, lapLength, laps);
+        rival.resetToGrid(slot, lapLength, laps, playerStartGridSlot);
+        rival.totalProgress = rival.s;
         rivalSlot++;
       }
     }

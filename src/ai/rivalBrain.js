@@ -23,6 +23,11 @@ export const RIVAL_PACE_SKILL = 0.3;
 /** Rivals start an attack boost once their tank is this full. */
 export const RIVAL_ATTACK_BOOST_ENERGY = 70;
 
+/** Starting grid: two staggered columns, each slot this far ahead of the next one (m). */
+export const GRID_SLOTS = 12;
+export const GRID_SPACING = 8;
+export const GRID_COLUMN = 4.5;
+
 /** Distance from the camera at which a rival is drawn as a single mesh (m). */
 const DISTANT_MODEL_FROM = 32;
 
@@ -151,17 +156,14 @@ export class RivalDriver {
   }
 
   /**
-   * @param {number} gridSlot
+   * @param {number} gridSlot 0 for pole position
    * @param {number} [lapLength]
    * @param {number} [raceLaps]  0: the race has no finish line
+   * @param {number} [playerSlot]  the player's slot, which is always at s = 0
    */
-  resetToGrid(gridSlot, lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS, raceLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS) {
-    // 2x6 Staggered Formula 1 Starting Grid
-    const row = Math.floor(gridSlot / 2);
-    const col = gridSlot % 2; // 0: left, 1: right
-
-    this.s = -row * 12.0 - 15.0; // Staggered rows behind start line
-    this.d = col === 0 ? -4.5 : 4.5;
+  resetToGrid(gridSlot, lapLength = CONFIG.PROGRESSION.LAP_LENGTH_METERS, raceLaps = CONFIG.PROGRESSION.GRAND_PRIX_LAPS, playerSlot = GRID_SLOTS - 1) {
+    this.s = (playerSlot - gridSlot) * GRID_SPACING;
+    this.d = gridSlot % 2 === 0 ? -GRID_COLUMN : GRID_COLUMN;
     this.h = 0;
 
     this.prevS = this.s;

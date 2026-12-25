@@ -137,7 +137,7 @@ export class RaceSession {
     this._aheadOfPlayer = new Map();
     /** @type {Map<string, number>} rival id -> race time of the last counted ram */
     this._lastRamAt = new Map();
-    /** @type {Map<string, { idx: number, start: number }>} rival id -> lap being driven, its start time */
+    /** @type {Map<string, { idx: number, start: number, metres: number }>} rival id -> lap being driven, its start time and length */
     this._rivalLaps = new Map();
     this._rivalFastestSec = Infinity;
     /** @type {string|null} */
@@ -526,8 +526,8 @@ export class RaceSession {
 
   /**
    * Time every rival's laps (start/finish line at s = 0, 1 lap = lapLength) to find
-   * the race's fastest lap. Rivals start behind the line, so their first crossing of
-   * s = 0 only starts lap 1. Step resolution (1/60 s) is plenty for a ranking.
+   * the race's fastest lap. Rivals start ahead of the line: their first lap is shorter, so its
+   * time is scaled up to a whole lap. Step resolution (1/60 s) is plenty for a ranking.
    */
   _trackRivalLaps() {
     const comps = this.collab.grid?.competitors;
@@ -540,13 +540,13 @@ export class RaceSession {
       const idx = Math.floor(c.s / this.lapLength);
       let lap = this._rivalLaps.get(id);
       if (!lap) {
-        lap = { idx, start: now };
+        lap = { idx, start: now, metres: (idx + 1) * this.lapLength - c.s };
         this._rivalLaps.set(id, lap);
         continue;
       }
       if (idx > lap.idx) {
         if (lap.idx >= 0) {
-          const lapSec = now - lap.start;
+          const lapSec = (now - lap.start) * (this.lapLength / lap.metres);
           if (lapSec > 0 && lapSec < this._rivalFastestSec) {
             this._rivalFastestSec = lapSec;
             this._rivalFastestId = id;
@@ -554,6 +554,7 @@ export class RaceSession {
         }
         lap.idx = idx;
         lap.start = now;
+        lap.metres = this.lapLength;
       }
     }
   }
