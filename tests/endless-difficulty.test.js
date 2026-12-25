@@ -8,6 +8,7 @@ import { trackSpline } from '../src/math/spline3d.js';
 import { seededRng } from '../src/core/rng.js';
 import { CONFIG } from '../src/config/constants.js';
 import { GAME_MODE_SPECS } from '../src/modes/gameModes.js';
+import { eventBus, Events } from '../src/core/eventBus.js';
 
 const { STEP, BASE_SPEED, SKYWAY_HALF_WIDTH } = CONFIG.PHYSICS;
 
@@ -112,5 +113,17 @@ describe('shield self-repair', () => {
     const hurt = playerVessel.shield;
     drive(20);
     expect(playerVessel.shield).toBe(hurt);
+  });
+});
+
+describe('a new run', () => {
+  it('starts without the combo of the last one on the screen', () => {
+    const shown = [];
+    const off = eventBus.on(Events.COMBO_UPDATE, (combo, progress) => shown.push([combo, progress]));
+    eventBus.emit(Events.GRAZE_TRIGGER);
+    expect(shown.at(-1)[0]).toBeGreaterThan(1);
+    progressionEngine.reset();
+    off();
+    expect(shown.at(-1)).toEqual([1, 0]);
   });
 });
