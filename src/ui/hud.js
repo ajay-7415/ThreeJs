@@ -376,13 +376,17 @@ class CockpitHUD {
       const zone = trackSpline.featureAhead('gap', car.s, speed * GAP_NOTICE_S);
       const L = trackSpline.lapLength;
       const ahead = zone ? (((zone.startS - car.s) % L) + L) % L : Infinity;
-      if (zone) step = ahead + zone.endS - zone.startS < jumpReach(car.forwardVelocity) ? 2 : 1;
+      const length = zone ? zone.endS - zone.startS : 0;
+      const reach = jumpReach(car.forwardVelocity);
+      if (zone && saveSystem.getSetting('autoJump') !== false) step = length * 1.3 < reach ? 1 : 3; // nothing to press, only to be fast
+      else if (zone) step = ahead + length < reach ? 2 : 1;
     }
     if (step === this._lastGapStep) return;
     this._lastGapStep = step;
     this.elGapWarning?.classList.toggle('hidden', step === 0);
     this.elGapWarning?.classList.toggle('is-now', step === 2);
     this.elGapSoon?.classList.toggle('hidden', step === 2);
+    if (this.elGapSoon) this.elGapSoon.textContent = step === 3 ? 'GAP AHEAD: BOOST' : 'GAP AHEAD';
     this.elGapNow?.classList.toggle('hidden', step !== 2);
   }
 

@@ -287,6 +287,12 @@ class MenuManager {
       });
     }
 
+    const toggleAutoJump = document.getElementById('toggle-auto-jump');
+    if (toggleAutoJump) {
+      toggleAutoJump.checked = saveSystem.getSetting('autoJump') !== false;
+      toggleAutoJump.addEventListener('change', (e) => saveSystem.setSetting('autoJump', e.target.checked));
+    }
+
     // Colorblind Palette Filter (§8)
     const selectColorblind = document.getElementById('select-colorblind');
     const savedCb = saveSystem.getSetting('colorblindMode') || 'none';

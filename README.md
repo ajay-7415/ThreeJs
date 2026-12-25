@@ -57,7 +57,7 @@ Keys can be changed in the settings.
 | Boost | `Space` or `W` | `A` / right trigger | `BOOST` |
 | Brake and drift | `Shift` or `S` | Left trigger | |
 | Dodge | `Z` while steering | `B` | `DODGE` |
-| Jump | `V` | Left bumper | `JUMP` |
+| Jump (gaps: by itself, if fast enough) | `V` | Left bumper | `JUMP` |
 | Fire | `X` or left click | Right bumper / `X` | `FIRE` |
 | Second weapon / parry | `Q` / `F` | | |
 | Choose main weapon / next second weapon | `1` `2` `3` / `4` | | |

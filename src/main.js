@@ -24,6 +24,7 @@ import { particleSystem } from './entities/particles.js';
 import { motionFx } from './entities/motionFx.js';
 import { bossManager } from './entities/boss.js';
 import { inputSystem } from './systems/input.js';
+import { shouldAutoJump } from './systems/autoJump.js';
 import { physicsSystem } from './systems/physics.js';
 import { progressionEngine } from './systems/progression.js';
 import { weaponSystem } from './systems/weaponSystem.js';
@@ -743,6 +744,7 @@ class GameEngine {
     if (gameState.is(GameState.PLAYING)) {
       // Multi-Modal Input Polling
       const actions = inputSystem.poll(rawDt);
+      if (saveSystem.getSetting('autoJump') !== false && shouldAutoJump(playerVessel.physics)) actions.jump = true;
 
       if (raceSession.holdsPhysics) {
         // Start lights: the grid is held until GO.
